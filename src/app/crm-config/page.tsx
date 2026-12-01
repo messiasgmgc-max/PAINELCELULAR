@@ -1135,19 +1135,37 @@ export default function CrmConfigPage() {
             {/* Links Prontos para Colar no CRM (usando tokens isolados da loja!) */}
             {lojaId && (
               <section className="p-5 rounded-2xl bg-[#0f172a] border border-[#0066FF]/35 space-y-3">
-                <h2 className="text-sm font-bold text-white">
-                  Links Prontos desta Loja (Tokens Isolados — Seguro para Produção)
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-white">
+                    Links Prontos desta Loja (Tokens Isolados — Seguro para Produção)
+                  </h2>
+                  <a
+                    href="/crm-hub?tab=mcp"
+                    className="px-3 py-1.5 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-semibold flex items-center gap-1.5"
+                  >
+                    <Plug className="w-3.5 h-3.5" /> Conectar Claude, ChatGPT, Antigravity &amp; Gemini
+                  </a>
+                </div>
                 {[
+                  {
+                    id: 'mcp-oficial',
+                    label: 'MCP PhoneCenter Oficial (Claude, ChatGPT, Antigravity, Gemini — Header Authorization: Bearer <TOKEN>)',
+                    url: 'https://crmapi.phonecenter.tech/mcp',
+                  },
+                  {
+                    id: 'mcp-url-token',
+                    label: 'MCP PhoneCenter com Token na URL (para conectores sem campo de Header)',
+                    url: `https://crmapi.phonecenter.tech/mcp?token=${encodeURIComponent(bridgeTokenUso)}`,
+                  },
+                  {
+                    id: 'mcp-fallback',
+                    label: 'MCP PhoneCenter Alternativo (app.phonecenter.tech/mcp — imediato)',
+                    url: `${origin}/mcp?token=${encodeURIComponent(bridgeTokenUso)}`,
+                  },
                   {
                     id: 'sidebar',
                     label: 'Dashboard App (Barra Lateral do Chat)',
                     url: `${origin}/crm-sidebar?loja_id=${lojaId}&token=${encodeURIComponent(bridgeTokenUso)}`,
-                  },
-                  {
-                    id: 'mcp',
-                    label: 'MCP Server IA (Admin > MCP Servers + header X-PhoneCenter-CRM-Key)',
-                    url: `${origin}/api/crm-bridge/mcp?token=${encodeURIComponent(bridgeTokenUso)}`,
                   },
                   {
                     id: 'webhook',

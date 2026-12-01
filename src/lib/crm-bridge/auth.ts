@@ -10,6 +10,7 @@ const ALLOWED_ORIGIN_EXACT = new Set([
   'https://app.phonecenter.tech',
   'https://crm.phonecenter.tech',
   'https://api-crm.phonecenter.tech',
+  'https://crmapi.phonecenter.tech',
 ]);
 
 const ALLOWED_ORIGIN_PATTERNS = [
@@ -31,7 +32,8 @@ export const CRM_BRIDGE_CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Credentials': 'true',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers':
-    'Content-Type, Authorization, X-PhoneCenter-CRM-Key, x-phonecenter-loja-id',
+    'Content-Type, Accept, Authorization, X-PhoneCenter-CRM-Key, X-API-Key, x-crm-bridge-token, x-phonecenter-loja-id, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID',
+  'Access-Control-Expose-Headers': 'Mcp-Session-Id, MCP-Protocol-Version',
   'Access-Control-Max-Age': '86400',
   Vary: 'Origin',
 };
@@ -90,12 +92,20 @@ export function extrairTokenRequest(req: NextRequest): string {
   const headerKey = req.headers.get('x-phonecenter-crm-key')?.trim();
   if (headerKey) return headerKey;
 
+  const bridgeHeader = req.headers.get('x-crm-bridge-token')?.trim();
+  if (bridgeHeader) return bridgeHeader;
+
+  const apiKeyHeader = req.headers.get('x-api-key')?.trim();
+  if (apiKeyHeader) return apiKeyHeader;
+
   const authHeader = req.headers.get('authorization')?.trim();
   if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
     return authHeader.slice(7).trim();
   }
 
-  const queryToken = req.nextUrl.searchParams.get('token')?.trim();
+  const queryToken =
+    req.nextUrl.searchParams.get('token')?.trim() ||
+    req.nextUrl.searchParams.get('api_key')?.trim();
   if (queryToken) return queryToken;
 
   return '';

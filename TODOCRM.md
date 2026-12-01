@@ -74,7 +74,7 @@
 - [x] **Consulta de Estoque Vivo:** `/api/crm-bridge/estoque` (com status `reservado`, texto WhatsApp e envio 1-clique no chat)
 - [x] **Simulador Troca/Upgrade + Foto IA Vision + Maquininha:** `/api/crm-bridge/simular` + `/api/crm-bridge/avaliar-foto-troca`
 - [x] **Dashboard App Lateral no Chat (`/crm-sidebar`):** Estoque (1-clique enviar/fechar venda), Cliente 360º, Troca/Proposta PDF + Vision, Ranking & Minha Evolução, Ops/Pix/Telefonia
-- [x] **MCP Server PhoneCenter (`/api/crm-bridge/mcp`):** JSON-RPC 2.0 com **8 tools** (consulta + gerar proposta + gerar Pix reserva + agendar visita + transferir vendedor)
+- [x] **MCP PhoneCenter v3.0 (`/mcp` → `crmapi.phonecenter.tech/mcp` & `/api/crm-bridge/mcp`):** Streamable HTTP (`2025-06-18`/`2025-03-26`/`2024-11-05`) com **15 tools + 3 resources + 3 prompts**, token isolado por loja (`Bearer`/`X-API-Key`/`?token=`), aba nativa no CRM (`phonecenter-brand.js`) e painel completo em `/crm-hub?tab=mcp` para **Claude, ChatGPT, Antigravity, Gemini, Cursor e qualquer conector IA**
 - [x] **Webhook receptor (`/api/crm-bridge/webhooks/evo`):** registra eventos, leads de anúncios e conversão Meta CAPI via `registrarLog()`
 
 ## Fase 5 — Módulos Exclusivos & Telefonia (Superando o Mercado Phone CRM)

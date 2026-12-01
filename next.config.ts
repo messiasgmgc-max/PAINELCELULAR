@@ -25,7 +25,8 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "Access-Control-Allow-Origin", value: "*" },
           { key: "Access-Control-Allow-Methods", value: "GET, POST, PUT, DELETE, OPTIONS" },
-          { key: "Access-Control-Allow-Headers", value: "Content-Type, Authorization, X-PhoneCenter-CRM-Key" },
+          { key: "Access-Control-Allow-Headers", value: "Content-Type, Accept, Authorization, X-PhoneCenter-CRM-Key, X-API-Key, x-crm-bridge-token, x-phonecenter-loja-id, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID" },
+          { key: "Access-Control-Expose-Headers", value: "Mcp-Session-Id, MCP-Protocol-Version" },
           { key: "Access-Control-Max-Age", value: "86400" },
           { key: "X-Frame-Options", value: "ALLOWALL" },
           { key: "Content-Security-Policy", value: "frame-ancestors 'self' *" },
