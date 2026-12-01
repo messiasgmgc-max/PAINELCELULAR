@@ -1,0 +1,48 @@
+# =============================================================================
+# Traefik Dynamic Config (Opcional) — https://crmapi.phonecenter.tech/mcp
+# =============================================================================
+# OPÇÃO A (Mais Simples — Recomendada no Coolify):
+#   No Coolify, abra a aplicação PAINELCELULAR (app.phonecenter.tech) e adicione
+#   https://crmapi.phonecenter.tech no campo "Domains":
+#     https://app.phonecenter.tech,https://crmapi.phonecenter.tech
+#   Depois clique em "Save" e "Redeploy" (o Coolify gera SSL Let's Encrypt automático).
+#
+# OPÇÃO B (Traefik Dynamic File sem mexer no Coolify):
+#   Copie este arquivo para /data/coolify/proxy/dynamic/crmapi-mcp.yaml na VPS
+#   (13.140.36.50). O Traefik v3 do Coolify recarrega automaticamente!
+#
+# Pré-requisito DNS (Cloudflare / Registro.br / provedor DNS):
+#   Tipo: A | Nome: crmapi | Valor: 13.140.36.50 | Proxy: DNS Only (cinza) inicialmente para SSL
+# =============================================================================
+
+http:
+  routers:
+    phonecenter-crmapi-http:
+      rule: "Host(`crmapi.phonecenter.tech`)"
+      entryPoints:
+        - http
+      middlewares:
+        - phonecenter-crmapi-redirect
+      service: phonecenter-crmapi-svc
+
+    phonecenter-crmapi-https:
+      rule: "Host(`crmapi.phonecenter.tech`)"
+      entryPoints:
+        - https
+      tls:
+        certResolver: letsencrypt
+      service: phonecenter-crmapi-svc
+
+  middlewares:
+    phonecenter-crmapi-redirect:
+      redirectScheme:
+        scheme: https
+        permanent: true
+
+  services:
+    phonecenter-crmapi-svc:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          # Encaminha para o app Next.js em produção (onde /mcp e /api/crm-bridge/mcp residem)
+          - url: "https://app.phonecenter.tech"

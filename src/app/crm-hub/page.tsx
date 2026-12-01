@@ -14,6 +14,7 @@ import {
   Search,
   ExternalLink,
   Settings2,
+  Plug,
 } from 'lucide-react';
 import {
   CampanhasSection,
@@ -27,11 +28,13 @@ import {
   MetasSection,
   TelefoniaSection,
 } from '@/components/crm/hub/HubCanaisEquipeSections';
+import { HubMcpSection } from '@/components/crm/hub/HubMcpSection';
 import { MultiLojaSection } from '@/components/crm/hub/HubMultiLojaSection';
 import { supabase } from '@/lib/supabaseClient';
 
 type HubTab =
   | 'visao-geral'
+  | 'mcp'
   | 'pos-venda'
   | 'rodizio'
   | 'campanhas'
@@ -43,6 +46,7 @@ type HubTab =
 
 const NAV_ITEMS: Array<{ id: HubTab; label: string; sec: string; icon: typeof LayoutDashboard }> = [
   { id: 'visao-geral', label: 'Visão Geral & Financeiro', sec: 'PRINCIPAL', icon: LayoutDashboard },
+  { id: 'mcp', label: 'MCP PhoneCenter (IA)', sec: 'INTEGRAÇÕES IA', icon: Plug },
   { id: 'pos-venda', label: 'Pós-Venda Turbo IA', sec: 'AUTOMAÇÃO', icon: Sparkles },
   { id: 'rodizio', label: 'Rodízio Inteligente', sec: 'ATENDIMENTO', icon: Users },
   { id: 'campanhas', label: 'Campanhas Anti-Ban', sec: 'MARKETING', icon: Megaphone },
@@ -235,6 +239,9 @@ export default function CrmHubPage() {
 
           {tab === 'visao-geral' && (
             <VisaoGeralSection buildHeaders={buildHeaders} lojaNome={lojaNome} />
+          )}
+          {tab === 'mcp' && (
+            <HubMcpSection buildHeaders={buildHeaders} lojaNome={lojaNome} />
           )}
           {tab === 'pos-venda' && (
             <PosVendaSection buildHeaders={buildHeaders} lojaNome={lojaNome} />
