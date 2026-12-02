@@ -489,25 +489,74 @@
       '<div class="pc-stock-list" id="pc-stock-list"></div>' +
       '</div>' +
       '<div class="pc-suite-pane" data-pane="mcp">' +
-      '<div style="font-size:12px;color:#cbd5e1;margin-bottom:8px;line-height:1.45">Conecte sua loja PhoneCenter ao <strong>Claude</strong>, <strong>ChatGPT</strong>, <strong>Antigravity</strong>, <strong>Gemini</strong>, Cursor ou qualquer IA via <strong>MCP Streamable HTTP</strong> (15 tools de estoque, troca, clientes, vendas, OS e CRM).</div>' +
-      '<div class="pc-form-row">' +
-      '<div class="pc-field"><label>Endpoint MCP Oficial</label><select id="pc-mcp-endpoint"><option value="' + MCP_OFFICIAL_URL + '">https://crmapi.phonecenter.tech/mcp (Oficial)</option><option value="' + ERP_URL + '/mcp">https://app.phonecenter.tech/mcp (Alternativo Imediato)</option></select></div>' +
-      '<div class="pc-field"><label>Token Isolado da Loja (Bearer / ?token=)</label><input id="pc-mcp-token" type="password" placeholder="Sincronizando token da loja..." /></div>' +
+      '<div class="pc-mcp-card">' +
+      '<div class="pc-mcp-step">' +
+      '<div class="pc-mcp-step-head">' +
+      '<div class="pc-mcp-step-title"><span class="pc-mcp-badge">1</span><span>Copie o endereço do servidor MCP</span></div>' +
+      '<button type="button" class="pc-btn" id="pc-mcp-test" style="padding:4px 9px;font-size:11px">⚡ Testar servidor</button>' +
       '</div>' +
-      '<div class="pc-actions-row" style="margin-top:8px">' +
-      '<button type="button" class="pc-btn pc-btn-primary" id="pc-mcp-copy-url">📋 Copiar URL</button>' +
-      '<button type="button" class="pc-btn pc-btn-green" id="pc-mcp-copy-url-token">🔗 Copiar URL c/ Token</button>' +
-      '<button type="button" class="pc-btn" id="pc-mcp-copy-token">🔑 Copiar Token</button>' +
-      '<button type="button" class="pc-btn" id="pc-mcp-toggle-token">👁️ Mostrar</button>' +
-      '<button type="button" class="pc-btn" id="pc-mcp-test">⚡ Testar MCP</button>' +
+      '<div class="pc-mcp-step-body">' +
+      '<div class="pc-mcp-url-row">' +
+      '<code class="pc-mcp-url-code" id="pc-mcp-url-display">' + MCP_OFFICIAL_URL + '</code>' +
+      '<button type="button" class="pc-btn pc-btn-primary" id="pc-mcp-copy-url">📋 Copiar</button>' +
       '</div>' +
-      '<div id="pc-mcp-status" style="font-size:11.5px;color:#94a3b8;margin-bottom:8px">Pronto para conectar. Selecione sua IA abaixo para copiar a configuração.</div>' +
-      '<div class="pc-form-row">' +
-      '<div class="pc-field"><label>Conector / Plataforma de IA</label><select id="pc-mcp-client"><option value="claude">Claude (Claude.ai / Claude Desktop / Code)</option><option value="chatgpt">ChatGPT (Conectores / Modo Desenvolvedor)</option><option value="antigravity">Antigravity (mcp_config.json)</option><option value="gemini">Gemini CLI / Google AI (settings.json)</option><option value="universal">Qualquer IA / Cursor / VS Code (mcp.json)</option></select></div>' +
-      '<div class="pc-field" style="display:flex;align-items:flex-end;gap:6px"><button type="button" class="pc-btn pc-btn-primary" id="pc-mcp-copy-cfg" style="width:100%">📋 Copiar Configuração Pronta</button></div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px">' +
+      '<button type="button" id="pc-mcp-open-token" style="background:none;border:none;color:#3b82f6;font-weight:600;cursor:pointer;padding:0">🔑 Prefere token? Ver / copiar token</button>' +
+      '<button type="button" id="pc-mcp-switch-ep" style="background:none;border:none;color:var(--muted-foreground,#94a3b8);text-decoration:underline;cursor:pointer;font-size:11px;padding:0">Usar app.phonecenter.tech/mcp agora</button>' +
       '</div>' +
-      '<textarea id="pc-mcp-snippet" rows="8" readonly style="width:100%;margin-top:6px;font-family:monospace;font-size:11px;line-height:1.45"></textarea>' +
-      '<div class="pc-actions-row" style="margin-top:6px;margin-bottom:0;justify-content:space-between">' +
+      '<div id="pc-mcp-token-box" style="display:none;margin-top:8px;padding:10px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.12));background:var(--background,#090d16)">' +
+      '<div class="pc-mcp-url-row" style="margin-bottom:6px">' +
+      '<input id="pc-mcp-token" type="password" placeholder="Sincronizando token da loja..." style="flex:1;min-width:0" />' +
+      '<button type="button" class="pc-btn" id="pc-mcp-toggle-token">👁️</button>' +
+      '<button type="button" class="pc-btn pc-btn-green" id="pc-mcp-copy-token">📋 Token</button>' +
+      '</div>' +
+      '<button type="button" class="pc-btn" id="pc-mcp-copy-url-token" style="width:100%;justify-content:center">🔗 Copiar endereço já com o token (?token=...)</button>' +
+      '</div>' +
+      '<div id="pc-mcp-status" style="font-size:11px;margin-top:6px;color:var(--muted-foreground,#94a3b8)"></div>' +
+      '</div>' +
+      '</div>' +
+      '<div class="pc-mcp-step">' +
+      '<div class="pc-mcp-step-head">' +
+      '<div class="pc-mcp-step-title"><span class="pc-mcp-badge">2</span><span id="pc-mcp-step2-title">Cole no Claude</span></div>' +
+      '<div class="pc-mcp-pills" id="pc-mcp-pills">' +
+      '<button type="button" class="pc-mcp-pill active" data-mcp-ai="claude">Claude</button>' +
+      '<button type="button" class="pc-mcp-pill" data-mcp-ai="chatgpt">ChatGPT</button>' +
+      '<button type="button" class="pc-mcp-pill" data-mcp-ai="antigravity">Antigravity</button>' +
+      '<button type="button" class="pc-mcp-pill" data-mcp-ai="gemini">Gemini</button>' +
+      '<button type="button" class="pc-mcp-pill" data-mcp-ai="universal">Outro</button>' +
+      '</div>' +
+      '</div>' +
+      '<div class="pc-mcp-step-body" id="pc-mcp-step2-body"></div>' +
+      '</div>' +
+      '<div class="pc-mcp-step">' +
+      '<div class="pc-mcp-step-head">' +
+      '<div class="pc-mcp-step-title"><span class="pc-mcp-badge">3</span><span>Faça a primeira pergunta</span></div>' +
+      '</div>' +
+      '<div class="pc-mcp-step-body">Numa conversa nova, confira no ícone de ferramentas se <strong>PhoneCenter</strong> está ativado e pergunte: <em>"Quais aparelhos tenho disponíveis no estoque hoje?"</em></div>' +
+      '</div>' +
+      '</div>' +
+      '<div class="pc-mcp-card">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">' +
+      '<strong style="font-size:14px;color:var(--foreground,#fff)">O que você pode perguntar</strong>' +
+      '<span style="font-size:11px;color:var(--muted-foreground,#94a3b8)">Clique para copiar</span>' +
+      '</div>' +
+      '<div class="pc-mcp-prompt-group">' +
+      '<div class="pc-mcp-prompt-cat">Desempenho da equipe</div>' +
+      '<button type="button" class="pc-mcp-prompt-btn" data-mcp-q="Qual vendedor mais vendeu esta semana?"><span>"Qual vendedor mais vendeu esta semana?"</span><span>📋</span></button>' +
+      '<button type="button" class="pc-mcp-prompt-btn" data-mcp-q="Faça um ranking dos vendedores do mês com faturamento e ticket médio."><span>"Faça um ranking dos vendedores do mês com faturamento e ticket médio."</span><span>📋</span></button>' +
+      '</div>' +
+      '<div class="pc-mcp-prompt-group">' +
+      '<div class="pc-mcp-prompt-cat">Estoque &amp; Trocas</div>' +
+      '<button type="button" class="pc-mcp-prompt-btn" data-mcp-q="Quais iPhones 15 Pro Max tenho disponíveis no estoque agora?"><span>"Quais iPhones 15 Pro Max tenho disponíveis no estoque agora?"</span><span>📋</span></button>' +
+      '<button type="button" class="pc-mcp-prompt-btn" data-mcp-q="Simule a troca de um iPhone 13 128GB bateria 86% por um iPhone 16 Pro em 12x."><span>"Simule a troca de um iPhone 13 128GB bateria 86% por um iPhone 16 Pro em 12x."</span><span>📋</span></button>' +
+      '</div>' +
+      '<div class="pc-mcp-prompt-group">' +
+      '<div class="pc-mcp-prompt-cat">Atendimento, CRM &amp; Assistência</div>' +
+      '<button type="button" class="pc-mcp-prompt-btn" data-mcp-q="Quais conversas estão abertas aguardando resposta no CRM?"><span>"Quais conversas estão abertas aguardando resposta no CRM?"</span><span>📋</span></button>' +
+      '<button type="button" class="pc-mcp-prompt-btn" data-mcp-q="Quais ordens de serviço estão prontas para entrega hoje?"><span>"Quais ordens de serviço estão prontas para entrega hoje?"</span><span>📋</span></button>' +
+      '</div>' +
+      '</div>' +
+      '<div class="pc-actions-row" style="margin-top:4px;margin-bottom:0;justify-content:space-between">' +
       '<a class="pc-btn" href="' + HUB_URL + '?tab=mcp" target="_blank" rel="noopener noreferrer" style="text-decoration:none">🔌 Abrir Painel Completo MCP</a>' +
       '<a class="pc-btn" href="' + ERP_URL + '/crm-config" target="_blank" rel="noopener noreferrer" style="text-decoration:none">🔄 Gerenciar / Rotacionar Token</a>' +
       '</div>' +
@@ -1014,112 +1063,157 @@
       }
     }
 
-    // --- MCP PhoneCenter (Claude, ChatGPT, Antigravity, Gemini & Qualquer IA) ---
-    const mcpEndpointSel = overlay.querySelector('#pc-mcp-endpoint');
+    // --- MCP PhoneCenter (Guia 1 · 2 · 3 — Claude, ChatGPT, Antigravity, Gemini & Outro) ---
+    const mcpUrlDisplay = overlay.querySelector('#pc-mcp-url-display');
+    const mcpSwitchEpBtn = overlay.querySelector('#pc-mcp-switch-ep');
+    const mcpOpenTokenBtn = overlay.querySelector('#pc-mcp-open-token');
+    const mcpTokenBox = overlay.querySelector('#pc-mcp-token-box');
     const mcpTokenInp = overlay.querySelector('#pc-mcp-token');
-    const mcpClientSel = overlay.querySelector('#pc-mcp-client');
-    const mcpSnippetEl = overlay.querySelector('#pc-mcp-snippet');
+    const mcpStep2Title = overlay.querySelector('#pc-mcp-step2-title');
+    const mcpStep2Body = overlay.querySelector('#pc-mcp-step2-body');
     const mcpStatusEl = overlay.querySelector('#pc-mcp-status');
     const mcpToggleBtn = overlay.querySelector('#pc-mcp-toggle-token');
 
+    let mcpUseFallback = false;
+    let mcpActiveAi = 'claude';
+
     if (mcpTokenInp && savedStore.token) {
       mcpTokenInp.value = savedStore.token;
+    }
+
+    function getMcpEndpoint() {
+      return mcpUseFallback ? ERP_URL + '/mcp' : MCP_OFFICIAL_URL;
     }
 
     function getMcpTokenValue() {
       return ((mcpTokenInp && mcpTokenInp.value) || storeTokenInp.value || '').trim();
     }
 
-    function buildMcpClientSnippet(client, endpoint, token) {
+    const copyMcp = (text, okMsg) => {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(okMsg)).catch(() => {});
+      }
+    };
+
+    function buildMcpJsonForAi(ai, endpoint, token) {
       const tok = token || '<SEU_TOKEN_MCP>';
-      const urlWithToken = endpoint + '?token=' + encodeURIComponent(tok);
-      if (client === 'claude') {
-        return (
-          '# Claude.ai (Web/Mobile → Configurações → Conectores → Personalizado):\n' +
-          'URL: ' + urlWithToken + '\n\n' +
-          '# Claude Code CLI:\n' +
-          'claude mcp add --transport http phonecenter ' + endpoint + ' --header "Authorization: Bearer ' + tok + '"\n\n' +
-          '# Claude Desktop (claude_desktop_config.json):\n' +
-          JSON.stringify(
-            {
-              mcpServers: {
-                phonecenter: {
-                  command: 'npx',
-                  args: ['-y', 'mcp-remote', endpoint, '--header', 'Authorization: Bearer ' + tok],
-                },
-              },
-            },
-            null,
-            2
-          )
-        );
-      }
-      if (client === 'chatgpt') {
-        return [
-          'Nome do Conector: MCP PhoneCenter',
-          'MCP Server URL: ' + endpoint,
-          'Authentication: Bearer Token',
-          'Token: ' + tok,
-          '',
-          '# Ou URL direta com token (se sem campo Bearer):',
-          urlWithToken,
-        ].join('\n');
-      }
-      if (client === 'antigravity') {
+      if (ai === 'antigravity') {
         return JSON.stringify(
-          {
-            mcpServers: {
-              phonecenter: {
-                serverUrl: endpoint,
-                headers: { Authorization: 'Bearer ' + tok },
-              },
-            },
-          },
+          { mcpServers: { phonecenter: { serverUrl: endpoint, headers: { Authorization: 'Bearer ' + tok } } } },
           null,
           2
         );
       }
-      if (client === 'gemini') {
+      if (ai === 'gemini') {
         return JSON.stringify(
-          {
-            mcpServers: {
-              phonecenter: {
-                httpUrl: endpoint,
-                headers: { Authorization: 'Bearer ' + tok },
-                timeout: 30000,
-              },
-            },
-          },
+          { mcpServers: { phonecenter: { httpUrl: endpoint, headers: { Authorization: 'Bearer ' + tok }, timeout: 30000 } } },
           null,
           2
         );
       }
       return JSON.stringify(
-        {
-          mcpServers: {
-            phonecenter: {
-              type: 'http',
-              url: endpoint,
-              headers: { Authorization: 'Bearer ' + tok },
-            },
-          },
-        },
+        { mcpServers: { phonecenter: { type: 'http', url: endpoint, headers: { Authorization: 'Bearer ' + tok } } } },
         null,
         2
       );
     }
 
     function renderMcpSnippet() {
-      if (!mcpSnippetEl || !mcpEndpointSel || !mcpClientSel) return;
-      mcpSnippetEl.value = buildMcpClientSnippet(
-        mcpClientSel.value,
-        mcpEndpointSel.value,
-        getMcpTokenValue()
-      );
+      const ep = getMcpEndpoint();
+      const tok = getMcpTokenValue();
+      if (mcpUrlDisplay) mcpUrlDisplay.textContent = ep;
+      if (mcpSwitchEpBtn) {
+        mcpSwitchEpBtn.textContent = mcpUseFallback
+          ? 'Usar crmapi.phonecenter.tech/mcp'
+          : 'Domínio ainda não propagou? Usar app.phonecenter.tech/mcp';
+      }
+      if (!mcpStep2Body || !mcpStep2Title) return;
+
+      const titulos = {
+        claude: 'Cole no Claude',
+        chatgpt: 'Cole no ChatGPT',
+        antigravity: 'Cole no Antigravity',
+        gemini: 'Cole no Gemini',
+        universal: 'Cole em outro agente de IA',
+      };
+      mcpStep2Title.textContent = titulos[mcpActiveAi] || 'Cole no Claude';
+
+      if (mcpActiveAi === 'claude') {
+        mcpStep2Body.innerHTML =
+          '<ol>' +
+          '<li>Abra o <strong>claude.ai</strong> (ou o app do Claude no computador).</li>' +
+          '<li>Clique no seu nome → <strong>Configurações</strong> → <strong>Conectores</strong>.</li>' +
+          '<li>Clique em <strong>Adicionar conector personalizado</strong>.</li>' +
+          '<li>Nome: <strong>PhoneCenter</strong> · URL: o <strong>Endereço do servidor MCP</strong> do passo 1 · <strong>Adicionar</strong> e entre com o seu login do PhoneCenter.</li>' +
+          '</ol>' +
+          '<div style="font-size:11.5px;opacity:0.85">Prefere token? Clique em "Prefere token?" no passo 1 e use o endereço com o token no Claude Code ou em outro agente. <strong>Claude Team/Enterprise:</strong> quem adiciona é o administrador da conta.</div>';
+        return;
+      }
+
+      if (mcpActiveAi === 'chatgpt') {
+        mcpStep2Body.innerHTML =
+          '<ol>' +
+          '<li>Abra o <strong>chatgpt.com</strong> → <strong>Configurações</strong> → <strong>Conectores</strong> (ou Modo Desenvolvedor).</li>' +
+          '<li>Clique em <strong>Criar conector</strong> / <strong>Adicionar servidor MCP</strong>.</li>' +
+          '<li>Nome: <strong>PhoneCenter</strong> · URL: cole o <strong>Endereço do servidor MCP</strong> do passo 1.</li>' +
+          '<li>Clique em <strong>Conectar</strong> e entre com seu login do PhoneCenter (ou use Bearer Token com o token do passo 1).</li>' +
+          '</ol>';
+        return;
+      }
+
+      const jsonCfg = buildMcpJsonForAi(mcpActiveAi, ep, tok);
+      const passosHtml =
+        mcpActiveAi === 'antigravity'
+          ? '<ol><li>Abra <strong>MCP Servers</strong> → <strong>Manage MCP Servers</strong> → <strong>View raw config</strong> (<code>mcp_config.json</code>).</li><li>Cole o bloco abaixo e clique em <strong>Refresh</strong>.</li></ol>'
+          : mcpActiveAi === 'gemini'
+            ? '<ol><li>Edite <code>~/.gemini/settings.json</code> (ou <code>.gemini/settings.json</code>).</li><li>Cole o bloco abaixo e rode <code>/mcp</code> no Gemini CLI.</li></ol>'
+            : '<ol><li>Compatível com Cursor, VS Code, Windsurf, n8n e EvoCRM via Streamable HTTP.</li><li>Cole no seu <code>mcp.json</code> (aceita Bearer, X-API-Key ou <code>?token=</code>).</li></ol>';
+
+      mcpStep2Body.innerHTML =
+        passosHtml +
+        '<textarea readonly rows="7" style="width:100%;font-family:monospace;font-size:11px;margin-top:4px">' +
+        jsonCfg.replace(/</g, '&lt;') +
+        '</textarea>' +
+        '<button type="button" class="pc-btn pc-btn-primary" id="pc-mcp-copy-json-btn" style="margin-top:6px">📋 Copiar JSON</button>';
+
+      const copyJsonBtn = mcpStep2Body.querySelector('#pc-mcp-copy-json-btn');
+      if (copyJsonBtn) {
+        copyJsonBtn.addEventListener('click', () => copyMcp(jsonCfg, 'Configuração JSON copiada!'));
+      }
     }
 
-    if (mcpEndpointSel) mcpEndpointSel.addEventListener('change', renderMcpSnippet);
-    if (mcpClientSel) mcpClientSel.addEventListener('change', renderMcpSnippet);
+    overlay.querySelectorAll('[data-mcp-ai]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        mcpActiveAi = btn.dataset.mcpAi || 'claude';
+        overlay.querySelectorAll('[data-mcp-ai]').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+        });
+        renderMcpSnippet();
+      });
+    });
+
+    overlay.querySelectorAll('[data-mcp-q]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const q = btn.dataset.mcpQ || '';
+        if (q) copyMcp(q, 'Pergunta copiada! Cole no seu chat de IA.');
+      });
+    });
+
+    if (mcpSwitchEpBtn) {
+      mcpSwitchEpBtn.addEventListener('click', () => {
+        mcpUseFallback = !mcpUseFallback;
+        renderMcpSnippet();
+      });
+    }
+    if (mcpOpenTokenBtn && mcpTokenBox) {
+      mcpOpenTokenBtn.addEventListener('click', () => {
+        const open = mcpTokenBox.style.display === 'none';
+        mcpTokenBox.style.display = open ? 'block' : 'none';
+        mcpOpenTokenBtn.textContent = open
+          ? '🔑 Ocultar opção de token'
+          : '🔑 Prefere token? Ver / copiar token';
+      });
+    }
     if (mcpTokenInp) {
       mcpTokenInp.addEventListener('input', () => {
         storeTokenInp.value = mcpTokenInp.value.trim();
@@ -1131,28 +1225,21 @@
       mcpToggleBtn.addEventListener('click', () => {
         const isPass = mcpTokenInp.type === 'password';
         mcpTokenInp.type = isPass ? 'text' : 'password';
-        mcpToggleBtn.textContent = isPass ? '🙈 Ocultar' : '👁️ Mostrar';
+        mcpToggleBtn.textContent = isPass ? '🙈' : '👁️';
       });
     }
-
-    const copyMcp = (text, okMsg) => {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => showToast(okMsg)).catch(() => {});
-      }
-    };
 
     const mcpCopyUrlBtn = overlay.querySelector('#pc-mcp-copy-url');
     if (mcpCopyUrlBtn) {
       mcpCopyUrlBtn.addEventListener('click', () => {
-        copyMcp(mcpEndpointSel ? mcpEndpointSel.value : MCP_OFFICIAL_URL, 'Endpoint MCP copiado!');
+        copyMcp(getMcpEndpoint(), 'Endereço MCP copiado!');
       });
     }
     const mcpCopyUrlTokBtn = overlay.querySelector('#pc-mcp-copy-url-token');
     if (mcpCopyUrlTokBtn) {
       mcpCopyUrlTokBtn.addEventListener('click', () => {
-        const ep = mcpEndpointSel ? mcpEndpointSel.value : MCP_OFFICIAL_URL;
         const tok = getMcpTokenValue() || '<SEU_TOKEN_MCP>';
-        copyMcp(ep + '?token=' + encodeURIComponent(tok), 'URL MCP com token copiada!');
+        copyMcp(getMcpEndpoint() + '?token=' + encodeURIComponent(tok), 'Endereço MCP com token copiado!');
       });
     }
     const mcpCopyTokBtn = overlay.querySelector('#pc-mcp-copy-token');
@@ -1166,20 +1253,12 @@
         copyMcp(tok, 'Token MCP copiado!');
       });
     }
-    const mcpCopyCfgBtn = overlay.querySelector('#pc-mcp-copy-cfg');
-    if (mcpCopyCfgBtn) {
-      mcpCopyCfgBtn.addEventListener('click', () => {
-        if (mcpSnippetEl && mcpSnippetEl.value) {
-          copyMcp(mcpSnippetEl.value, 'Configuração MCP copiada!');
-        }
-      });
-    }
     const mcpTestBtn = overlay.querySelector('#pc-mcp-test');
     if (mcpTestBtn) {
       mcpTestBtn.addEventListener('click', async () => {
         const tok = getMcpTokenValue();
         const urlTeste = ERP_URL + '/mcp';
-        if (mcpStatusEl) mcpStatusEl.textContent = 'Testando handshake MCP PhoneCenter...';
+        if (mcpStatusEl) mcpStatusEl.textContent = 'Testando conexão MCP PhoneCenter...';
         try {
           const hdrs = {
             'Content-Type': 'application/json',
@@ -1212,9 +1291,8 @@
           });
           const d2 = await r2.json().catch(() => ({}));
           const qtd = Array.isArray(d2?.result?.tools) ? d2.result.tools.length : 0;
-          const srv = d1?.result?.serverInfo?.title || d1?.result?.serverInfo?.name || 'MCP PhoneCenter';
           if (mcpStatusEl) {
-            mcpStatusEl.textContent = '✅ ' + srv + ' online! Protocolo ' + (d1?.result?.protocolVersion || '2025-03-26') + ' · ' + qtd + ' tools prontas.';
+            mcpStatusEl.textContent = '✅ MCP PhoneCenter online! ' + qtd + ' ferramentas prontas.';
           }
           showToast('MCP PhoneCenter conectado (' + qtd + ' tools)!');
         } catch {

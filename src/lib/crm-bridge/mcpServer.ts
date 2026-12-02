@@ -1417,6 +1417,12 @@ export async function handleMcpGet(req: NextRequest): Promise<NextResponse> {
 export async function handleMcpPost(req: NextRequest): Promise<NextResponse> {
   const auth = await autenticarBridgeAvancado(req);
   if (!auth.ok) {
+    const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+    const host = forwardedHost || req.headers.get('host')?.trim();
+    const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+    const originPublica = host
+      ? `${forwardedProto || (host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https')}://${host}`
+      : req.nextUrl.origin.replace(/\/+$/, '');
     return NextResponse.json(
       {
         jsonrpc: '2.0',
@@ -1425,13 +1431,13 @@ export async function handleMcpPost(req: NextRequest): Promise<NextResponse> {
           code: -32001,
           message:
             auth.error ||
-            'Não autorizado. Informe Authorization: Bearer <TOKEN>, X-PhoneCenter-CRM-Key ou ?token=<TOKEN>.',
+            'Não autorizado. Faça login via OAuth ou informe Authorization: Bearer <TOKEN>, X-PhoneCenter-CRM-Key ou ?token=<TOKEN>.',
         },
       },
       {
         status: auth.status || 401,
         headers: construirHeadersMcp(req, {
-          'WWW-Authenticate': 'Bearer realm="MCP PhoneCenter"',
+          'WWW-Authenticate': `Bearer realm="MCP PhoneCenter", resource_metadata="${originPublica}/.well-known/oauth-protected-resource"`,
         }),
       }
     );
