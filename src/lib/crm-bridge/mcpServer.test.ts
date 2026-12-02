@@ -1,7 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { extrairTokenRequest, origemPermitidaCrm } from './auth';
+import {
+  abrirCodigoAutorizacaoMcp,
+  gerarMetadataAuthorizationServer,
+  gerarMetadataProtectedResource,
+  selarCodigoAutorizacaoMcp,
+  validarRedirectUriOAuth,
+  verificarPkceS256,
+} from './mcpOAuth';
 import {
   construirHeadersMcp,
   formatarSseJsonRpc,
@@ -228,4 +237,55 @@ describe('MCP PhoneCenter — Protocolo, Segurança & Conectores', () => {
       else process.env.CRM_BRIDGE_SECRET = prevSecret;
     }
   });
+
+  it('sela/abre authorization code AES-256-GCM, valida PKCE S256, redirect_uri e metadata OAuth 2.1', () => {
+    assert.equal(validarRedirectUriOAuth('https://claude.ai/api/mcp/auth_callback'), true);
+    assert.equal(validarRedirectUriOAuth('http://localhost:6274/oauth/callback'), true);
+    assert.equal(validarRedirectUriOAuth('http://evil.com/cb'), false);
+    assert.equal(validarRedirectUriOAuth('javascript:alert(1)'), false);
+
+    const verifier = 'verifier_super_seguro_phonecenter_1234567890';
+    const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+    assert.equal(verificarPkceS256(verifier, challenge), true);
+    assert.equal(verificarPkceS256('verifier_errado', challenge), false);
+
+    const code = selarCodigoAutorizacaoMcp({
+      lojaId: 'loja-123',
+      lojaNome: 'Lucas Imports',
+      bridgeToken: 'pc_loja_token_real_1234567890',
+      clientId: 'pc_mcp_claude',
+      redirectUri: 'https://claude.ai/api/mcp/auth_callback',
+      codeChallenge: challenge,
+      codeChallengeMethod: 'S256',
+    });
+    assert.ok(code.startsWith('pc_code_'));
+
+    const aberto = abrirCodigoAutorizacaoMcp(code);
+    assert.ok(aberto);
+    assert.equal(aberto.lojaId, 'loja-123');
+    assert.equal(aberto.bridgeToken, 'pc_loja_token_real_1234567890');
+    assert.equal(abrirCodigoAutorizacaoMcp(code + 'tampered'), null);
+
+    const expired = selarCodigoAutorizacaoMcp(
+      {
+        lojaId: 'loja-123',
+        lojaNome: 'Lucas Imports',
+        bridgeToken: 'pc_loja_token_real_1234567890',
+        clientId: 'pc_mcp_claude',
+        redirectUri: 'https://claude.ai/api/mcp/auth_callback',
+      },
+      -10
+    );
+    assert.equal(abrirCodigoAutorizacaoMcp(expired), null);
+
+    const pr = gerarMetadataProtectedResource('https://crmapi.phonecenter.tech');
+    assert.equal(pr.resource, 'https://crmapi.phonecenter.tech/mcp');
+    assert.deepEqual(pr.authorization_servers, ['https://crmapi.phonecenter.tech']);
+
+    const as = gerarMetadataAuthorizationServer('https://crmapi.phonecenter.tech');
+    assert.equal(as.authorization_endpoint, 'https://crmapi.phonecenter.tech/mcp-oauth/authorize');
+    assert.equal(as.token_endpoint, 'https://crmapi.phonecenter.tech/api/mcp-oauth/token');
+    assert.equal(as.registration_endpoint, 'https://crmapi.phonecenter.tech/api/mcp-oauth/register');
+  });
 });
+

@@ -648,3 +648,156 @@ nav a[aria-current="page"] {
   font-weight: 500;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
+
+/* MCP PhoneCenter — Card Guiado 1 · 2 · 3 (Light & Dark) */
+.pc-mcp-card {
+  border-radius: 14px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  background: var(--card, #0f172a);
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+.pc-mcp-step {
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+}
+
+.pc-mcp-step:last-child {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: none;
+}
+
+.pc-mcp-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.pc-mcp-step-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--foreground, #f8fafc);
+}
+
+.pc-mcp-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: rgba(0, 102, 255, 0.16);
+  color: #3b82f6;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pc-mcp-step-body {
+  padding-left: 30px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted-foreground, #cbd5e1);
+}
+
+.pc-mcp-step-body ol {
+  margin: 0 0 8px 0;
+  padding-left: 18px;
+}
+
+.pc-mcp-step-body li {
+  margin-bottom: 4px;
+}
+
+.pc-mcp-step-body strong {
+  color: var(--foreground, #ffffff);
+}
+
+.pc-mcp-url-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.pc-mcp-url-code {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  background: var(--background, #090d16);
+  color: var(--foreground, #ffffff);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-mcp-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pc-mcp-pill {
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: transparent;
+  color: var(--muted-foreground, #94a3b8);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pc-mcp-pill.active {
+  background: #0066ff;
+  border-color: #0066ff;
+  color: #ffffff;
+}
+
+.pc-mcp-prompt-group {
+  margin-top: 10px;
+}
+
+.pc-mcp-prompt-cat {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--foreground, #e2e8f0);
+  margin-bottom: 6px;
+}
+
+.pc-mcp-prompt-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 11px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  background: var(--muted, rgba(15, 23, 42, 0.65));
+  color: var(--foreground, #e2e8f0);
+  font-size: 12.5px;
+  font-style: italic;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.pc-mcp-prompt-btn:hover {
+  border-color: #0066ff;
+}
+
