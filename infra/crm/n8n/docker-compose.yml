@@ -1,0 +1,72 @@
+# =============================================================================
+# n8n — Motor Visual de Automações (estilo Make.com) para o PhoneCenterCRM
+# =============================================================================
+# Deploy seguro na VPS em /opt/phonecenter-n8n/ (com .env chmod 600 fora do Git)
+# Domínio padrão: https://n8n.phonecenter.tech
+# Segurança:
+#   - Zero portas publicadas no host (100% via coolify-proxy / Traefik + SSL)
+#   - mem_limit: 512m para proteger a VPS
+#   - Conectado às redes coolify (SSL), evocrm_net (CRM) e evolution_default (WhatsApp)
+# =============================================================================
+
+name: phonecenter-n8n
+
+services:
+  phonecenter_n8n:
+    image: n8nio/n8n:latest
+    container_name: phonecenter_n8n
+    restart: unless-stopped
+    mem_limit: 512m
+    networks:
+      - coolify
+      - evocrm_net
+      - evolution_default
+    environment:
+      N8N_HOST: ${N8N_DOMAIN:-n8n.phonecenter.tech}
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: https://${N8N_DOMAIN:-n8n.phonecenter.tech}/
+      N8N_EDITOR_BASE_URL: https://${N8N_DOMAIN:-n8n.phonecenter.tech}/
+      GENERIC_TIMEZONE: America/Sao_Paulo
+      TZ: America/Sao_Paulo
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_SECURE_COOKIE: "true"
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+      N8N_COMMUNITY_PACKAGES_ALLOW_TOOL_USAGE: "true"
+    volumes:
+      - phonecenter_n8n_data:/home/node/.n8n
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - traefik.http.middlewares.pc-n8n-redirect.redirectscheme.scheme=https
+      - traefik.http.middlewares.pc-n8n-redirect.redirectscheme.permanent=true
+      - traefik.http.routers.pc-n8n-http.rule=Host(`${N8N_DOMAIN:-n8n.phonecenter.tech}`)
+      - traefik.http.routers.pc-n8n-http.entrypoints=http
+      - traefik.http.routers.pc-n8n-http.middlewares=pc-n8n-redirect
+      - traefik.http.routers.pc-n8n-https.rule=Host(`${N8N_DOMAIN:-n8n.phonecenter.tech}`)
+      - traefik.http.routers.pc-n8n-https.entrypoints=https
+      - traefik.http.routers.pc-n8n-https.tls=true
+      - traefik.http.routers.pc-n8n-https.tls.certresolver=letsencrypt
+      - traefik.http.routers.pc-n8n-https.service=pc-n8n-svc
+      - traefik.http.services.pc-n8n-svc.loadbalancer.server.port=5678
+      - traefik.http.services.pc-n8n-svc.loadbalancer.passHostHeader=true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+networks:
+  coolify:
+    external: true
+  evocrm_net:
+    external: true
+  evolution_default:
+    external: true
+
+volumes:
+  phonecenter_n8n_data:
