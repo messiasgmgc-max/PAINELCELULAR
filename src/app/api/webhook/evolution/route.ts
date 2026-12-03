@@ -3027,7 +3027,15 @@ export async function POST(request: Request) {
     const ehModeradorMaster = verificarSeModeradorOuDonoGeral(authorPhone) || (isGroup && verificarSeModeradorOuDonoGeral(participantPhone));
 
     // ── RESTRIÇÃO DE PRIVADO: BOT ATIVO APENAS EM GRUPOS OU NO PRIVADO PESSOAL DO DONO ──
-    if (!isGroup && !ehModeradorMaster && !ehReacaoReciboHumano) {
+    // No WhatsApp próprio da loja (instância loja-<id>), a equipe cadastrada da
+    // loja também usa o bot no privado. Clientes seguem fora do privado.
+    const ehEquipeNoNumeroDaLoja =
+      !isGroup &&
+      !ehModeradorMaster &&
+      String(instanceName).startsWith('loja-') &&
+      Boolean(lojaId) &&
+      (await verificarPermissaoWhatsApp(lojaId as string, authorPhone, ['owner', 'staff', 'motoboy'])).autorizado;
+    if (!isGroup && !ehModeradorMaster && !ehReacaoReciboHumano && !ehEquipeNoNumeroDaLoja) {
       console.log(
         `🔇 [Privado Desativado] Mensagem de ${authorPhone || remoteJid} ignorada. Bot ativo apenas em grupos e no privado pessoal do dono.`
       );
