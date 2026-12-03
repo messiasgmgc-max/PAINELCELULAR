@@ -50,8 +50,6 @@ export default function SobrePage() {
                 <br />
                 {EMPRESA_INFO.enderecoLinha2}
               </dd>
-              <dt className="text-slate-400">Atividade</dt>
-              <dd className="text-white">Desenvolvimento e licenciamento de software (SaaS)</dd>
               <dt className="text-slate-400">Telefone / WhatsApp</dt>
               <dd>
                 <a href={EMPRESA_INFO.telefoneHref} className="text-[#60a5fa] underline">
