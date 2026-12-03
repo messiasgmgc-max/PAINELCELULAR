@@ -3025,6 +3025,22 @@ export async function POST(request: Request) {
     ) => despacharMensagemWhatsApp(inst, destination, aplicarPrefixoAudio(destination, text));
 
     const ehModeradorMaster = verificarSeModeradorOuDonoGeral(authorPhone) || (isGroup && verificarSeModeradorOuDonoGeral(participantPhone));
+
+    // ── RESTRIÇÃO DE PRIVADO: BOT ATIVO APENAS EM GRUPOS OU NO PRIVADO PESSOAL DO DONO ──
+    if (!isGroup && !ehModeradorMaster && !ehReacaoReciboHumano) {
+      console.log(
+        `🔇 [Privado Desativado] Mensagem de ${authorPhone || remoteJid} ignorada. Bot ativo apenas em grupos e no privado pessoal do dono.`
+      );
+      return NextResponse.json(
+        {
+          status: 'ignored',
+          message:
+            'Bot desativado fora dos grupos e fora do privado pessoal do dono.',
+        },
+        { status: 200 }
+      );
+    }
+
     const modoChat = await obterModoChat(remoteJid);
 
     // ── 2.9. RECONHECIMENTO DE COMANDOS POR ÁUDIO (RESTRITO AO PRIVADO PESSOAL DO DONO) ──
