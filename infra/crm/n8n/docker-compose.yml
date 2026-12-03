@@ -61,6 +61,22 @@ services:
       retries: 5
       start_period: 30s
 
+  phonecenter_searxng:
+    image: searxng/searxng:latest
+    container_name: phonecenter_searxng
+    restart: unless-stopped
+    mem_limit: 256m
+    networks:
+      - coolify
+    volumes:
+      - ./searxng-settings.yml:/etc/searxng/settings.yml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
 networks:
   coolify:
     external: true
