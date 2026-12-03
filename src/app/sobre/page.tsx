@@ -6,7 +6,7 @@ import { EMPRESA_INFO } from '@/lib/empresaInfo';
 export const metadata: Metadata = {
   title: 'Sobre — PhoneCenter',
   description:
-    'PhoneCenter: sistema de gestão (ERP) e central de atendimento (CRM) para lojas de celulares e assistências técnicas. Dados cadastrais e contato.',
+    'PhoneCenter: software de gestão (ERP) e central de atendimento (CRM) por assinatura para lojas de celulares e assistências técnicas. Dados cadastrais e contato.',
 };
 
 export default function SobrePage() {
@@ -17,7 +17,7 @@ export default function SobrePage() {
           <img src="/logocnome.png" alt="PhoneCenter" className="h-10 w-auto object-contain mb-4" />
           <h1 className="text-2xl sm:text-3xl font-bold text-white">Sobre a PhoneCenter</h1>
           <p className="mt-2 text-sm text-slate-400">
-            Loja de smartphones e assistência técnica em Betim/MG, e desenvolvedora da plataforma PhoneCenter.
+            Software de gestão (ERP) e atendimento (CRM) para lojas de celulares e assistências técnicas.
           </p>
         </div>
 
@@ -25,10 +25,13 @@ export default function SobrePage() {
           <section>
             <h2 className="text-lg font-semibold text-white mb-2">O que fazemos</h2>
             <p>
-              A PhoneCenter atua no comércio de smartphones, acessórios e na assistência técnica de celulares. Também
-              desenvolvemos o <strong>PhoneCenter ERP</strong> (estoque, vendas, ordens de serviço e financeiro) e o{' '}
-              <strong>PhoneCenterCRM</strong>, central de atendimento que reúne WhatsApp, Instagram e Facebook Messenger
-              para que lojas atendam seus clientes em um só lugar.
+              A PhoneCenter é uma empresa de tecnologia que desenvolve e comercializa, por assinatura (SaaS), a
+              plataforma <strong>PhoneCenter ERP</strong> (estoque com IMEI, vendas, trocas, ordens de serviço,
+              garantias e financeiro) e o <strong>PhoneCenterCRM</strong>, central de atendimento que reúne WhatsApp,
+              Instagram e Facebook Messenger para que as lojas clientes atendam seus consumidores em um só lugar.
+            </p>
+            <p className="mt-2">
+              Nossos clientes são lojas de smartphones, revendas de seminovos e assistências técnicas em todo o Brasil.
             </p>
           </section>
 
@@ -47,6 +50,8 @@ export default function SobrePage() {
                 <br />
                 {EMPRESA_INFO.enderecoLinha2}
               </dd>
+              <dt className="text-slate-400">Atividade</dt>
+              <dd className="text-white">Desenvolvimento e licenciamento de software (SaaS)</dd>
               <dt className="text-slate-400">Telefone / WhatsApp</dt>
               <dd>
                 <a href={EMPRESA_INFO.telefoneHref} className="text-[#60a5fa] underline">
@@ -65,7 +70,7 @@ export default function SobrePage() {
           <section>
             <h2 className="text-lg font-semibold text-white mb-2">Acesso à plataforma</h2>
             <p>
-              Clientes acessam o sistema em{' '}
+              Lojas clientes acessam o sistema em{' '}
               <Link href="/login" className="text-[#60a5fa] underline">
                 app.phonecenter.tech
               </Link>
