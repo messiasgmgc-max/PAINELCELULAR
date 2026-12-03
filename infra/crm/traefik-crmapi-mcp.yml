@@ -42,7 +42,7 @@ http:
   services:
     phonecenter-crmapi-svc:
       loadBalancer:
-        passHostHeader: true
+        passHostHeader: false
         servers:
           # Encaminha para o app Next.js em produção (onde /mcp e /api/crm-bridge/mcp residem)
           - url: "https://app.phonecenter.tech"
