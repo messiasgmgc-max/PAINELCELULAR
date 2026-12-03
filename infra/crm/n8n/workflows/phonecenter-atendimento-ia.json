@@ -1,0 +1,99 @@
+{
+  "name": "PhoneCenterCRM — Atendimento IA + Estoque + Proposta",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "phonecenter-crm-lead",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-crm",
+      "name": "Webhook PhoneCenterCRM",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://crmapi.phonecenter.tech/mcp",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.PHONECENTER_MCP_TOKEN || 'COLE_SEU_BRIDGE_TOKEN' }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"consultar_estoque\",\n    \"arguments\": {\n      \"query\": \"{{ $json.body.content || 'iPhone' }}\",\n      \"limit\": 5\n    }\n  }\n}"
+      },
+      "id": "mcp-estoque",
+      "name": "MCP PhoneCenter (Estoque)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://app.phonecenter.tech/api/crm-bridge/enviar-mensagem",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.PHONECENTER_MCP_TOKEN || 'COLE_SEU_BRIDGE_TOKEN' }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"conversationId\": \"{{ $('Webhook PhoneCenterCRM').item.json.body.conversation?.id || '' }}\",\n  \"telefone\": \"{{ $('Webhook PhoneCenterCRM').item.json.body.sender?.phone_number || '' }}\",\n  \"texto\": \"Olá! Já consultei nosso estoque ao vivo para você. Em instantes um especialista envia as opções!\"\n}"
+      },
+      "id": "enviar-crm",
+      "name": "Responder no CRM / WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [760, 300]
+    }
+  ],
+  "connections": {
+    "Webhook PhoneCenterCRM": {
+      "main": [
+        [
+          {
+            "node": "MCP PhoneCenter (Estoque)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP PhoneCenter (Estoque)": {
+      "main": [
+        [
+          {
+            "node": "Responder no CRM / WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
