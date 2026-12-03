@@ -19,7 +19,7 @@ services:
     mem_limit: 512m
     networks:
       - coolify
-      - evocrm_net
+      - phonecenter-crm_evocrm_net
       - evolution_default
     environment:
       N8N_HOST: ${N8N_DOMAIN:-n8n.phonecenter.tech}
@@ -63,7 +63,7 @@ services:
 networks:
   coolify:
     external: true
-  evocrm_net:
+  phonecenter-crm_evocrm_net:
     external: true
   evolution_default:
     external: true
