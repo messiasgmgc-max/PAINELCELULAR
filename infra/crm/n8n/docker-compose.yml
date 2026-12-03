@@ -16,12 +16,13 @@ services:
     image: n8nio/n8n:latest
     container_name: phonecenter_n8n
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 1024m
     networks:
       - coolify
       - phonecenter-crm_evocrm_net
       - evolution_default
     environment:
+      NODE_OPTIONS: "--max-old-space-size=768"
       N8N_HOST: ${N8N_DOMAIN:-n8n.phonecenter.tech}
       N8N_PORT: "5678"
       N8N_PROTOCOL: https
