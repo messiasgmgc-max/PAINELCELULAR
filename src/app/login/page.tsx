@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { Button } from '@/components/ui/button';
 import { AlertCircle, Smartphone, Eye, EyeOff, UserCheck, KeyRound, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
+import RodapeInstitucional from '@/components/RodapeInstitucional';
 
 export default function LoginPage() {
   const SUCCESS_SCREEN_DURATION_MS = 1200;
@@ -200,7 +201,7 @@ export default function LoginPage() {
   const loading = authLoading || isTransitioningToApp;
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-4 sm:p-6 bg-slate-950 font-sans relative overflow-hidden">
+    <main className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 bg-slate-950 font-sans relative overflow-hidden">
       {/* Elementos visuais de fundo */}
       <div className="absolute top-1/4 -left-32 w-96 h-96 bg-blue-600/20 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-1/4 -right-32 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl pointer-events-none" />
@@ -493,6 +494,8 @@ export default function LoginPage() {
         </div>
 
       </section>
+
+      <RodapeInstitucional className="relative z-10 mt-8 max-w-md px-4" />
     </main>
   );
 }
