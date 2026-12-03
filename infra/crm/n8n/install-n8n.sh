@@ -17,7 +17,7 @@ free -h
 df -h /
 
 echo "==> 2. Verificando redes Docker necessárias..."
-for net in coolify evocrm_net evolution_default; do
+for net in coolify phonecenter-crm_evocrm_net evolution_default; do
   if ! docker network inspect "$net" >/dev/null 2>&1; then
     echo "ERRO: Rede Docker '$net' não encontrada. Abortando com segurança."
     exit 1
