@@ -18,6 +18,7 @@ import { useMotoboys } from '@/hooks/useMotoboys';
 import { useTabOrder } from '@/hooks/useTabOrder';
 import { ConfiguracaoFiscalSection } from '@/components/ConfiguracaoFiscalSection';
 import { BackupLojaSection } from '@/components/configuracoes/BackupLojaSection';
+import { WhatsappLojaSection } from '@/components/configuracoes/WhatsappLojaSection';
 import { toast } from 'sonner';
 
 interface Configuracao {
@@ -538,6 +539,9 @@ export function ConfiguracoesTab() {
                   ))}
                 </div>
               </GlassCard>
+
+              {/* WhatsApp próprio da loja (QR Code na Evolution) */}
+              <WhatsappLojaSection />
 
               {/* Gerenciamento de Equipe & Acessos ao Robô WhatsApp */}
               <GlassCard className="border-2 border-blue-500/30 bg-blue-950/10 dark:bg-blue-950/20 rounded-3xl mt-4 sm:mt-6 p-4 sm:p-6">
