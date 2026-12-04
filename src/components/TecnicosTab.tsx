@@ -54,6 +54,19 @@ export function TecnicosTab() {
     return aparelhos.filter((a) => extrairDadosManutencao(a).emManutencao);
   }, [aparelhos]);
 
+  // Em manutenção com alguém que não está (mais) na equipe: sem isto o banner
+  // contava o aparelho, mas ele não aparecia em nenhum cartão para ser recebido.
+  const aparelhosSemResponsavel = useMemo(() => {
+    return todosAparelhosEmManutencao.filter((ap) => {
+      const m = extrairDadosManutencao(ap);
+      return !tecnicos.some(
+        (t) =>
+          (m.tecnicoId && m.tecnicoId === t.id) ||
+          (m.tecnicoNome && m.tecnicoNome.toLowerCase().trim() === t.nome.toLowerCase().trim())
+      );
+    });
+  }, [todosAparelhosEmManutencao, tecnicos]);
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({
@@ -194,7 +207,8 @@ export function TecnicosTab() {
 
       {/* Banner de Aparelhos em Manutenção / Fora da Loja */}
       {todosAparelhosEmManutencao.length > 0 && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-200 shadow-sm">
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3.5 text-xs text-amber-200 shadow-sm space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/30">
               <Wrench className="w-4 h-4" />
@@ -211,6 +225,43 @@ export function TecnicosTab() {
           <Badge className="bg-amber-500 text-slate-950 font-bold self-start sm:self-auto shrink-0 text-[10px]">
             FORA DA LOJA FÍSICA
           </Badge>
+        </div>
+          {aparelhosSemResponsavel.length > 0 && (
+            <div className="pt-3 border-t border-amber-500/20 space-y-2">
+              <p className="text-[11px] text-amber-200">
+                {aparelhosSemResponsavel.length === 1 ? 'Este aparelho está' : 'Estes aparelhos estão'} marcado
+                {aparelhosSemResponsavel.length === 1 ? '' : 's'} como em manutenção com alguém que não está na equipe. Se já voltou para a loja, clique em Receber.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {aparelhosSemResponsavel.map((ap) => {
+                  const info = extrairDadosManutencao(ap);
+                  return (
+                    <div key={ap.id} className="bg-slate-950/80 border border-amber-500/30 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-white truncate flex items-center gap-1.5">
+                          <Smartphone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          {ap.marca} {ap.modelo} {ap.capacidade ? <span className="text-slate-400 font-normal">({ap.capacidade})</span> : null}
+                        </p>
+                        <p className="text-[11px] text-slate-400 truncate">
+                          Com {info.tecnicoNome || 'técnico não informado'}
+                          {info.motivo ? ` · ${info.motivo}` : ''}
+                          {info.dataEnvio && !Number.isNaN(new Date(info.dataEnvio).getTime()) ? ` · desde ${new Date(info.dataEnvio).toLocaleDateString('pt-BR')}` : ''}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => setAparelhoParaRetorno(ap)}
+                        className="px-2.5 py-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 rounded-lg text-[11px] font-bold shrink-0 transition-all cursor-pointer flex items-center gap-1"
+                        title="Receber aparelho de volta para o estoque da loja física"
+                      >
+                        <Check className="w-3 h-3" />
+                        Receber
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

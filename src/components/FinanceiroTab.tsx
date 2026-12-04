@@ -262,7 +262,7 @@ function LinhaDre({ rotulo, valor, sinal, forte, sub }: { rotulo: string; valor:
 
 function SecaoResumo({ fin, mes, onVerContas }: { fin: Financeiro; mes: string; onVerContas: () => void }) {
   const { inicio, fim } = limitesDoMes(mes);
-  const dre = useMemo(() => calcularDre(fin.vendasMes, fin.lancamentos, inicio, fim), [fin.vendasMes, fin.lancamentos, inicio, fim]);
+  const dre = useMemo(() => calcularDre(fin.vendasMes, fin.lancamentos, inicio, fim, fin.ordensMes), [fin.vendasMes, fin.lancamentos, inicio, fim, fin.ordensMes]);
   const contas = useMemo(() => resumoContas(fin.lancamentos, fin.hoje), [fin.lancamentos, fin.hoje]);
   const fluxo = useMemo(() => fluxoProjetado(fin.lancamentos, fin.hoje, 30), [fin.lancamentos, fin.hoje]);
 
@@ -272,7 +272,7 @@ function SecaoResumo({ fin, mes, onVerContas }: { fin: Financeiro; mes: string; 
         <Kpi
           titulo="Resultado do mês"
           valor={formatarReais(dre.resultado)}
-          detalhe={dre.margem === null ? 'Sem vendas no mês' : `Margem de ${dre.margem.toLocaleString('pt-BR')}% sobre as vendas`}
+          detalhe={dre.margem === null ? 'Sem vendas no mês' : `Margem de ${dre.margem.toLocaleString('pt-BR')}% sobre a receita`}
           tom={dre.resultado < 0 ? 'vermelho' : 'verde'}
         />
         <Kpi titulo="Despesas pagas" valor={formatarReais(dre.despesas)} detalhe={`${dre.despesasPorCategoria.length} categoria(s)`} tom="ambar" />
@@ -294,18 +294,27 @@ function SecaoResumo({ fin, mes, onVerContas }: { fin: Financeiro; mes: string; 
         <GlassCard className="rounded-2xl p-4 sm:p-6">
           <h3 className="font-bold text-foreground">DRE — {nomeDoMes(mes)}</h3>
           <p className="text-xs text-muted-foreground mb-2">
-            {dre.quantidadeVendas} venda(s) pela data do pagamento; despesas pela data em que foram pagas.
+            {dre.quantidadeVendas} venda(s) e {dre.quantidadeOs} OS entregue(s); despesas pela data em que foram pagas.
           </p>
           <LinhaDre rotulo="Receita de vendas" valor={dre.receitaVendas} />
           <LinhaDre rotulo="Custo dos produtos vendidos" valor={dre.custoMercadoria} sinal="-" />
           <LinhaDre rotulo="Lucro bruto" valor={dre.lucroBruto} forte />
           <LinhaDre rotulo="Taxas de cartão" valor={dre.taxasCartao} sinal="-" />
+          <LinhaDre rotulo="Lucro dos serviços (OS)" valor={dre.lucroServicos} sinal="+" />
+          {dre.quantidadeOs > 0 && (
+            <LinhaDre rotulo={`Receita ${formatarReais(dre.receitaServicos)} − peças e custos ${formatarReais(dre.custoServicos)}`} valor={dre.lucroServicos} sub />
+          )}
           <LinhaDre rotulo="Outras receitas" valor={dre.outrasReceitas} sinal="+" />
           <LinhaDre rotulo="Despesas" valor={dre.despesas} sinal="-" />
           {dre.despesasPorCategoria.map((c) => (
             <LinhaDre key={c.categoria} rotulo={c.categoria} valor={c.valor} sub />
           ))}
           <LinhaDre rotulo="Resultado líquido" valor={dre.resultado} forte />
+          {dre.comprasPagas > 0 && (
+            <p className="text-xs text-muted-foreground mt-2">
+              {formatarReais(dre.comprasPagas)} pagos a fornecedores no mês não entram como despesa: viram custo quando o produto é vendido.
+            </p>
+          )}
         </GlassCard>
 
         <GlassCard className="rounded-2xl p-4 sm:p-6">

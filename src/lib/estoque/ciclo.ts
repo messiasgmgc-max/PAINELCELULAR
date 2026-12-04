@@ -44,7 +44,8 @@ export type OrigemMovimentacao =
   | 'devolucao'
   | 'bot_whatsapp'
   | 'crm_reserva'
-  | 'crm_venda';
+  | 'crm_venda'
+  | 'compra';
 
 /** Colunas que definem se e por que o aparelho está no estoque. */
 export const CAMPOS_CICLO = ['ativo', 'status', 'condicao', 'data_saida', 'motivo_saida'] as const;

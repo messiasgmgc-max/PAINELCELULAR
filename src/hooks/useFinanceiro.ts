@@ -10,6 +10,7 @@ import {
   type BaseComissao,
   type Lancamento,
   type MovimentoCaixa,
+  type OsFinanceiro,
   type RegraComissao,
   type SessaoCaixa,
   type VendaFinanceiro,
@@ -42,6 +43,7 @@ export function useFinanceiro(mes: string) {
 
   const [lancamentos, setLancamentos] = useState<Lancamento[]>([]);
   const [vendasMes, setVendasMes] = useState<VendaFinanceiro[]>([]);
+  const [ordensMes, setOrdensMes] = useState<OsFinanceiro[]>([]);
   const [vendasCaixa, setVendasCaixa] = useState<VendaFinanceiro[]>([]);
   const [sessoes, setSessoes] = useState<SessaoCaixa[]>([]);
   const [movimentos, setMovimentos] = useState<MovimentoCaixa[]>([]);
@@ -73,7 +75,7 @@ export function useFinanceiro(mes: string) {
       const [a, m, d] = fim.split('-').map(Number);
       const ateIso = `${new Date(Date.UTC(a, m - 1, d + 1)).toISOString().slice(0, 10)}T00:00:00-03:00`;
 
-      const [lancs, sessoesRes, regrasRes, vendas] = await Promise.all([
+      const [lancs, sessoesRes, regrasRes, vendas, ordens] = await Promise.all([
         buscarTodasPaginas<Lancamento>((de, ate) =>
           supabase
             .from('financeiro_lancamentos')
@@ -87,6 +89,16 @@ export function useFinanceiro(mes: string) {
         supabase.from('caixa_sessoes').select('*').eq('loja_id', lojaId).order('aberto_em', { ascending: false }).limit(SESSOES_NO_HISTORICO),
         supabase.from('financeiro_comissoes_regras').select('*').eq('loja_id', lojaId),
         buscarVendas(desdeIso, ateIso),
+        buscarTodasPaginas<OsFinanceiro>((de, ate) =>
+          supabase
+            .from('ordens_servico')
+            .select('id, status, ativo, "dataEntrada", "precoVenda", lucro')
+            .eq('loja_id', lojaId)
+            .gte('dataEntrada', desdeIso)
+            .lt('dataEntrada', ateIso)
+            .order('id')
+            .range(de, ate)
+        ),
       ]);
       if (sessoesRes.error) throw sessoesRes.error;
       if (regrasRes.error) throw regrasRes.error;
@@ -111,6 +123,7 @@ export function useFinanceiro(mes: string) {
       setMovimentos(listaMovimentos);
       setRegras((regrasRes.data || []) as RegraComissao[]);
       setVendasMes(vendas);
+      setOrdensMes(ordens);
       setVendasCaixa(doCaixa);
       setMigrationPendente(false);
     } catch (err) {
@@ -296,6 +309,7 @@ export function useFinanceiro(mes: string) {
     hoje: hojeNaLoja(),
     lancamentos,
     vendasMes,
+    ordensMes,
     vendasCaixa,
     sessoes,
     movimentos,

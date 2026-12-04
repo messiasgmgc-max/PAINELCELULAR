@@ -137,6 +137,30 @@ describe('DRE', () => {
     assert.equal(dre.margem, 16.67);
   });
 
+  it('compra de fornecedor paga não é despesa; OS entregue soma no resultado', () => {
+    const dre = calcularDre(
+      [venda({ valor: 1000, custo: 700, lucro: 300 })],
+      [
+        conta({ categoria: 'Fornecedores', valor: 5000, pago_em: '2026-12-03', compra_id: 'c1' }),
+        conta({ categoria: 'Aluguel', valor: 100, pago_em: '2026-12-03' }),
+      ],
+      '2026-12-01',
+      '2026-12-31',
+      [
+        { dataEntrada: '2026-12-02T15:00:00Z', status: 'entregue', precoVenda: 400, lucro: 250 },
+        { dataEntrada: '2026-12-02T15:00:00Z', status: 'em_andamento', precoVenda: 900, lucro: 900 },
+        { dataEntrada: '2026-11-02T15:00:00Z', status: 'entregue', precoVenda: 900, lucro: 900 },
+      ]
+    );
+    assert.equal(dre.despesas, 100);
+    assert.equal(dre.comprasPagas, 5000);
+    assert.equal(dre.quantidadeOs, 1);
+    assert.equal(dre.receitaServicos, 400);
+    assert.equal(dre.custoServicos, 150);
+    assert.equal(dre.resultado, 450);
+    assert.equal(dre.margem, 32.14);
+  });
+
   it('sem vendas a margem é nula, não divisão por zero', () => {
     const dre = calcularDre([], [conta({ pago_em: '2026-12-02' })], '2026-12-01', '2026-12-31');
     assert.equal(dre.resultado, -100);

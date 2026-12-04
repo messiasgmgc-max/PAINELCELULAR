@@ -14,6 +14,7 @@ export const DEFAULT_TABS_ORDER: TabDefinition[] = [
   { id: 'vendas', label: 'Vendas', descricao: 'Vendas de varejo e pendências' },
   { id: 'atacado', label: 'Atacado', descricao: 'Vendas para lojistas e fiados' },
   { id: 'financeiro', label: 'Financeiro', descricao: 'Caixa, contas a pagar e receber, DRE e comissões' },
+  { id: 'compras', label: 'Compras', descricao: 'Compras de fornecedores com entrada no estoque' },
   { id: 'taxas-maquininha', label: 'Calculadora de Taxa', descricao: 'Cálculo de taxas de cartão' },
   { id: 'calculadora-upgrade', label: 'Calculadora Upgrade', descricao: 'Avaliação de usados e upgrade' },
   { id: 'clientes', label: 'Clientes', descricao: 'Cadastro e histórico de clientes' },
