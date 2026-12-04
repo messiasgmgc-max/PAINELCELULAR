@@ -2,6 +2,8 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
+import { gerarPixCopiaECola } from '@/lib/pix/brcode';
+import { qrCodeDataUrl } from '@/components/PixQrModal';
 import { AlertTriangle, Ban, Bell, BellOff, Check, ChevronDown, Database, MessageCircle, Plus, Printer, RotateCcw, Send, X } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useCrediario, type NovoContrato, type VendaSemCarne } from '@/hooks/useCrediario';
@@ -90,6 +92,27 @@ function Kpi({ titulo, valor, detalhe, cor }: { titulo: string; valor: string; d
       {detalhe && <p className="text-[11px] text-muted-foreground mt-0.5">{detalhe}</p>}
     </GlassCard>
   );
+}
+
+/** QR Code do Pix de cada parcela em aberto, com o valor da parcela. Sem chave Pix, devolve vazio. */
+async function qrDoCarne(contrato: ContratoCrediario, parcelas: ParcelaCrediario[], loja: { nome: string; chavePix?: string | null }) {
+  const qr: Record<number, string> = {};
+  if (!loja.chavePix) return qr;
+  try {
+    for (const p of parcelas) {
+      if (p.ativo === false || p.pago_em) continue;
+      const copiaECola = gerarPixCopiaECola({
+        chave: loja.chavePix,
+        valor: Number(p.valor),
+        nome: loja.nome,
+        identificador: `CARNE${String(contrato.id).replace(/[^A-Za-z0-9]/g, '').slice(0, 12)}P${p.numero}`,
+      });
+      if (copiaECola) qr[p.numero] = await qrCodeDataUrl(copiaECola, 240);
+    }
+  } catch {
+    // Sem QR o carnê sai do mesmo jeito.
+  }
+  return qr;
 }
 
 function imprimirCarne(html: string, janelaAberta?: Window | null) {
@@ -426,7 +449,13 @@ export function CrediarioTab() {
                           {c.criado_por ? ` · por ${c.criado_por}` : ''}
                         </p>
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <button onClick={() => imprimirCarne(carneHtml(c, parcelas, dados.loja))} className={cn(BOTAO_MINI, 'border-border text-foreground hover:bg-muted')}>
+                          <button
+                            onClick={async () => {
+                              // A janela abre no clique; o QR é gerado depois, senão o navegador bloqueia o pop-up.
+                              const janela = window.open('', '_blank');
+                              imprimirCarne(carneHtml(c, parcelas, dados.loja, await qrDoCarne(c, parcelas, dados.loja)), janela);
+                            }}
+                            className={cn(BOTAO_MINI, 'border-border text-foreground hover:bg-muted')}>
                             <Printer className="w-3.5 h-3.5" /> Carnê
                           </button>
                           {c.status === 'ativo' && (
@@ -596,7 +625,7 @@ function NovoCrediarioModal({ dados, venda, onClose }: { dados: Dados; venda?: V
     try {
       const criado = await dados.criarContrato(novo);
       toast.success(`Crediário criado: ${criado.parcelas.length}x de ${formatarReais(Number(criado.parcelas[0]?.valor || 0))}.`);
-      if (imprimir) imprimirCarne(carneHtml(criado.contrato, criado.parcelas, dados.loja), janela);
+      if (imprimir) imprimirCarne(carneHtml(criado.contrato, criado.parcelas, dados.loja, await qrDoCarne(criado.contrato, criado.parcelas, dados.loja)), janela);
       onClose();
     } catch (err) {
       janela?.close();

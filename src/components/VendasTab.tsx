@@ -39,6 +39,8 @@ import { registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
 import { ModalPortal } from '@/components/ModalPortal';
 import { formatarReais as brl } from '@/lib/dashboard/resumo';
 import { usePanelMode } from '@/hooks/usePanelMode';
+import { PixQrModal } from '@/components/PixQrModal';
+import { gerarPixCopiaECola } from '@/lib/pix/brcode';
 
 const PDV_ROTULO = 'block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1 ml-0.5';
 const PDV_TITULO = 'text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 flex items-center gap-2 mb-2.5';
@@ -216,6 +218,8 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
   // Modo Lite: o PDV abre só com cliente, vendedor, produto, preço e pagamento.
   const { isModoLite } = usePanelMode();
   const [pdvMaisOpcoes, setPdvMaisOpcoes] = useState(false);
+  // QR Code do Pix para a chave da loja (Pix estático: a conferência do pagamento é no banco).
+  const [pixNaTela, setPixNaTela] = useState<{ copiaECola: string; valor: number } | null>(null);
   const [voltaTradeInManual, setVoltaTradeInManual] = useState<number>(0);
   const [imeiTradeInManual, setImeiTradeInManual] = useState('');
   const [bateriaTradeInManual, setBateriaTradeInManual] = useState<number>(85);
@@ -4280,6 +4284,30 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                             <X className="h-4 w-4" />
                           </Button>
 
+                          {pagamento.metodo === 'pix' && Number(pagamento.valor) > 0 && (
+                            <div className="col-span-full">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const copiaECola = gerarPixCopiaECola({
+                                    chave: config?.chavePix || '',
+                                    valor: Number(pagamento.valor),
+                                    nome: config?.nomeLoja || 'Loja',
+                                    identificador: `PDV${Date.now().toString(36)}`,
+                                  });
+                                  if (!copiaECola) {
+                                    toast.error('Cadastre a chave Pix da loja em Configurações para gerar o QR Code.');
+                                    return;
+                                  }
+                                  setPixNaTela({ copiaECola, valor: Number(pagamento.valor) });
+                                }}
+                                className="h-8 px-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-bold cursor-pointer"
+                              >
+                                Mostrar QR Code do Pix ({brl(Number(pagamento.valor))})
+                              </button>
+                            </div>
+                          )}
+
                           {pagamento.metodo === 'cartao_credito' && (
                             <div className="col-span-full flex items-center gap-2">
                               <span className="text-xs text-slate-500 dark:text-slate-400">Parcelas</span>
@@ -5026,6 +5054,8 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
         onCancelDeleteAll={handleCancelDeleteAll}
         onSubmitDeleteAll={handleDeleteAllVendas}
       />
+
+      <PixQrModal copiaECola={pixNaTela?.copiaECola ?? null} valor={pixNaTela?.valor ?? 0} onClose={() => setPixNaTela(null)} />
 
       {/* Cadastro rápido de aparelho no PDV */}
       <NovoAparelhoRapidoModal
