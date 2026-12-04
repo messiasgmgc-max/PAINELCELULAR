@@ -1,5 +1,6 @@
 import { extrairCorDeTexto, extrairDataFormularioTexto, parseDataFlexivelBr } from '@/lib/vendas/parseVendaTexto';
 import { parseMercadoPhoneList } from '@/lib/estoque/listaSimples';
+import { precosPeloCusto } from '@/lib/estoque/precificacao';
 
 /**
  * Parser e processador inteligente de entradas de aparelhos no estoque via WhatsApp.
@@ -192,9 +193,9 @@ function converterParaItemEntrada(
   }
 
   const custo = item.custo || 0;
-  const margem = condicao === 'novo' ? 350 : 300;
-  const preco = custo > 0 ? custo + margem : 0;
-  const precoAtacado = custo > 0 ? custo + 150 : 0;
+  // Regra da loja: atacado = custo + 200 e venda = atacado + 350.
+  const preco = custo > 0 ? precosPeloCusto(custo).preco : 0;
+  const precoAtacado = custo > 0 ? precosPeloCusto(custo).precoAtacado : 0;
 
   return {
     marca: item.marca || 'Apple',

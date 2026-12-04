@@ -3,6 +3,7 @@ import { estaNoEstoque, patchSaida, type EstadoCicloAparelho } from '@/lib/estoq
 import { aplicarMudancaEstoque, registrarEntradaEstoque, gerarLoteId } from '@/lib/estoque/movimentacoes';
 import { notificarEntradaGrupoEntradas } from '@/lib/whatsapp/notificarEntradaEstoque';
 import { gerarCodigoEtiqueta } from '@/lib/pdv/cadastroRapido';
+import { precosPeloCusto } from '@/lib/estoque/precificacao';
 import { parseTextoEntradaAparelhos, extrairDataEntradaEstoque, ItemEntradaDetectado, normalizarNomeModelo, obterEmojiDaCor, ehRelatorioOuConferencia } from '../entradaInteligente';
 import { obterDataAtualBrasiliaIso } from '@/lib/vendas/parseVendaTexto';
 import { extrairCorDeTexto } from '@/lib/vendas/parseVendaTexto';
@@ -337,8 +338,8 @@ export const capabilitiesEstoque: Capability[] = [
           capacidade: item.capacidade || null,
           cor: item.cor || null,
           saude_bateria: item.bateria || null,
-          preco: item.preco || (item.custo ? item.custo + 300 : 0),
-          precoAtacado: item.precoAtacado || (item.custo ? item.custo + 150 : 0),
+          preco: item.preco || (item.custo ? precosPeloCusto(item.custo).preco : 0),
+          precoAtacado: item.precoAtacado || (item.custo ? precosPeloCusto(item.custo).precoAtacado : 0),
           custo: item.custo || 0,
           imei: item.imei || null,
           condicao: item.condicao || 'seminovo',

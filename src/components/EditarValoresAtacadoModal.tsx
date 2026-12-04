@@ -324,7 +324,7 @@ export function EditarValoresAtacadoModal({
                               {item.cor && <span className="text-slate-400">· {item.cor}</span>}
                             </div>
                             <div className="text-[10px] text-slate-400 font-mono truncate mt-0.5">
-                              Custo: R$ {(item.custo || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Varejo: R$ {(item.preco || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              Custo: R$ {custoEfetivo(item).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Varejo: R$ {(item.preco || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                             </div>
                           </div>
 
