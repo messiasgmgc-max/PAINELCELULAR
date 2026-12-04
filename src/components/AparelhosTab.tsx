@@ -71,6 +71,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { precosPeloCusto } from "@/lib/estoque/precificacao";
+import { AdicionarServicoModal } from "@/components/AdicionarServicoModal";
 
 export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: string[]) => void } = {}) {
   const { usuario } = useAuth();
@@ -101,6 +103,7 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
   const [aparelhoParaVenda, setAparelhoParaVenda] = useState<Aparelho | null>(null);
   const [aparelhoParaManutencao, setAparelhoParaManutencao] = useState<Aparelho | null>(null);
   const [aparelhoParaRetorno, setAparelhoParaRetorno] = useState<Aparelho | null>(null);
+  const [aparelhoParaServico, setAparelhoParaServico] = useState<Aparelho | null>(null);
   const [filtroStatus, setFiltroStatus] = useState<'todos' | 'loja' | 'manutencao'>('todos');
   const [saidaParaEditar, setSaidaParaEditar] = useState<VendaEditavelData | null>(null);
   const [isMounted, setIsMounted] = useState(false);
@@ -350,8 +353,9 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
   const handleCustoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const valor = e.target.value.replace(/\D/g, "");
     const custoNum = valor ? parseInt(valor) / 100 : 0;
-    const vendaValor = valor ? String(Math.round((custoNum + 300) * 100)) : "";
-    const atacadoValor = valor ? String(Math.round((custoNum + 150) * 100)) : "";
+    const padrao = precosPeloCusto(custoNum);
+    const vendaValor = valor ? String(Math.round(padrao.preco * 100)) : "";
+    const atacadoValor = valor ? String(Math.round(padrao.precoAtacado * 100)) : "";
 
     setFormData((prev) => ({
       ...prev,
@@ -1323,7 +1327,7 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
   return (
     <div className="panel-shell space-y-4 pt-2 pb-8 transition-all duration-300">
       {/* Cabeçalho limpo e unificado */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 mb-1">
+      <div className="flex flex-col gap-3 mb-1">
         <div>
           <h2 className="text-2xl sm:text-3xl font-bold text-slate-800 dark:text-white tracking-tight drop-shadow-sm">
             Estoque Geral & Produtos
@@ -1344,7 +1348,15 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
         </div>
 
         {/* Barra de ações enxuta (sem duplicações) */}
-        <div className="scroll-row no-scrollbar w-full lg:w-auto pb-1 flex items-center gap-2 overflow-x-auto touch-pan-x overscroll-contain">
+        <div className="no-scrollbar w-full pb-1 md:pb-0 flex items-center gap-2 overflow-x-auto md:overflow-visible md:flex-wrap touch-pan-x overscroll-contain">
+          <Button
+            onClick={() => setShowForm(!showForm)}
+            className="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold rounded-xl px-4 text-xs sm:text-sm shadow-md shadow-cyan-950/30 flex items-center gap-1.5 border border-cyan-400/30 transition-all hover:scale-[1.02] active:scale-[0.98] shrink-0 whitespace-nowrap h-10 cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            Novo Aparelho
+          </Button>
+
           {podeVerFinanceiro && (
             <button
               type="button"
@@ -1639,14 +1651,6 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
           >
             <ShieldCheck className="h-4 w-4 text-cyan-400" />
             Conferir
-          </Button>
-
-          <Button
-            onClick={() => setShowForm(!showForm)}
-            className="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold rounded-xl px-4 text-xs sm:text-sm shadow-md shadow-cyan-950/30 flex items-center gap-1.5 border border-cyan-400/30 transition-all hover:scale-[1.02] active:scale-[0.98] shrink-0 whitespace-nowrap h-10 cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            Novo Aparelho
           </Button>
         </div>
       </div>
@@ -2193,6 +2197,7 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
                   onVender={setAparelhoParaVenda}
                   onManutencao={setAparelhoParaManutencao}
                   onRetornoManutencao={setAparelhoParaRetorno}
+                  onServico={setAparelhoParaServico}
                 />
               ))
             ) : (
@@ -2210,6 +2215,7 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
                     onVender={setAparelhoParaVenda}
                     onManutencao={setAparelhoParaManutencao}
                     onRetornoManutencao={setAparelhoParaRetorno}
+                    onServico={setAparelhoParaServico}
                   />
                 ))
             )}
@@ -2563,6 +2569,9 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
                         onChange={handleCustoChange}
                         className="input-glass w-full"
                       />
+                      <p className="mt-1 text-[10px] text-slate-500">
+                        {formData.custo ? "Atacado = custo + R$ 200 · Venda = atacado + R$ 350" : "Sem custo, o sistema usa o preço de atacado como custo."}
+                      </p>
                     </div>
                   )}
                   <div>
@@ -3407,6 +3416,14 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
         isOpen={Boolean(aparelhoParaRetorno)}
         onClose={() => setAparelhoParaRetorno(null)}
         aparelho={aparelhoParaRetorno}
+        onSuccess={fetchAparelhos}
+      />
+
+      {/* MODAL DE SERVIÇO FEITO NO APARELHO (soma no custo) */}
+      <AdicionarServicoModal
+        isOpen={Boolean(aparelhoParaServico)}
+        onClose={() => setAparelhoParaServico(null)}
+        aparelho={aparelhoParaServico}
         onSuccess={fetchAparelhos}
       />
 

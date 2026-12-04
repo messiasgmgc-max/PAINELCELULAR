@@ -81,8 +81,10 @@ export function obterPrecoVenda(aparelho: Aparelho): number {
   return Math.max(0, obterNumeroSeguro(aparelho.preco));
 }
 
+/** Custo usado nas contas e telas: o registrado ou, sem ele, o preço de atacado (ver ./precificacao). */
 export function obterCustoAparelho(aparelho: Aparelho): number {
-  return Math.max(0, obterNumeroSeguro(aparelho.custo));
+  const registrado = Math.max(0, obterNumeroSeguro(aparelho.custo));
+  return registrado > 0 ? registrado : obterPrecoAtacado(aparelho);
 }
 
 export function obterPrecoAtacado(aparelho: Aparelho): number {

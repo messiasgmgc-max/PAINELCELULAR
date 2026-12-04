@@ -70,6 +70,7 @@ import {
   type ExportColumn,
   type ExportFormat,
 } from '@/lib/importExport';
+import { custoEfetivo } from '@/lib/estoque/precificacao';
 
 type CanalRecibo = 'todos' | 'email' | 'whatsapp';
 
@@ -467,14 +468,8 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
   };
 
   const resolveAparelhoCusto = (aparelho?: Aparelho | null) => {
-    if (!aparelho) return 0;
-    const raw = (aparelho as any).custo;
-    if (typeof raw === 'number') return raw;
-    if (typeof raw === 'string') {
-      const parsed = parseFloat(raw.replace(',', '.'));
-      return Number.isFinite(parsed) ? parsed : 0;
-    }
-    return 0;
+    // Sem custo registrado, o preço de atacado é o custo (src/lib/estoque/precificacao.ts).
+    return custoEfetivo(aparelho as any);
   };
 
   const clearPosTimers = () => {
@@ -1057,7 +1052,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
       }
 
       const valorVenda = Number(parsedData.valorTotal || parsedData.aparelho?.preco || 0);
-      const custoVenda = Number(parsedData.aparelho?.custo || aparelhoFinal?.custo || 0);
+      const custoVenda = Number(parsedData.aparelho?.custo || custoEfetivo(aparelhoFinal as any) || 0);
       const METODOS_VENDA: Venda['metodo'][] = ['dinheiro', 'cartao_credito', 'cartao_debito', 'pix', 'boleto', 'fiado', 'trade_in'];
       const metodoPgto: Venda['metodo'] = METODOS_VENDA.includes(parsedData.formaPagamento as Venda['metodo'])
         ? (parsedData.formaPagamento as Venda['metodo'])
@@ -1347,7 +1342,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
             ? String(apPreSel.saudeBateria || apPreSel.saude_bateria || '')
             : parsed.aparelho?.saudeBateria ? String(parsed.aparelho.saudeBateria) : '',
           preco: vTot > 0 ? String(vTot) : '',
-          custo: apPreSel ? String((apPreSel as any).custo || 0) : parsed.aparelho?.custo ? String(parsed.aparelho.custo) : '',
+          custo: apPreSel ? String(custoEfetivo(apPreSel as any)) : parsed.aparelho?.custo ? String(parsed.aparelho.custo) : '',
           isUpgrade: isUp,
           tradeInMarca: inferirMarcaPorModelo(parsed.tradeIn?.modelo, parsed.tradeIn?.marca),
           tradeInModelo: parsed.tradeIn?.modelo || '',

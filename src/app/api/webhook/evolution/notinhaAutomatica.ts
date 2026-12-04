@@ -14,6 +14,7 @@ import { registrarEntradaEstoque } from '@/lib/estoque/movimentacoes';
 import { registrarVendaAtomica, ErroVenda } from '@/lib/vendas/vendaAtomica';
 import { sanitizarTextoWhatsApp } from '@/lib/whatsappFormatting';
 import { ehMensagemDeEntradaEstoque, ehRelatorioOuConferencia, obterEmojiDaCor } from './entradaInteligente';
+import { custoEfetivo } from '@/lib/estoque/precificacao';
 
 export interface AparelhoEstoqueConsulta {
   id: string;
@@ -981,7 +982,7 @@ export function construirPropostaNotinha(params: {
       observacaoItem,
       statusEstoque: cruzamento.mensagem,
       aparelhoId: apEnc?.id,
-      custo: Number(apEnc?.custo || ap.custo || 0),
+      custo: Number(custoEfetivo(apEnc) || ap.custo || 0),
       // O preço unitário exibido ao cliente vem exclusivamente do pedido/formulário ou da confirmação do vendedor,
       // nunca de um preço antigo/desatualizado cadastrado no banco `aparelhos`.
       valorUnitario: precoExplicito,
@@ -1249,7 +1250,7 @@ export function vincularFotoEmPropostaNotinha(
   if (cruzamento.aparelhoEncontrado) {
     const apEnc = cruzamento.aparelhoEncontrado;
     itemAlvo.aparelhoId = apEnc.id;
-    itemAlvo.custo = Number(apEnc.custo || itemAlvo.custo || 0);
+    itemAlvo.custo = Number(custoEfetivo(apEnc) || itemAlvo.custo || 0);
     if (!itemAlvo.imei || itemAlvo.imei.replace(/\D/g, '').length < 14) {
       itemAlvo.imei = apEnc.imei || itemAlvo.imei;
     }
@@ -3726,7 +3727,7 @@ export async function emitirVendaAtacadoComFoto(params: {
         imeiFotoValido && imeiFotoValido.length >= 14
           ? imeiFotoValido
           : apEnc?.imei || imeiFotoValido || '';
-      const custoItem = Number(apEnc?.custo || 0);
+      const custoItem = custoEfetivo(apEnc);
       custoTotal += custoItem;
 
       const valItem = temValoresIndividuais

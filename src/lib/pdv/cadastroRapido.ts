@@ -8,6 +8,7 @@ import {
   registrarEntradaEstoque,
   type ResultadoMudancaEstoque,
 } from '../estoque/movimentacoes';
+import { MARGEM_ATACADO } from '../estoque/precificacao';
 
 /**
  * Cadastro relâmpago de aparelho no PDV.
@@ -766,7 +767,7 @@ export function montarPayloadCadastroRapido(form: FormCadastroRapido, ctx: Conte
     form.precoAtacado !== null && form.precoAtacado > 0
       ? arredondar(form.precoAtacado)
       : custoInformado && custo > 0
-        ? arredondar(custo + (ctx.margemAtacado ?? 150))
+        ? arredondar(custo + (ctx.margemAtacado ?? MARGEM_ATACADO))
         : 0;
 
   const bateria = lerBateria(form.bateria);

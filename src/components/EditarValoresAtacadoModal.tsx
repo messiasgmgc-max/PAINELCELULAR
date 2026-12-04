@@ -20,6 +20,7 @@ import { toast } from 'sonner';
 import { cn, parseMonetaryValue } from '@/lib/utils';
 import { Aparelho } from '@/lib/db/types';
 import { estaNoEstoque } from '@/lib/estoque/ciclo';
+import { custoEfetivo } from '@/lib/estoque/precificacao';
 
 interface EditarValoresAtacadoModalProps {
   isOpen: boolean;
@@ -92,7 +93,7 @@ export function EditarValoresAtacadoModal({
     let alterados = 0;
 
     aparelhosFiltrados.forEach((a) => {
-      const custoNum = a.custo || 0;
+      const custoNum = custoEfetivo(a);
       if (custoNum > 0) {
         novosValores[a.id] = custoNum + margem;
         alterados++;
