@@ -75,6 +75,7 @@ export function CommandPaletteModal({
     // --- NAVEGAÇÃO RÁPIDA ---
     { id: 'tab-vendas', label: 'Vendas / PDV', description: 'Abrir painel de vendas e PDV da loja', category: 'Navegação', icon: ShoppingCart, tabId: 'vendas', keywords: ['pdv', 'caixa', 'loja', 'faturamento'] },
     { id: 'tab-atacado', label: 'Painel de Atacado & Revenda', description: 'Gestão de vendas para lojistas, métricas e ranking', category: 'Navegação', icon: Boxes, tabId: 'atacado', keywords: ['b2b', 'revenda', 'lojistas', 'junior', 'distribuicao'] },
+    { id: 'tab-financeiro', label: 'Financeiro', description: 'Caixa do dia, contas a pagar e receber, DRE e comissões', category: 'Navegação', icon: DollarSign, tabId: 'financeiro', keywords: ['caixa', 'despesas', 'contas', 'dre', 'lucro', 'comissao', 'sangria', 'fluxo'] },
     { id: 'tab-aparelhos', label: 'Aparelhos & Estoque', description: 'Ver todos os aparelhos cadastrados no estoque', category: 'Navegação', icon: Package, tabId: 'aparelhos', keywords: ['estoque', 'celulares', 'produtos', 'iphones'] },
     { id: 'tab-ordens', label: 'Ordens de Serviço (OS)', description: 'Gerenciar consertos e ordens de serviço', category: 'Navegação', icon: FileText, tabId: 'ordens', keywords: ['os', 'consertos', 'manutencao', 'assistencia'] },
     { id: 'tab-tecnicos', label: 'Técnicos', description: 'Lista e cadastro de técnicos da assistência', category: 'Navegação', icon: Wrench, tabId: 'tecnicos', keywords: ['equipe', 'assistencia', 'bancada'] },
