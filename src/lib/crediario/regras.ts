@@ -361,7 +361,9 @@ function escapar(texto: unknown): string {
 export function carneHtml(
   contrato: ContratoCrediario,
   parcelas: ParcelaCrediario[],
-  loja: { nome: string; telefone?: string | null; chavePix?: string | null }
+  loja: { nome: string; telefone?: string | null; chavePix?: string | null },
+  /** QR Code do Pix de cada parcela em aberto (número da parcela -> imagem em data URL). */
+  qrPorParcela: Record<number, string> = {}
 ): string {
   const validas = parcelas.filter((p) => p.ativo !== false).sort((a, b) => a.numero - b.numero);
   const multa = numeroSeguro(contrato.multa_atraso);
@@ -370,6 +372,7 @@ export function carneHtml(
     .map((p) => {
       const linha = (via: string) => `
         <div class="via">
+          ${via === 'Via do cliente' && !p.pago_em && /^data:image\//.test(qrPorParcela[p.numero] || '') ? `<img class="qr" alt="Pix" src="${qrPorParcela[p.numero]}">` : ''}
           <div class="topo"><strong>${escapar(loja.nome)}</strong><span>${via}</span></div>
           <div class="cliente">${escapar(contrato.cliente_nome)}${contrato.cliente_documento ? ` · ${escapar(contrato.cliente_documento)}` : ''}</div>
           <div class="grade">
@@ -391,6 +394,7 @@ export function carneHtml(
   h1 { font-size: 15px; margin: 0 0 2px; }
   .cabecalho { border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 8px; }
   .cabecalho p { margin: 1px 0; }
+  .qr { float: right; width: 21mm; height: 21mm; margin-left: 4px; }
   .canhoto { display: flex; border: 1px solid #000; margin-bottom: 5px; page-break-inside: avoid; }
   .via { flex: 1; padding: 6px 8px; }
   .via + .via { border-left: 1px dashed #000; flex: 1.4; }
