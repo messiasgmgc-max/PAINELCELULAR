@@ -21,6 +21,7 @@ import {
   vendaEntraNoResumo,
   type VendaParaResumo,
 } from '../dashboard/resumo';
+import { vendaConta } from '../vendas/situacao';
 
 export type TipoLancamento = 'pagar' | 'receber';
 export type Recorrencia = 'nenhuma' | 'mensal';
@@ -499,10 +500,20 @@ export function valorEmDinheiro(venda: VendaParaResumo): number {
   return ehDinheiro(venda.metodo) ? arredondar(numeroSeguro(venda.valor)) : 0;
 }
 
+/** Dinheiro que entrou na gaveta fora de uma venda (parcela de crediário paga em dinheiro). */
+export interface RecebimentoDinheiro {
+  /** AAAA-MM-DD do recebimento. */
+  dia: string;
+  valor: number | string;
+}
+
 export interface ConferenciaCaixa {
   abertura: number;
   vendasDinheiro: number;
   quantidadeVendasDinheiro: number;
+  /** Parcelas de crediário recebidas em dinheiro nos dias em que o caixa esteve aberto. */
+  crediarioDinheiro: number;
+  quantidadeCrediario: number;
   suprimentos: number;
   sangrias: number;
   esperado: number;
@@ -516,7 +527,8 @@ export function conferirCaixa(
   sessao: Pick<SessaoCaixa, 'aberto_em' | 'fechado_em' | 'valor_abertura'>,
   vendas: VendaFinanceiro[],
   movimentos: MovimentoCaixa[],
-  agora: Date = new Date()
+  agora: Date = new Date(),
+  recebimentos: RecebimentoDinheiro[] = []
 ): ConferenciaCaixa {
   const desde = new Date(sessao.aberto_em).getTime();
   const ate = sessao.fechado_em ? new Date(sessao.fechado_em).getTime() : agora.getTime();
@@ -536,6 +548,19 @@ export function conferirCaixa(
     }
   }
 
+  // A parcela guarda só o dia do pagamento (sem hora): vale o dia em que o caixa esteve aberto.
+  const diaAbertura = diaNoFusoDaLoja(sessao.aberto_em) || '';
+  const diaFechamento = diaNoFusoDaLoja(sessao.fechado_em || agora) || '';
+  let crediarioDinheiro = 0;
+  let quantidadeCrediario = 0;
+  for (const r of recebimentos) {
+    const dia = diaValido(r.dia);
+    const valor = numeroSeguro(r.valor);
+    if (!dia || valor <= 0 || dia < diaAbertura || dia > diaFechamento) continue;
+    crediarioDinheiro += valor;
+    quantidadeCrediario += 1;
+  }
+
   let suprimentos = 0;
   let sangrias = 0;
   for (const m of movimentos) {
@@ -548,10 +573,66 @@ export function conferirCaixa(
     abertura: arredondar(abertura),
     vendasDinheiro: arredondar(vendasDinheiro),
     quantidadeVendasDinheiro: quantidade,
+    crediarioDinheiro: arredondar(crediarioDinheiro),
+    quantidadeCrediario,
     suprimentos: arredondar(suprimentos),
     sangrias: arredondar(sangrias),
-    esperado: arredondar(abertura + vendasDinheiro + suprimentos - sangrias),
+    esperado: arredondar(abertura + vendasDinheiro + crediarioDinheiro + suprimentos - sangrias),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Fiado (vendas em aberto) como contas a receber
+// ---------------------------------------------------------------------------
+
+export interface VendaEmAberto extends VendaParaResumo {
+  id?: string;
+  ativo?: boolean | null;
+  loja_id?: string;
+  clienteNome?: string | null;
+  cliente_nome?: string | null;
+  valorPago?: unknown;
+  saldoDevedor?: unknown;
+  dataVencimento?: string | null;
+}
+
+function ehCrediario(venda: VendaParaResumo): boolean {
+  if (String(venda.metodo || '').toLowerCase() === 'crediario') return true;
+  return (Array.isArray(venda.pagamentos) ? venda.pagamentos : []).some(
+    (p) => p && typeof p === 'object' && String((p as Record<string, unknown>).metodo || '').toLowerCase() === 'crediario'
+  );
+}
+
+/**
+ * Vendas pendentes ou pagas em parte (fiado do varejo e do atacado) viram contas a
+ * receber para o resumo e o fluxo de caixa. Nunca entram no DRE: a venda já contou.
+ * Venda no crediário fica de fora, porque as parcelas dela já entram pelo carnê.
+ */
+export function vendasComoRecebiveis(vendas: VendaEmAberto[]): Lancamento[] {
+  const recebiveis: Lancamento[] = [];
+  for (const venda of vendas) {
+    if (!ativo(venda) || !vendaConta(venda) || ehCrediario(venda)) continue;
+    if (venda.status !== 'pendente' && venda.status !== 'parcial') continue;
+    const saldo = numeroSeguro(venda.saldoDevedor);
+    const restante = saldo > 0 ? saldo : Math.max(0, numeroSeguro(venda.valor) - numeroSeguro(venda.valorPago));
+    const vencimento = diaValido(venda.dataVencimento) || diaNoFusoDaLoja(venda.dataPagamento ?? null);
+    if (restante <= 0 || !vencimento) continue;
+    const cliente = (venda.clienteNome || venda.cliente_nome || '').trim();
+    recebiveis.push({
+      id: `fiado-${venda.id ?? recebiveis.length}`,
+      loja_id: venda.loja_id || '',
+      tipo: 'receber',
+      descricao: cliente ? `Fiado ${cliente}` : 'Fiado',
+      categoria: 'Fiado',
+      pessoa: cliente,
+      valor: arredondar(restante),
+      vencimento,
+      pago_em: null,
+      recorrencia: 'nenhuma',
+      ativo: true,
+    });
+  }
+  return recebiveis;
 }
 
 /** Diferença do fechamento: positivo = sobrou, negativo = faltou. */

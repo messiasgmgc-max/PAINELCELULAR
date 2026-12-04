@@ -319,6 +319,18 @@ export function linhasDeEstoque(itens: ItemCompra[], ctx: ContextoEntrada): Arra
 }
 
 /** Custo médio ponderado ao somar uma compra ao estoque de uma peça. */
+/** Peças que uma compra cancelada precisa devolver, somadas por peça. */
+export function pecasParaEstornar(itens: Array<{ tipo?: unknown; pecaId?: unknown; quantidade?: unknown }>): Array<{ pecaId: string; quantidade: number }> {
+  const porPeca = new Map<string, number>();
+  for (const item of itens) {
+    const pecaId = typeof item.pecaId === 'string' ? item.pecaId.trim() : '';
+    const quantidade = Math.floor(Number(item.quantidade) || 0);
+    if (item.tipo !== 'peca' || !pecaId || quantidade <= 0) continue;
+    porPeca.set(pecaId, (porPeca.get(pecaId) || 0) + quantidade);
+  }
+  return [...porPeca.entries()].map(([pecaId, quantidade]) => ({ pecaId, quantidade }));
+}
+
 export function custoMedio(estoqueAtual: number, custoAtual: number, quantidade: number, custoNovo: number): number {
   const atual = Math.max(0, numeroSeguro(estoqueAtual));
   const total = atual + quantidade;

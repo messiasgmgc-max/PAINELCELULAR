@@ -17,6 +17,7 @@ import {
   valorEmDinheiro,
   type Lancamento,
   type VendaFinanceiro,
+  vendasComoRecebiveis,
 } from './regras';
 
 const HOJE = '2026-12-04';
@@ -259,7 +260,7 @@ describe('Caixa', () => {
       ],
       new Date('2026-12-04T20:00:00Z')
     );
-    assert.deepEqual(c, { abertura: 200, vendasDinheiro: 500, quantidadeVendasDinheiro: 1, suprimentos: 50, sangrias: 300, esperado: 450 });
+    assert.deepEqual(c, { abertura: 200, vendasDinheiro: 500, quantidadeVendasDinheiro: 1, crediarioDinheiro: 0, quantidadeCrediario: 0, suprimentos: 50, sangrias: 300, esperado: 450 });
     assert.equal(diferencaCaixa(c.esperado, 440), -10);
     assert.equal(diferencaCaixa(c.esperado, 460), 10);
   });
@@ -273,5 +274,43 @@ describe('Valor digitado', () => {
     assert.equal(lerValorDigitado(''), null);
     assert.equal(lerValorDigitado('abc'), null);
     assert.equal(lerValorDigitado('-5'), null);
+  });
+});
+
+describe('Caixa com crediário e fiado', () => {
+  it('parcela de crediário paga em dinheiro entra no esperado do caixa', () => {
+    const sessao = { aberto_em: '2026-12-04T11:00:00Z', fechado_em: null, valor_abertura: 100 };
+    const c = conferirCaixa(sessao, [], [], new Date('2026-12-04T20:00:00Z'), [
+      { dia: '2026-12-04', valor: 250 },
+      { dia: '2026-12-03', valor: 999 },
+      { dia: '2026-12-05', valor: 999 },
+      { dia: '2026-12-04', valor: 0 },
+    ]);
+    assert.equal(c.crediarioDinheiro, 250);
+    assert.equal(c.quantidadeCrediario, 1);
+    assert.equal(c.esperado, 350);
+    assert.equal(conferirCaixa(sessao, [], []).crediarioDinheiro, 0);
+  });
+
+  it('fiado em aberto vira conta a receber', () => {
+    const r = vendasComoRecebiveis([
+      { id: 'a', status: 'pendente', valor: 1000, clienteNome: 'Loja do Zé', dataPagamento: '2026-12-01T15:00:00-03:00', dataVencimento: '2026-12-20' },
+      { id: 'b', status: 'parcial', valor: 1000, valorPago: 400, dataPagamento: '2026-12-02T15:00:00-03:00' },
+      { id: 'c', status: 'parcial', valor: 1000, valorPago: 400, saldoDevedor: 650, dataPagamento: '2026-12-02T15:00:00-03:00' },
+      { id: 'd', status: 'pago', valor: 1000, dataPagamento: '2026-12-02T15:00:00-03:00' },
+      { id: 'e', status: 'cancelado', valor: 1000, dataPagamento: '2026-12-02T15:00:00-03:00' },
+      { id: 'f', status: 'pendente', valor: 1000, metodo: 'crediario', dataPagamento: '2026-12-02T15:00:00-03:00' },
+      { id: 'g', status: 'pendente', valor: 1000, ativo: false, dataPagamento: '2026-12-02T15:00:00-03:00' },
+      { id: 'h', status: 'parcial', valor: 500, valorPago: 500, dataPagamento: '2026-12-02T15:00:00-03:00' },
+    ]);
+    assert.deepEqual(
+      r.map((l) => [l.id, l.descricao, l.valor, l.vencimento]),
+      [
+        ['fiado-a', 'Fiado Loja do Zé', 1000, '2026-12-20'],
+        ['fiado-b', 'Fiado', 600, '2026-12-02'],
+        ['fiado-c', 'Fiado', 650, '2026-12-02'],
+      ]
+    );
+    assert.equal(resumoContas(r, '2026-12-04').receberAberto, 2250);
   });
 });
