@@ -54,6 +54,7 @@ const SuperAdminTab = dynamic(() => import('@/components/SuperAdminTab'), { load
 const FinanceiroTab = dynamic(() => import('@/components/FinanceiroTab').then((m) => m.FinanceiroTab), { loading: TabLoadingFallback });
 const ComprasTab = dynamic(() => import('@/components/ComprasTab').then((m) => m.ComprasTab), { loading: TabLoadingFallback });
 const CrediarioTab = dynamic(() => import('@/components/CrediarioTab').then((m) => m.CrediarioTab), { loading: TabLoadingFallback });
+const RelatoriosTab = dynamic(() => import('@/components/RelatoriosTab').then((m) => m.RelatoriosTab), { loading: TabLoadingFallback });
 const LogsTab = dynamic(() => import('@/components/LogsTab').then((m) => m.LogsTab), { loading: TabLoadingFallback });
 
 const MeuPlanoModal = dynamic(() => import('@/components/MeuPlanoModal').then((m) => m.MeuPlanoModal), { ssr: false });
@@ -105,6 +106,7 @@ export default function Home() {
       'atacado',
       'financeiro',
       'compras',
+      'relatorios',
       'crediario',
       'taxas-maquininha',
       'calculadora-upgrade',
@@ -124,7 +126,7 @@ export default function Home() {
     let target = allowedTabs.has(segment) ? segment : 'dashboard';
 
     // Se o usuário for vendedor, bloqueia acesso a rotas de gestão administrativa
-    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro', 'compras'].includes(target)) {
+    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro', 'compras', 'relatorios'].includes(target)) {
       return 'dashboard';
     }
 
@@ -139,7 +141,7 @@ export default function Home() {
 
   const handleTabChange = (tabId: string) => {
     // Vendedor não pode alternar para abas administrativas
-    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro', 'compras'].includes(tabId)) {
+    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro', 'compras', 'relatorios'].includes(tabId)) {
       return;
     }
     setCurrentTab(tabId);
@@ -179,6 +181,7 @@ export default function Home() {
       'financeiro': 'financeiro',
       'compras': 'compras',
       'crediario': 'crediario',
+      'relatorios': 'relatorios',
       'aparelhos': 'aparelhos',
       'ordens': 'orders',
       'taxas_maquininha': 'taxas-maquininha',
@@ -228,7 +231,7 @@ export default function Home() {
   // Renderizar conteúdo da aba atual
   const renderCurrentTab = () => {
     // Se for vendedor, bloqueia renderização de abas restritas
-    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro', 'compras'].includes(currentTab)) {
+    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro', 'compras', 'relatorios'].includes(currentTab)) {
       return <DashboardTab />;
     }
 
@@ -254,6 +257,8 @@ export default function Home() {
         return <ComprasTab />;
       case 'crediario':
         return <CrediarioTab />;
+      case 'relatorios':
+        return <RelatoriosTab />;
       case 'pecas':
         return <PecasTab />;
       case 'etiquetas':
