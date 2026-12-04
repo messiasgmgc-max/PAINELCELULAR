@@ -10,6 +10,7 @@ import { LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tool
 import { TrendingUp, Users, Zap, DollarSign, Target, Calendar, ShoppingBag, Wrench, AlertTriangle, PackageSearch, CreditCard, RefreshCw } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/hooks/useAuth';
+import { usePanelMode } from '@/hooks/usePanelMode';
 import { canViewFinancials } from '@/lib/utils';
 import {
   filtrarOsDoPeriodo,
@@ -24,6 +25,7 @@ import {
 
 export function DashboardTab() {
   const { usuario } = useAuth();
+  const { isModoLite } = usePanelMode();
   const { ordensServico, fetchOrdensServico } = useOrdensServico();
   const { pecas, fetchPecas } = usePecas();
   const { tecnicos, fetchTecnicos } = useTecnicos();
@@ -297,7 +299,8 @@ export function DashboardTab() {
         </GlassCard>
       </div>
 
-      {/* Gráficos */}
+      {/* Gráficos (o Modo Lite fica só com os números) */}
+      {!isModoLite && (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Comparativo OS vs Vendas */}
         <GlassCard className="lg:col-span-2">
@@ -387,6 +390,7 @@ export function DashboardTab() {
           </div>
         </GlassCard>
       </div>
+      )}
 
       {/* Formas de pagamento e capital parado */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -492,6 +496,7 @@ export function DashboardTab() {
       </div>
 
       {/* Top Técnicos e Peças */}
+      {!isModoLite && (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Top Técnicos */}
         <GlassCard className="space-y-4">
@@ -547,6 +552,7 @@ export function DashboardTab() {
           </div>
         </GlassCard>
       </div>
+      )}
 
       {/* Aviso se não há dados */}
       {ordensServico.length === 0 && (

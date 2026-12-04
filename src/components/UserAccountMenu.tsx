@@ -50,7 +50,7 @@ interface UserAccountMenuProps {
 export function UserAccountMenu({ onOpenMeuPlano, onNavigateSuperAdmin, currentTab, crmFrontendUrl }: UserAccountMenuProps) {
   const { usuario, logout } = useAuth();
   const { planData } = useStorePlan();
-  const { isModoSimples, toggleModoSimples } = usePanelMode();
+  const { isModoLite, toggleModoLite } = usePanelMode();
   const { colorTheme, setColorTheme } = useColorTheme();
   const [showTicketsModal, setShowTicketsModal] = useState(false);
   const [showChatSuporte, setShowChatSuporte] = useState(false);
@@ -204,15 +204,15 @@ export function UserAccountMenu({ onOpenMeuPlano, onNavigateSuperAdmin, currentT
 
           {/* Alternar Modo de Visualização */}
           <DropdownMenuItem 
-            onClick={toggleModoSimples}
+            onClick={toggleModoLite}
             className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-800 focus:bg-slate-800 text-xs font-medium cursor-pointer text-slate-200"
           >
             <div className="flex items-center gap-2">
               <SlidersHorizontal className="w-4 h-4 text-slate-400" />
               <span>Modo do Painel:</span>
             </div>
-            <Badge className={isModoSimples ? "bg-amber-500/20 text-amber-300 border-amber-500/30 text-[10px]" : "bg-blue-500/20 text-blue-300 border-blue-500/30 text-[10px]"}>
-              {isModoSimples ? "Simples" : "Completo"}
+            <Badge className={isModoLite ? "bg-amber-500/20 text-amber-300 border-amber-500/30 text-[10px]" : "bg-blue-500/20 text-blue-300 border-blue-500/30 text-[10px]"}>
+              {isModoLite ? "Lite" : "Completo"}
             </Badge>
           </DropdownMenuItem>
 

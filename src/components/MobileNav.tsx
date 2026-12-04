@@ -11,18 +11,10 @@ import {
 import { cn, checkIsSuperAdmin, checkIsVendedor } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { agruparAbas } from '@/lib/navegacao/grupos';
+import { abasDoModo, abasEscondidasNoLite } from '@/lib/painel/modoLite';
 import { useTabOrder } from '@/hooks/useTabOrder';
 import { usePanelMode } from '@/hooks/usePanelMode';
 import { toast } from 'sonner';
-
-export const ABAS_MODO_SIMPLES = new Set([
-  'dashboard',
-  'aparelhos',
-  'vendas',
-  'orders',
-  'clientes',
-  'taxas-maquininha',
-]);
 
 interface Tab {
   id: string;
@@ -129,7 +121,7 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
   }, []);
 
   const isSuperAdmin = checkIsSuperAdmin(usuario);
-  const { isModoSimples, toggleModoSimples } = usePanelMode();
+  const { isModoLite, toggleModoLite } = usePanelMode();
 
   const tabsToRender = useMemo(() => {
     const map = new Map(TABS.map((t) => [t.id, t]));
@@ -155,14 +147,11 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
       filtered = filtered.filter(t => !['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro', 'compras', 'relatorios'].includes(t.id));
     }
 
-    if (isModoSimples) {
-      filtered = filtered.filter(t => ABAS_MODO_SIMPLES.has(t.id) || t.id === currentTab);
-    }
+    return { todas: filtered, visiveis: abasDoModo(filtered, isModoLite, currentTab) };
+  }, [tabOrder, isSuperAdmin, usuario, isModoLite, currentTab]);
+  const escondidasNoLite = abasEscondidasNoLite(tabsToRender.todas);
 
-    return filtered;
-  }, [tabOrder, isSuperAdmin, usuario, isModoSimples, currentTab]);
-
-  const gruposDoMenu = useMemo(() => agruparAbas(tabsToRender), [tabsToRender]);
+  const gruposDoMenu = useMemo(() => agruparAbas(tabsToRender.visiveis), [tabsToRender]);
 
   // Dock com no máximo 5 itens: Menu + 4 slots (garantindo que a aba ativa esteja sempre visível)
   const dockSlots = useMemo(() => {
@@ -222,8 +211,8 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
 
         <nav className="flex-1 overflow-y-auto overscroll-contain py-3 px-3 scrollbar-soft">
           {gruposDoMenu.map((grupo, indice) => (
-            <div key={grupo.id} className={cn(indice > 0 && (isCollapsed ? "mt-2 pt-2 border-t border-white/10" : "mt-4"))}>
-              {!isCollapsed && (
+            <div key={grupo.id} className={cn(indice > 0 && (isModoLite ? "mt-0.5" : isCollapsed ? "mt-2 pt-2 border-t border-white/10" : "mt-4"))}>
+              {!isCollapsed && !isModoLite && (
                 <p className="px-3 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 select-none">{grupo.rotulo}</p>
               )}
               <div className="space-y-0.5">
@@ -259,24 +248,24 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
           ))}
         </nav>
 
-        {/* Toggle de Modo Simples vs Completo */}
+        {/* Modo Lite x Completo */}
         <div className="px-3 pb-2 pt-1 border-t border-white/10">
           <button
             type="button"
-            onClick={toggleModoSimples}
+            onClick={toggleModoLite}
             className={cn(
               "w-full flex items-center justify-between p-2.5 rounded-2xl transition-all duration-200 cursor-pointer",
-              isModoSimples
+              isModoLite
                 ? "bg-cyan-950/40 hover:bg-cyan-950/60 border border-cyan-500/30 text-cyan-300"
                 : "bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800"
             )}
-            title={isModoSimples ? "Ativar todas as ferramentas" : "Focar no essencial"}
+            title={isModoLite ? "Mostrar todas as abas e campos" : "Mostrar só o essencial"}
           >
             <div className="flex items-center gap-2 min-w-0">
-              {isModoSimples ? <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" /> : <SlidersHorizontal className="w-4 h-4 text-slate-400 shrink-0" />}
+              {isModoLite ? <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" /> : <SlidersHorizontal className="w-4 h-4 text-slate-400 shrink-0" />}
               {!isCollapsed && (
                 <span className="text-xs font-bold truncate">
-                  {isModoSimples ? "Ver mais recursos (+8)" : "Modo Simples"}
+                  {isModoLite ? `Modo Lite · ver tudo (+${escondidasNoLite})` : "Mudar para o Modo Lite"}
                 </span>
               )}
             </div>
@@ -524,8 +513,10 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
 
             <div className="flex-1 overflow-y-auto py-2 px-2 pb-4 scrollbar-soft">
               {gruposDoMenu.map((grupo) => (
-                <div key={grupo.id} className="mb-3">
-                  <p className="px-3.5 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 select-none">{grupo.rotulo}</p>
+                <div key={grupo.id} className={isModoLite ? "mb-0.5" : "mb-3"}>
+                  {!isModoLite && (
+                    <p className="px-3.5 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 select-none">{grupo.rotulo}</p>
+                  )}
                   <div className="space-y-0.5">
               {grupo.abas.map((tab) => (
                 <button
@@ -554,6 +545,20 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
                   </div>
                 </div>
               ))}
+
+              <button
+                type="button"
+                onClick={toggleModoLite}
+                className={cn(
+                  "mt-2 w-full flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-left text-xs font-bold border transition-colors cursor-pointer",
+                  isModoLite ? "bg-cyan-950/40 border-cyan-500/30 text-cyan-300" : "bg-slate-900 border-slate-800 text-slate-300"
+                )}
+              >
+                {isModoLite ? <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" /> : <SlidersHorizontal className="w-4 h-4 text-slate-400 shrink-0" />}
+                <span className="flex-1">
+                  {isModoLite ? `Modo Lite · ver tudo (+${escondidasNoLite})` : "Mudar para o Modo Lite"}
+                </span>
+              </button>
             </div>
             
             {/* Seletor de Tela Inicial e Atalhos PWA */}
