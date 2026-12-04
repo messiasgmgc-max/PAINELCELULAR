@@ -25,6 +25,7 @@ export function generateReciboA4Html(venda: any, loja: any, cliente: any, isForE
       cartao_credito: 'CARTÃO DE CRÉDITO',
       cartao_debito: 'CARTÃO DE DÉBITO',
       parcelado: 'PARCELADO / CREDIÁRIO',
+      crediario: 'CREDIÁRIO (CARNÊ DA LOJA)',
       trade_in: '🔁 APARELHO NA TROCA (UPGRADE)',
       outros: 'OUTROS',
     };

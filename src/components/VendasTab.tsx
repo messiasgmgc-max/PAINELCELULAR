@@ -1490,6 +1490,9 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
       if (resultadoVenda.tradeInId && tradeInVenda) {
         toast.success(`Aparelho da troca (${tradeInVenda.modelo}) entrou no estoque.`);
       }
+      if (!editingId && posPagamento.pagamentos.some((p) => p.metodo === 'crediario' && Number(p.valor) > 0)) {
+        toast.info('Venda no crediário: gere o carnê na aba Crediário (ela já aparece lá aguardando).', { duration: 9000 });
+      }
 
       const clienteVenda = clientes.find(c => c.id === posDados.clienteId);
       
@@ -4242,6 +4245,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                               <option value="cartao_debito">Cartão Débito</option>
                               <option value="pix">PIX</option>
                               <option value="boleto">Boleto</option>
+                              <option value="crediario">Crediário (carnê da loja)</option>
                               <option value="trade_in">🔁 Aparelho na Troca (Upgrade)</option>
                             </select>
                           </div>

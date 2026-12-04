@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { parcelasComoRecebiveis, type ContratoCrediario, type ParcelaCrediario } from '@/lib/crediario/regras';
 import { supabase } from '@/lib/supabaseClient';
 import { buscarTodasPaginas } from '@/lib/supabase/paginar';
 import { useAuth } from './useAuth';
@@ -48,6 +49,8 @@ export function useFinanceiro(mes: string) {
   const [sessoes, setSessoes] = useState<SessaoCaixa[]>([]);
   const [movimentos, setMovimentos] = useState<MovimentoCaixa[]>([]);
   const [regras, setRegras] = useState<RegraComissao[]>([]);
+  // Parcelas do crediário em aberto: entram em "a receber" e no fluxo, nunca no DRE (a venda já contou).
+  const [recebiveisCrediario, setRecebiveisCrediario] = useState<Lancamento[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [migrationPendente, setMigrationPendente] = useState(false);
@@ -126,6 +129,30 @@ export function useFinanceiro(mes: string) {
       setOrdensMes(ordens);
       setVendasCaixa(doCaixa);
       setMigrationPendente(false);
+
+      // Crediário é módulo à parte: se a tabela ainda não existe, o Financeiro segue sem ele.
+      try {
+        const contratosRes = await supabase
+          .from('crediario_contratos')
+          .select('id, status, cliente_nome, parcelas')
+          .eq('loja_id', lojaId)
+          .eq('status', 'ativo');
+        if (contratosRes.error) throw contratosRes.error;
+        const abertas = await buscarTodasPaginas<ParcelaCrediario>((de, ate) =>
+          supabase
+            .from('crediario_parcelas')
+            .select('*')
+            .eq('loja_id', lojaId)
+            .eq('ativo', true)
+            .is('pago_em', null)
+            .order('id')
+            .range(de, ate)
+        );
+        const contratos = (contratosRes.data || []) as Array<Pick<ContratoCrediario, 'id' | 'status' | 'cliente_nome' | 'parcelas'>>;
+        setRecebiveisCrediario(parcelasComoRecebiveis(contratos, abertas) as Lancamento[]);
+      } catch {
+        setRecebiveisCrediario([]);
+      }
     } catch (err) {
       if (tabelaInexistente(err)) setMigrationPendente(true);
       else setError(mensagemDe(err));
@@ -314,6 +341,7 @@ export function useFinanceiro(mes: string) {
     sessoes,
     movimentos,
     regras,
+    recebiveisCrediario,
     loading,
     error,
     migrationPendente,

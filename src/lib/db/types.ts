@@ -240,7 +240,7 @@ export interface Venda {
   taxaJurosMensal?: number;
   valorJuros?: number;
   status: 'pago' | 'parcial' | 'pendente' | 'cancelado';
-  metodo: 'dinheiro' | 'cartao_credito' | 'cartao_debito' | 'pix' | 'boleto' | 'fiado' | 'trade_in';
+  metodo: 'dinheiro' | 'cartao_credito' | 'cartao_debito' | 'pix' | 'boleto' | 'fiado' | 'trade_in' | 'crediario';
   valorPago?: number;
   saldoDevedor?: number;
   historicoAbatimentos?: AbatimentoFiado[];
