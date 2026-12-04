@@ -6,12 +6,17 @@
  *   - DRE do período: vendas pela data do pagamento (mesma regra do Dashboard:
  *     cancelada/estornada e sem data não entram), despesas e outras receitas
  *     pela data em que foram PAGAS;
+ *   - OS entregue entra pela data de entrada (mesma regra do Dashboard);
+ *   - parcela de compra de fornecedor (compra_id) NÃO é despesa: é estoque, e o
+ *     custo já entra no DRE quando o produto é vendido. Aparece só em Contas e
+ *     no fluxo de caixa;
  *   - fluxo projetado: contas em aberto pelo vencimento; as já vencidas caem em hoje;
  *   - caixa esperado = abertura + vendas em dinheiro + suprimentos - sangrias.
  */
 import {
   calcularTotaisVendas,
   diaNoFusoDaLoja,
+  filtrarOsDoPeriodo,
   numeroSeguro,
   vendaEntraNoResumo,
   type VendaParaResumo,
@@ -35,9 +40,19 @@ export interface Lancamento {
   forma_pagamento?: string | null;
   recorrencia: Recorrencia;
   recorrencia_grupo?: string | null;
+  /** Parcela de uma compra de fornecedor (estoque, não despesa). */
+  compra_id?: string | null;
   observacao?: string | null;
   criado_por?: string | null;
   created_at?: string;
+  ativo?: boolean | null;
+}
+
+export interface OsFinanceiro {
+  dataEntrada?: string | null;
+  status?: string | null;
+  precoVenda?: unknown;
+  lucro?: unknown;
   ativo?: boolean | null;
 }
 
@@ -204,11 +219,18 @@ export interface Dre {
   custoMercadoria: number;
   lucroBruto: number;
   taxasCartao: number;
+  /** OS entregues no período. */
+  quantidadeOs: number;
+  receitaServicos: number;
+  custoServicos: number;
+  lucroServicos: number;
   outrasReceitas: number;
+  /** Parcelas de compra pagas no período: saíram do caixa, mas não são despesa. */
+  comprasPagas: number;
   despesas: number;
   despesasPorCategoria: LinhaCategoria[];
   resultado: number;
-  /** resultado / receita de vendas, em %; null sem vendas. */
+  /** resultado / (vendas + serviços), em %; null sem receita. */
   margem: number | null;
 }
 
@@ -217,16 +239,35 @@ function pagoNoPeriodo(l: Lancamento, inicio: string, fim: string): boolean {
   return ativo(l) && !!dia && dia >= inicio && dia <= fim;
 }
 
-export function calcularDre(vendas: VendaFinanceiro[], lancamentos: Lancamento[], inicio: string, fim: string): Dre {
+export function calcularDre(
+  vendas: VendaFinanceiro[],
+  lancamentos: Lancamento[],
+  inicio: string,
+  fim: string,
+  ordens: OsFinanceiro[] = []
+): Dre {
   const totais = calcularTotaisVendas(vendas.filter(ativo), inicio, fim);
+
+  let quantidadeOs = 0;
+  let receitaServicos = 0;
+  let lucroServicos = 0;
+  for (const os of filtrarOsDoPeriodo(ordens.filter(ativo), inicio, fim)) {
+    if (os.status !== 'entregue') continue;
+    quantidadeOs += 1;
+    receitaServicos += numeroSeguro(os.precoVenda);
+    lucroServicos += numeroSeguro(os.lucro);
+  }
 
   const porCategoria = new Map<string, number>();
   let outrasReceitas = 0;
+  let comprasPagas = 0;
   for (const l of lancamentos) {
     if (!pagoNoPeriodo(l, inicio, fim)) continue;
     const valor = valorEfetivo(l);
     if (l.tipo === 'receber') {
       outrasReceitas += valor;
+    } else if (l.compra_id) {
+      comprasPagas += valor;
     } else {
       const categoria = (l.categoria || '').trim() || 'Outros';
       porCategoria.set(categoria, (porCategoria.get(categoria) || 0) + valor);
@@ -237,7 +278,7 @@ export function calcularDre(vendas: VendaFinanceiro[], lancamentos: Lancamento[]
     .map(([categoria, valor]) => ({ categoria, valor: arredondar(valor) }))
     .sort((a, b) => b.valor - a.valor || a.categoria.localeCompare(b.categoria));
   const despesas = arredondar(despesasPorCategoria.reduce((t, c) => t + c.valor, 0));
-  const resultado = arredondar(totais.lucroBruto - totais.taxas + outrasReceitas - despesas);
+  const resultado = arredondar(totais.lucroBruto - totais.taxas + lucroServicos + outrasReceitas - despesas);
 
   return {
     inicio,
@@ -247,11 +288,19 @@ export function calcularDre(vendas: VendaFinanceiro[], lancamentos: Lancamento[]
     custoMercadoria: totais.custo,
     lucroBruto: totais.lucroBruto,
     taxasCartao: totais.taxas,
+    quantidadeOs,
+    receitaServicos: arredondar(receitaServicos),
+    custoServicos: arredondar(receitaServicos - lucroServicos),
+    lucroServicos: arredondar(lucroServicos),
     outrasReceitas: arredondar(outrasReceitas),
+    comprasPagas: arredondar(comprasPagas),
     despesas,
     despesasPorCategoria,
     resultado,
-    margem: totais.faturamento > 0 ? arredondar((resultado / totais.faturamento) * 100) : null,
+    margem:
+      totais.faturamento + receitaServicos > 0
+        ? arredondar((resultado / (totais.faturamento + receitaServicos)) * 100)
+        : null,
   };
 }
 

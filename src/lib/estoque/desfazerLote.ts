@@ -43,6 +43,7 @@ export const ROTULOS_ORIGEM: Partial<Record<string, string>> = {
   conferencia: 'Conferência de estoque',
   backup_restauracao: 'Restaurar ponto de backup',
   manual: 'Cadastro em massa',
+  compra: 'Compra de fornecedor',
   desfazer_lote: 'Desfazer operação',
 };
 

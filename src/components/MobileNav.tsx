@@ -6,7 +6,7 @@ import {
   Shield, X, DollarSign, Settings, ChevronRight, Lock, Percent,
   ChevronLeft, Menu, Tag, FileText, Boxes, Layers, Repeat,
   Sparkles, SlidersHorizontal, Home, Search, Plus, CheckSquare, QrCode,
-  Download, MessageCircle, RotateCcw, Eye, Wallet
+  Download, MessageCircle, RotateCcw, Eye, Wallet, Truck
 } from 'lucide-react';
 import { cn, checkIsSuperAdmin, checkIsVendedor } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -35,6 +35,7 @@ const TABS: Tab[] = [
   { id: 'vendas', label: 'Vendas', shortLabel: 'Vendas', icon: <DollarSign className="w-5 h-5" /> },
   { id: 'atacado', label: 'Atacado', shortLabel: 'Atacado', icon: <Boxes className="w-5 h-5" /> },
   { id: 'financeiro', label: 'Financeiro', shortLabel: 'Financeiro', icon: <Wallet className="w-5 h-5" /> },
+  { id: 'compras', label: 'Compras', shortLabel: 'Compras', icon: <Truck className="w-5 h-5" /> },
   { id: 'taxas-maquininha', label: 'Calculadora de Taxa', shortLabel: 'Taxas', icon: <Percent className="w-5 h-5" /> },
   { id: 'calculadora-upgrade', label: 'Calculadora Upgrade', shortLabel: 'Upgrade', icon: <Repeat className="w-5 h-5" /> },
   { id: 'clientes', label: 'Clientes', shortLabel: 'Clientes', icon: <Users className="w-5 h-5" /> },
@@ -148,7 +149,7 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
 
     let filtered = list;
     if (checkIsVendedor(usuario)) {
-      filtered = filtered.filter(t => !['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro'].includes(t.id));
+      filtered = filtered.filter(t => !['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro', 'compras'].includes(t.id));
     }
 
     if (isModoSimples) {

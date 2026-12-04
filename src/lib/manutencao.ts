@@ -39,9 +39,20 @@ export function extrairDadosManutencao(aparelho: any): DadosManutencao {
   const indexRetorno = obs.lastIndexOf('[RETORNO_MANUTENCAO:');
   const retornouPosteriormente = indexRetorno > indexManutencao;
 
+  // Aparelho que já saiu do estoque (vendido, baixado ou de cliente) não está com
+  // técnico, mesmo que a observação ainda guarde a tag [MANUTENCAO:...] de um envio
+  // antigo que nunca teve o retorno registrado. Sem isso, a aba Equipe mostrava
+  // "N aparelhos em manutenção" sem nenhum aparelho de fato fora da loja.
+  const statusAtual = String(aparelho.status || '').trim().toLowerCase();
+  const saiuDoEstoque =
+    ['vendido', 'baixado', 'cliente'].includes(statusAtual) ||
+    String(aparelho.condicao || '').trim().toLowerCase() === 'vendido' ||
+    (aparelho.ativo === false && !isStatusManutencao);
+
   const emManutencao =
-    (isStatusManutencao && !retornouPosteriormente) ||
-    (Boolean(matchTag) && !retornouPosteriormente && tagParams.status === 'com_tecnico');
+    !saiuDoEstoque &&
+    ((isStatusManutencao && !retornouPosteriormente) ||
+      (Boolean(matchTag) && !retornouPosteriormente && tagParams.status === 'com_tecnico'));
 
   const tecnicoId = aparelho.tecnico_id || tagParams.tecnico_id || undefined;
   const tecnicoNome = aparelho.tecnico_nome || tagParams.tecnico_nome || (emManutencao ? 'Técnico Externo' : undefined);
