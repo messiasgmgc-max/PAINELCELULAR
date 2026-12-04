@@ -55,6 +55,8 @@ import { aplicarMudancaEstoque, gerarLoteId, registrarEntradaEstoque } from '@/l
 import { toast } from 'sonner';
 import { registrarLog } from '@/lib/logger';
 import { generateReciboA4Html } from '@/lib/reciboA4';
+import { adicionarForma, aplicarTroca, receberRestante, valorTrocaPelaVolta } from '@/lib/pdv/pagamentos';
+import { MARCADORES } from '@/lib/pdv/cadastroRapido';
 import {
   exportDataset,
   findByAliases,
@@ -202,7 +204,10 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
   // Formulário manual de Trade-In
   const [modeloTradeInManual, setModeloTradeInManual] = useState('iPhone 12');
   const [capacidadeTradeInManual, setCapacidadeTradeInManual] = useState('128GB');
-  const [valorTradeInManual, setValorTradeInManual] = useState<number>(1500);
+  const [valorTradeInManual, setValorTradeInManual] = useState<number>(0);
+  // 'volta': o vendedor só sabe quanto o cliente pagou além do aparelho; o valor da troca é calculado.
+  const [modoTradeInManual, setModoTradeInManual] = useState<'valor' | 'volta'>('valor');
+  const [voltaTradeInManual, setVoltaTradeInManual] = useState<number>(0);
   const [imeiTradeInManual, setImeiTradeInManual] = useState('');
   const [bateriaTradeInManual, setBateriaTradeInManual] = useState<number>(85);
 
@@ -239,28 +244,19 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
   const aplicarTradeInNaVenda = (info: TradeInVendaInfo) => {
     setTradeInVenda(info);
 
-    setPosPagamento((prev) => {
-      const temTradeIn = prev.pagamentos.some((p) => p.metodo === ('trade_in' as any));
-      if (temTradeIn) {
-        return {
-          ...prev,
-          pagamentos: prev.pagamentos.map((p) =>
-            p.metodo === ('trade_in' as any) ? { ...p, valor: info.valor } : p
-          ),
-        };
-      } else {
-        return {
-          ...prev,
-          pagamentos: [
-            ...prev.pagamentos,
-            createPagamentoItem({ metodo: 'trade_in' as any, valor: info.valor, parcelas: 1 }),
-          ],
-        };
-      }
-    });
+    // A troca entra como forma de pagamento e, se o cliente paga o resto de uma forma só,
+    // essa forma já passa a valer o que falta (total - troca).
+    setPosPagamento((prev) => ({
+      ...prev,
+      pagamentos: aplicarTroca(prev.pagamentos, info.valor, totalFinal, createPagamentoItem({ metodo: 'trade_in' as any })),
+    }));
 
     setShowTradeInModal(false);
-    toast.success(`Aparelho na troca (${info.modelo} ${info.capacidade}) aplicado! Entrada: R$ ${info.valor.toFixed(2)}`);
+    toast.success(
+      info.valor > 0
+        ? `Aparelho na troca (${info.modelo} ${info.capacidade}) aplicado! Entrada: R$ ${info.valor.toFixed(2)}`
+        : `Aparelho na troca (${info.modelo} ${info.capacidade}) aplicado sem valor. Ele entra no estoque com custo pendente.`
+    );
   };
 
   const selecionarAparelhoPorCodigo = (codeScanned: string) => {
@@ -1451,7 +1447,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
       // A troca só entra numa venda nova: salvar de novo uma venda editada duplicava o aparelho.
       const temPagamentoTradeIn = posPagamento.pagamentos.some((p) => p.metodo === ('trade_in' as any));
       const tradeIn =
-        !editingId && temPagamentoTradeIn && tradeInVenda && tradeInVenda.valor > 0
+        !editingId && temPagamentoTradeIn && tradeInVenda && tradeInVenda.valor >= 0
           ? {
               marca: /iphone|ipad|apple/i.test(tradeInVenda.modelo) ? 'Apple' : null,
               modelo: tradeInVenda.modelo,
@@ -1464,7 +1460,13 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
               preco: Math.round(tradeInVenda.valor * 1.3),
               precoAtacado: Math.round(tradeInVenda.valor * 1.15),
               preco_atacado: Math.round(tradeInVenda.valor * 1.15),
-              observacoes: `Recebido como troca (trade-in) no PDV de ${posDados.clienteNome || 'cliente'}`,
+              // Troca sem valor (só a volta foi informada): entra com custo pendente para ser ajustado depois.
+              observacoes: [
+                `Recebido como troca (trade-in) no PDV de ${posDados.clienteNome || 'cliente'}`,
+                tradeInVenda.valor > 0 ? '' : MARCADORES.custoPendente,
+              ]
+                .filter(Boolean)
+                .join(' | '),
             }
           : null;
 
@@ -2696,12 +2698,14 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
   const handleAddPagamento = () => {
     setPosPagamento((current) => ({
       ...current,
-      pagamentos: [
-        ...current.pagamentos,
+      // A nova forma já vem com o que falta pagar.
+      pagamentos: adicionarForma(
+        current.pagamentos,
+        totalFinal,
         createPagamentoItem({
-          metodo: current.pagamentos[current.pagamentos.length - 1]?.metodo || current.metodo,
-        }),
-      ],
+          metodo: [...current.pagamentos].reverse().find((p) => p.metodo !== ('trade_in' as any))?.metodo || 'pix',
+        })
+      ),
     }));
   };
 
@@ -2727,13 +2731,8 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
   const handleReceberValorTotal = () => {
     setPosPagamento((current) => ({
       ...current,
-      pagamentos: [
-        createPagamentoItem({
-          metodo: current.pagamentos[0]?.metodo || current.metodo,
-          valor: totalFinal > 0 ? Number(totalFinal.toFixed(2)) : 0,
-          parcelas: current.pagamentos[0]?.parcelas || 1,
-        }),
-      ],
+      // Mantém o aparelho da troca e coloca o restante numa forma só.
+      pagamentos: receberRestante(current.pagamentos, totalFinal, createPagamentoItem({ metodo: current.metodo })),
     }));
   };
 
@@ -2746,6 +2745,8 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
   const pagamentosTotal = useMemo(() => posPagamento.pagamentos.reduce((sum, pagamento) => sum + (Number(pagamento.valor) || 0), 0), [posPagamento.pagamentos]);
   const troco = Math.max(0, pagamentosTotal - totalFinal);
   const saldo = Math.max(0, totalFinal - pagamentosTotal);
+  const valorTradeInManualFinal =
+    modoTradeInManual === 'volta' ? valorTrocaPelaVolta(totalFinal, voltaTradeInManual) : Math.max(0, valorTradeInManual || 0);
 
   const VENDA_COLUMNS: ExportColumn[] = [
     { key: 'id', label: 'ID' },
@@ -4286,7 +4287,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                                   <Repeat className="w-4 h-4 text-emerald-400 shrink-0" />
                                   <span className="text-emerald-300 font-bold truncate">
                                     {tradeInVenda
-                                      ? `📱 ${tradeInVenda.modelo} ${tradeInVenda.capacidade} (Entrada: R$ ${tradeInVenda.valor.toFixed(2)})`
+                                      ? `📱 ${tradeInVenda.modelo} ${tradeInVenda.capacidade} (${tradeInVenda.valor > 0 ? `Entrada: R$ ${tradeInVenda.valor.toFixed(2)}` : 'sem valor · custo pendente'})`
                                       : 'Nenhum aparelho configurado para a troca'}
                                   </span>
                                 </div>
@@ -4471,16 +4472,58 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                         </div>
                       </div>
 
+                      <div className="flex items-center gap-1.5 p-1 bg-slate-950 border border-slate-800 rounded-xl">
+                        {([
+                          { id: 'valor', label: 'Sei o valor do aparelho' },
+                          { id: 'volta', label: 'Só sei a volta' },
+                        ] as const).map((modo) => (
+                          <button
+                            key={modo.id}
+                            type="button"
+                            onClick={() => setModoTradeInManual(modo.id)}
+                            className={cn(
+                              "flex-1 py-1.5 text-xs font-bold rounded-lg transition-colors cursor-pointer",
+                              modoTradeInManual === modo.id ? "bg-emerald-500 text-slate-950 font-black" : "text-slate-400 hover:text-white"
+                            )}
+                          >
+                            {modo.label}
+                          </button>
+                        ))}
+                      </div>
+
                       <div className="grid grid-cols-3 gap-2">
                         <div className="col-span-2">
-                          <label className="text-[11px] font-bold text-slate-400 block mb-1">Valor de Entrada / Troca (R$)</label>
-                          <input
-                            type="number"
-                            placeholder="0.00"
-                            value={valorTradeInManual}
-                            onChange={(e) => setValorTradeInManual(parseFloat(e.target.value) || 0)}
-                            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-emerald-400 font-extrabold outline-none"
-                          />
+                          {modoTradeInManual === 'valor' ? (
+                            <>
+                              <label className="text-[11px] font-bold text-slate-400 block mb-1">Valor de Entrada / Troca (R$)</label>
+                              <input
+                                type="number"
+                                min={0}
+                                placeholder="0.00"
+                                value={valorTradeInManual || ''}
+                                onChange={(e) => setValorTradeInManual(Math.max(0, parseFloat(e.target.value) || 0))}
+                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-emerald-400 font-extrabold outline-none"
+                              />
+                              <p className="text-[10px] text-slate-500 mt-1">Pode deixar em branco: o aparelho entra sem valor e você ajusta o custo depois.</p>
+                            </>
+                          ) : (
+                            <>
+                              <label className="text-[11px] font-bold text-slate-400 block mb-1">Volta paga pelo cliente (R$)</label>
+                              <input
+                                type="number"
+                                min={0}
+                                placeholder="0.00"
+                                value={voltaTradeInManual || ''}
+                                onChange={(e) => setVoltaTradeInManual(Math.max(0, parseFloat(e.target.value) || 0))}
+                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-emerald-400 font-extrabold outline-none"
+                              />
+                              <p className="text-[10px] text-slate-500 mt-1">
+                                {totalFinal > 0
+                                  ? `Venda de R$ ${totalFinal.toFixed(2)} − volta de R$ ${voltaTradeInManual.toFixed(2)} = aparelho entra por R$ ${valorTrocaPelaVolta(totalFinal, voltaTradeInManual).toFixed(2)}.`
+                                  : 'Adicione o produto ao carrinho antes, para calcular o valor do aparelho.'}
+                              </p>
+                            </>
+                          )}
                         </div>
                         <div>
                           <label className="text-[11px] font-bold text-slate-400 block mb-1">Bateria (%)</label>
@@ -4507,21 +4550,33 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                       <Button
                         type="button"
                         onClick={() => {
-                          if (!modeloTradeInManual.trim() || valorTradeInManual <= 0) {
-                            toast.error('Informe o modelo e um valor válido de troca.');
+                          if (!modeloTradeInManual.trim()) {
+                            toast.error('Informe o modelo do aparelho da troca.');
                             return;
+                          }
+                          if (modoTradeInManual === 'volta') {
+                            if (totalFinal <= 0) {
+                              toast.error('Adicione o produto ao carrinho antes de informar a volta.');
+                              return;
+                            }
+                            if (voltaTradeInManual > totalFinal) {
+                              toast.error(`A volta (R$ ${voltaTradeInManual.toFixed(2)}) é maior que a venda (R$ ${totalFinal.toFixed(2)}). Confira o preço do produto.`);
+                              return;
+                            }
                           }
                           aplicarTradeInNaVenda({
                             modelo: modeloTradeInManual.trim(),
                             capacidade: capacidadeTradeInManual.trim(),
-                            valor: valorTradeInManual,
+                            valor: valorTradeInManualFinal,
                             bateria: bateriaTradeInManual,
                             imei: imeiTradeInManual.trim(),
                           });
                         }}
                         className="w-full bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs py-2.5 rounded-xl cursor-pointer"
                       >
-                        Confirmar Aparelho de Entrada (R$ {valorTradeInManual.toFixed(2)}) ➔
+                        {valorTradeInManualFinal > 0
+                          ? `Confirmar Aparelho de Entrada (R$ ${valorTradeInManualFinal.toFixed(2)}) ➔`
+                          : 'Confirmar Aparelho de Entrada (sem valor) ➔'}
                       </Button>
                     </div>
                   )}
