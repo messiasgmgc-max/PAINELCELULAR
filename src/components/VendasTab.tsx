@@ -3926,7 +3926,8 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                 </GlassCard>
 
                 {/* Seção 2: Itens da Venda */}
-                <GlassCard className="!p-3 bg-white/40 dark:bg-white/5 rounded-2xl border-white/10">
+                {/* Div comum, não GlassCard: o GlassCard corta o que passa da borda, e a lista de produtos abre para fora. */}
+                <div className="relative z-20 glass !p-3 bg-white/40 dark:bg-white/5 rounded-2xl border-white/10">
                   <h3 className={PDV_TITULO}>
                     <ShoppingCart className="w-4 h-4" /> Itens
                   </h3>
@@ -4177,7 +4178,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                     )}
 
                   </div>
-                </GlassCard>
+                </div>
 
                   </div>
 
