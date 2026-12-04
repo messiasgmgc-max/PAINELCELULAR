@@ -157,11 +157,15 @@ export default function Home() {
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usuario?.id, usuario?.role]);
 
+  // Refaz quando o usuário termina de carregar: antes disso a rota é tratada como
+  // de vendedor, e abrir /financeiro ou /relatorios direto caía no Dashboard.
   useEffect(() => {
     setCurrentTab(normalizeTabFromPath(pathname));
-  }, [pathname]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, usuario?.id, usuario?.role]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

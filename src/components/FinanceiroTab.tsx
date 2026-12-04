@@ -477,7 +477,7 @@ function SecaoContas({ fin }: { fin: Financeiro }) {
             </button>
           ))}
         </div>
-        <select value={filtro} onChange={(e) => setFiltro(e.target.value as FiltroContas)} className="input-glass h-10 md:w-40" aria-label="Filtrar contas">
+        <select value={filtro} onChange={(e) => setFiltro(e.target.value as FiltroContas)} className="input-glass h-10 py-0 md:w-40" aria-label="Filtrar contas">
           <option value="abertas">Em aberto</option>
           <option value="vencidas">Vencidas</option>
           <option value="pagas">{tipo === 'pagar' ? 'Pagas' : 'Recebidas'}</option>
