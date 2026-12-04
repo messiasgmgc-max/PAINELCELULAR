@@ -34,7 +34,7 @@ describe('Entrada Inteligente de Aparelhos', () => {
     assert.equal(itens[0].capacidade, '128GB');
     assert.equal(itens[0].cor, 'Azul');
     assert.equal(itens[0].custo, 2200);
-    assert.equal(itens[0].preco, 2500);
+    assert.equal(itens[0].preco, 2750);
 
     assert.equal(itens[1].modelo, 'iPhone 14');
     assert.equal(itens[1].capacidade, '128GB');
@@ -235,7 +235,7 @@ _Relatório gerado pelo Painel Phone Center_`;
     assert.equal(itens[3].bateria, '88%');
     assert.equal(itens[3].imei, '4411');
     assert.equal(itens[3].custo, 2200);
-    assert.equal(itens[3].preco, 2500);
+    assert.equal(itens[3].preco, 2750);
   });
 
   it('lê data de entrada em DD/MM, DD/MM/AA e DD/MM/AAAA sem criar aparelho fantasma', () => {

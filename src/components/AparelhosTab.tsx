@@ -981,7 +981,7 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
     for (const [key, prices] of Object.entries(groupedData)) {
       const [marca, modelo, capacidade, condicao, cor] = key.split('|');
       const representativePrice = getRepresentativePrice(prices);
-      const finalPrice = representativePrice + 300;
+      const precosDaLista = precosPeloCusto(representativePrice);
 
       aparelhosParaCriar.push({
         loja_id: currentLojaId,
@@ -992,7 +992,8 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
         cor: cor || null,
         capacidade: capacidade || null,
         condicao,
-        preco: finalPrice,
+        preco: precosDaLista.preco,
+        precoAtacado: precosDaLista.precoAtacado,
         custo: representativePrice,
         descricao: "",
         cliente: "",
