@@ -43,6 +43,9 @@ self.addEventListener('fetch', (event) => {
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
+  // Em desenvolvimento os chunks não têm hash no nome: o cache serviria código antigo.
+  if (self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1') return;
+
   // Nunca intercepta APIs, Supabase ou dados dinâmicos do Next.js
   if (
     url.pathname.startsWith('/api/') ||

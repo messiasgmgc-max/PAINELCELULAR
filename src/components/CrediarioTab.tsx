@@ -305,7 +305,7 @@ export function CrediarioTab() {
       )}
 
       <div className="flex flex-col lg:flex-row gap-2">
-        <select value={filtro} onChange={(e) => setFiltro(e.target.value as Filtro)} className="input-glass h-10 lg:w-44" aria-label="Filtrar carnês">
+        <select value={filtro} onChange={(e) => setFiltro(e.target.value as Filtro)} className="input-glass h-10 py-0 lg:w-44" aria-label="Filtrar carnês">
           <option value="ativos">Ativos</option>
           <option value="atrasados">Em atraso</option>
           <option value="quitados">Quitados</option>
