@@ -23,6 +23,7 @@ import {
   Check,
   ShoppingBag,
   Wrench,
+  Plus,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -44,6 +45,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { custoEhEspelhoDoAtacado } from "@/lib/estoque/precificacao";
 
 interface AparelhoCardProps {
   aparelho: Aparelho;
@@ -55,6 +57,8 @@ interface AparelhoCardProps {
   onVender: (aparelho: Aparelho) => void;
   onManutencao: (aparelho: Aparelho) => void;
   onRetornoManutencao: (aparelho: Aparelho) => void;
+  /** Registrar um serviço feito no aparelho (soma no custo quando há custo registrado). */
+  onServico?: (aparelho: Aparelho) => void;
 }
 
 function formatarBRL(valor: number): string {
@@ -113,6 +117,7 @@ export function AparelhoCard({
   onVender,
   onManutencao,
   onRetornoManutencao,
+  onServico,
 }: AparelhoCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -434,7 +439,10 @@ export function AparelhoCard({
 
           {!ocultarCustos && custoNum > 0 && (
             <div className="flex items-center justify-between gap-2 mt-1.5 pt-1.5 border-t border-slate-800 text-[11px] text-slate-400 tabular-nums">
-              <span>Custo: {formatarBRL(custoNum)}</span>
+              <span>
+                Custo: {formatarBRL(custoNum)}
+                {custoEhEspelhoDoAtacado(aparelho) && <span className="text-slate-500"> (= atacado, sem custo registrado)</span>}
+              </span>
               {lucroEstimado !== null && (
                 <span
                   className={cn(
@@ -482,6 +490,17 @@ export function AparelhoCard({
           >
             <Share2 className="h-4 w-4" />
           </button>
+
+          {onServico && !ocultarCustos && (
+            <button
+              type="button"
+              onClick={() => onServico(aparelho)}
+              title="Adicionar serviço feito (soma no custo)"
+              className="p-2 rounded-xl bg-slate-800/80 border border-slate-800 text-slate-300 hover:text-amber-400 hover:border-amber-500/40 transition-colors cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          )}
 
           <button
             type="button"

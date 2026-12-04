@@ -30,6 +30,7 @@ import { useCompradores } from '@/hooks/useCompradores';
 import { useAuth } from '@/hooks/useAuth';
 import { logVenda } from '@/lib/logger';
 import { registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
+import { custoEfetivo } from '@/lib/estoque/precificacao';
 
 interface VendaLoteAtacadoModalProps {
   isOpen: boolean;
@@ -157,7 +158,7 @@ export function VendaLoteAtacadoModal({
       } else {
         // Não existe -> adiciona novo item
         const precoUnitario = getPrecoPadrao(aparelho);
-        const custoUnitario = Number(aparelho.custo) || 0;
+        const custoUnitario = custoEfetivo(aparelho);
         const qtdInicial = Math.min(qtdAdicionar, maxEstoque);
 
         toast.success(`📦 ${aparelho.modelo} adicionado ao pedido!`);

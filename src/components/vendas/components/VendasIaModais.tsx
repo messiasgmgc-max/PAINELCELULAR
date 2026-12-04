@@ -27,6 +27,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { custoEfetivo } from '@/lib/estoque/precificacao';
 
 const aparelhoNoEstoque = (a: Aparelho): boolean =>
   estaNoEstoque(a as unknown as EstadoCicloAparelho);
@@ -438,7 +439,7 @@ export function VendasIaModais({
                             imei: ap.imei || ap.numeroSerie || '',
                             bateria: String(ap.saudeBateria || ap.saude_bateria || ''),
                             preco: String(ap.preco),
-                            custo: String((ap as any).custo || 0),
+                            custo: String(custoEfetivo(ap as any)),
                           }));
                         }
                       }

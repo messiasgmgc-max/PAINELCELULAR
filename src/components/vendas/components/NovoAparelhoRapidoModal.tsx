@@ -52,6 +52,7 @@ import {
   type PayloadCadastroRapido,
   type RegistroExistente,
 } from '@/lib/pdv/cadastroRapido';
+import { MARGEM_ATACADO, MARGEM_VENDA_SOBRE_ATACADO } from '@/lib/estoque/precificacao';
 
 /**
  * Cadastro rápido de aparelho dentro do PDV.
@@ -61,8 +62,9 @@ import {
  * src/lib/pdv/cadastroRapido.ts; aqui fica só a tela e o teclado.
  */
 
-const MARGEM_VAREJO_PADRAO = 300;
-const MARGEM_ATACADO_PADRAO = 150;
+// Atacado = custo + 200; venda = atacado + 350 (src/lib/estoque/precificacao.ts).
+const MARGEM_ATACADO_PADRAO = MARGEM_ATACADO;
+const MARGEM_VAREJO_PADRAO = MARGEM_ATACADO + MARGEM_VENDA_SOBRE_ATACADO;
 const MARGEM_MINIMA_PERCENTUAL = 8;
 const CHAVE_DETALHES = 'pdv:cadastro-rapido:detalhes';
 const CHAVE_ULTIMO = 'pdv:cadastro-rapido:ultimo';

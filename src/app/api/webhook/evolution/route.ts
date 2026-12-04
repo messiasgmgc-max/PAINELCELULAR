@@ -112,6 +112,7 @@ import {
   type PropostaNotinha,
   type FotoRecenteCache,
 } from './notinhaAutomatica';
+import { custoEfetivo } from '@/lib/estoque/precificacao';
 
 export const maxDuration = 300; // Permite até 5 minutos para ciclo de vida do PIX no Vercel
 
@@ -5668,7 +5669,7 @@ A venda foi enviada para validação de um administrador no painel!`;
 
       // Venda e baixa numa transação só: sem venda sem baixa nem baixa sem venda, e dois
       // pedidos simultâneos não vendem o mesmo aparelho.
-      const custoNum = Number(aparelho.custo || aparelho.precoCusto || 0);
+      const custoNum = Number(aparelho.custo || aparelho.precoCusto || custoEfetivo(aparelho) || 0);
       const lucroNum = valorNum - custoNum;
       const margemPercent = custoNum > 0 ? ((lucroNum / custoNum) * 100).toFixed(1) : '100';
 

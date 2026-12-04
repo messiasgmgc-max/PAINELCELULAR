@@ -30,6 +30,7 @@ import { estaNoEstoque, patchRestauracao, patchSaida } from '@/lib/estoque/ciclo
 import type { OrigemMovimentacao, PatchCiclo, TipoMovimentacao } from '@/lib/estoque/ciclo';
 import { aplicarMudancaEstoque } from '@/lib/estoque/movimentacoes';
 import { registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
+import { custoEfetivo } from '@/lib/estoque/precificacao';
 
 interface MarcarVendidoModalProps {
   isOpen: boolean;
@@ -120,7 +121,7 @@ export function MarcarVendidoModal({
     }
   };
 
-  const custoNum = aparelho?.custo || 0;
+  const custoNum = custoEfetivo(aparelho);
   const valorVendaNum = parseMonetaryValue(valorVenda);
   const lucroNum = valorVendaNum - custoNum;
   const margemPercent = custoNum > 0 ? ((lucroNum / custoNum) * 100).toFixed(1) : '100';

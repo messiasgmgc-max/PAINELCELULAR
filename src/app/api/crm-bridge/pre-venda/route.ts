@@ -13,6 +13,7 @@ import { gerarReciboPdfBuffer } from '@/lib/recibo/gerarReciboPdf';
 import { ErroVenda, registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
 import { codigoVenda, nomeArquivoRecibo } from '@/lib/whatsapp/reciboWhatsapp';
 import { enviarDocumentoWhatsApp } from '@/lib/whatsappService';
+import { custoEfetivo } from '@/lib/estoque/precificacao';
 
 export async function OPTIONS(req: NextRequest) {
   return crmBridgeOptionsResponse(req);
@@ -109,7 +110,7 @@ export async function POST(req: NextRequest) {
       aparelhoRow = ap as Record<string, unknown>;
     }
 
-    const custo = aparelhoRow ? Number(aparelhoRow.custo || 0) : 0;
+    const custo = aparelhoRow ? custoEfetivo(aparelhoRow) : 0;
     const valorLiquido = Math.max(0, valorVenda - valorTroca);
     const lucro = Number((valorVenda - custo).toFixed(2));
     const agora = new Date().toISOString();

@@ -16,6 +16,7 @@ interface AparelhoGrupoCardProps {
   onVender: (aparelho: Aparelho) => void;
   onManutencao: (aparelho: Aparelho) => void;
   onRetornoManutencao: (aparelho: Aparelho) => void;
+  onServico?: (aparelho: Aparelho) => void;
 }
 
 function formatarBRL(valor: number): string {
@@ -34,6 +35,7 @@ export function AparelhoGrupoCard({
   onVender,
   onManutencao,
   onRetornoManutencao,
+  onServico,
 }: AparelhoGrupoCardProps) {
   const [aberto, setAberto] = useState(false);
 
@@ -126,6 +128,7 @@ export function AparelhoGrupoCard({
               onVender={onVender}
               onManutencao={onManutencao}
               onRetornoManutencao={onRetornoManutencao}
+              onServico={onServico}
             />
           ))}
         </div>

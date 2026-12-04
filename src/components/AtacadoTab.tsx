@@ -76,6 +76,7 @@ import { EditarVendaRegistroModal } from '@/components/EditarVendaRegistroModal'
 import { BaixaFiadoModal } from '@/components/BaixaFiadoModal';
 import { ExtratoFiadoLojistaModal } from '@/components/ExtratoFiadoLojistaModal';
 import { NovoClienteAtacadoModal } from '@/components/NovoClienteAtacadoModal';
+import { custoEfetivo } from '@/lib/estoque/precificacao';
 
 interface VendaAtacadoItem {
   id: string;
@@ -449,7 +450,7 @@ export function AtacadoTab() {
             valorVenda = Number(a.preco_atacado || a.preco || 0);
           }
 
-          const custo = Number(a.custo || a.precoCompra || (vendaBancoItem ? vendaBancoItem.custo : 0) || 0);
+          const custo = Number(a.custo || a.precoCompra || (vendaBancoItem ? vendaBancoItem.custo : 0) || custoEfetivo(a) || 0);
           const lucro = valorVenda - custo;
           const margem = custo > 0 ? (lucro / custo) * 100 : 0;
           

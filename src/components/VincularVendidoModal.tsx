@@ -26,6 +26,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { estaNoEstoque, patchSaida } from '@/lib/estoque/ciclo';
 import { aplicarMudancaEstoque } from '@/lib/estoque/movimentacoes';
 import { filtrarESortearAparelhos } from '@/lib/buscaEstoque';
+import { custoEfetivo } from '@/lib/estoque/precificacao';
 
 interface VincularVendidoModalProps {
   isOpen: boolean;
@@ -110,7 +111,7 @@ export function VincularVendidoModal({
 
     try {
       const valorNum = parseFloat(valorVenda.replace(/[^\d,.]/g, '').replace(',', '.')) || 0;
-      const custoNum = aparelhoSelecionado.custo || 0;
+      const custoNum = custoEfetivo(aparelhoSelecionado);
       const lucroNum = valorNum - custoNum;
       const dataIso = obterDataHoraVenda(dataVenda);
 

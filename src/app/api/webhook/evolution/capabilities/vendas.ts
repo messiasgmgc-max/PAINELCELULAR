@@ -4,6 +4,7 @@ import { aplicarMudancaEstoque } from '@/lib/estoque/movimentacoes';
 import { ErroVenda, registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
 import { melhorOuAmbiguo, ranquear } from '../matching';
 import { Capability, dataBr, descreverAparelho, moeda, numero, texto } from './core';
+import { custoEfetivo } from '@/lib/estoque/precificacao';
 
 /** ativo=true não basta: há registros ativos com status 'vendido'/'baixado' (inconsistência antiga). */
 const noEstoque = (aparelho: Record<string, unknown>) => estaNoEstoque(aparelho as EstadoCicloAparelho);
@@ -108,7 +109,7 @@ export const capabilitiesVendas: Capability[] = [
       }
 
       const aparelho = candidatos[0];
-      const custo = aparelho ? Number(aparelho.custo || 0) : 0;
+      const custo = aparelho ? custoEfetivo(aparelho) : 0;
       const lucro = Number((valor - custo).toFixed(2));
       const metodo = normalizarMetodo(texto(params, 'formaPagamento', 'metodo') || 'dinheiro');
       const tipoEntrega = texto(params, 'tipoEntrega') || 'Varejo';

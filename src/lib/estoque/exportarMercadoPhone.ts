@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { normalizarNomeModelo } from "@/lib/utils";
+import { custoEfetivo } from "./precificacao";
 
 /**
  * Interface com os dados mínimos necessários de um aparelho para exportação MP.
@@ -280,8 +281,9 @@ export function converterAparelhoParaLinhaMP(aparelho: AparelhoExportacaoMP): (s
 
   // 16. Valor Custo (formato '2000,00')
   let valorCusto = "";
-  if (typeof aparelho.custo === "number" && aparelho.custo > 0) {
-    valorCusto = aparelho.custo.toFixed(2).replace(".", ",");
+  const custoExportado = custoEfetivo(aparelho);
+  if (custoExportado > 0) {
+    valorCusto = custoExportado.toFixed(2).replace(".", ",");
   }
 
   // 17. Valor Venda (formato '3000,00' - obrigatório pelo MP)

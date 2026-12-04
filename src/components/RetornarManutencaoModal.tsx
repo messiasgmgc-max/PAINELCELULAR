@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CheckCircle2, X, Wrench, Calendar, DollarSign, BatteryCharging, Check } from "lucide-react";
 import { toast } from "sonner";
+import { aplicarServico, custoRegistrado } from "@/lib/estoque/precificacao";
 
 interface RetornarManutencaoModalProps {
   isOpen: boolean;
@@ -52,8 +53,10 @@ export function RetornarManutencaoModal({
   if (!isOpen || !aparelho) return null;
 
   const custoReparoNum = parseMonetaryValue(custoReparo);
-  const custoAtual = aparelho.custo || 0;
-  const novoCustoFinal = somarAoCusto ? custoAtual + custoReparoNum : custoAtual;
+  // Sem custo registrado, o custo é o espelho do atacado e não pode subir (src/lib/estoque/precificacao.ts).
+  const efeitoReparo = aplicarServico(aparelho, somarAoCusto ? custoReparoNum : 0);
+  const custoAtual = custoRegistrado(aparelho);
+  const novoCustoFinal = efeitoReparo.somaNoCusto ? efeitoReparo.custo : custoAtual;
 
   const handleConfirmar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,6 +82,7 @@ export function RetornarManutencaoModal({
         status: "disponivel",
         ativo: true,
         custo: novoCustoFinal,
+        ...(efeitoReparo.somaNoCusto ? { preco: efeitoReparo.preco, precoAtacado: efeitoReparo.precoAtacado } : {}),
         tecnico_id: null,
         tecnico_nome: null,
         motivo_manutencao: null,

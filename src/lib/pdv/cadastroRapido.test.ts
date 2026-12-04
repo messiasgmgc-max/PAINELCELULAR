@@ -310,8 +310,8 @@ describe('Payload', () => {
     assert.equal(p.imei, IMEI_OK);
     assert.equal(p.saude_bateria, '87%');
     assert.equal(p.custo, 2500);
-    assert.equal(p.precoAtacado, 2650);
-    assert.equal(p.preco_atacado, 2650);
+    assert.equal(p.precoAtacado, 2700);
+    assert.equal(p.preco_atacado, 2700);
     assert.equal(p.codigo, '12345678');
     assert.equal(p.status, 'disponivel');
     assert.equal(p.acessorios, 'Caixa, Cabo');
