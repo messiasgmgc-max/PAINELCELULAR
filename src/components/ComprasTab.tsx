@@ -201,7 +201,7 @@ function SecaoCompras({ dados }: { dados: Dados }) {
     try {
       const r = await dados.cancelarCompra(compra);
       toast.success(
-        `Compra cancelada. ${r.baixados} item(ns) baixado(s) do estoque${r.jaForaDoEstoque ? `; ${r.jaForaDoEstoque} já tinha(m) saído e ficou(aram) como estava(m)` : ''}.`
+        `Compra cancelada. ${r.baixados} item(ns) baixado(s) do estoque${r.jaForaDoEstoque ? `; ${r.jaForaDoEstoque} já tinha(m) saído e ficou(aram) como estava(m)` : ''}${r.pecasEstornadas ? `; ${r.pecasEstornadas} peça(s) com o estoque devolvido` : ''}.`
       );
     } catch (err) {
       toast.error(erroTexto(err));

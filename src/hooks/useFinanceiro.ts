@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { diaNoFusoDaLoja as diaNaLoja } from '@/lib/dashboard/resumo';
 import { parcelasComoRecebiveis, type ContratoCrediario, type ParcelaCrediario } from '@/lib/crediario/regras';
 import { supabase } from '@/lib/supabaseClient';
 import { buscarTodasPaginas } from '@/lib/supabase/paginar';
@@ -15,6 +16,9 @@ import {
   type RegraComissao,
   type SessaoCaixa,
   type VendaFinanceiro,
+  vendasComoRecebiveis,
+  type RecebimentoDinheiro,
+  type VendaEmAberto,
 } from '@/lib/financeiro/regras';
 
 const COLUNAS_VENDA = 'id, valor, custo, lucro, taxa_cartao, status, ativo, "dataPagamento", vendedor, metodo, pagamentos';
@@ -51,6 +55,10 @@ export function useFinanceiro(mes: string) {
   const [regras, setRegras] = useState<RegraComissao[]>([]);
   // Parcelas do crediário em aberto: entram em "a receber" e no fluxo, nunca no DRE (a venda já contou).
   const [recebiveisCrediario, setRecebiveisCrediario] = useState<Lancamento[]>([]);
+  // Fiado: vendas pendentes ou pagas em parte.
+  const [recebiveisFiado, setRecebiveisFiado] = useState<Lancamento[]>([]);
+  // Parcelas de crediário pagas em dinheiro desde a abertura do caixa.
+  const [recebimentosCaixa, setRecebimentosCaixa] = useState<RecebimentoDinheiro[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [migrationPendente, setMigrationPendente] = useState(false);
@@ -150,8 +158,43 @@ export function useFinanceiro(mes: string) {
         );
         const contratos = (contratosRes.data || []) as Array<Pick<ContratoCrediario, 'id' | 'status' | 'cliente_nome' | 'parcelas'>>;
         setRecebiveisCrediario(parcelasComoRecebiveis(contratos, abertas) as Lancamento[]);
+
+        if (aberta) {
+          const desde = diaNaLoja(aberta.aberto_em);
+          const pagas = await supabase
+            .from('crediario_parcelas')
+            .select('pago_em, valor_pago, valor, forma_pagamento')
+            .eq('loja_id', lojaId)
+            .eq('ativo', true)
+            .gte('pago_em', desde)
+            .ilike('forma_pagamento', '%dinheiro%');
+          if (pagas.error) throw pagas.error;
+          setRecebimentosCaixa(
+            (pagas.data || []).map((p) => ({ dia: String(p.pago_em), valor: Number(p.valor_pago ?? p.valor) || 0 }))
+          );
+        } else {
+          setRecebimentosCaixa([]);
+        }
       } catch {
         setRecebiveisCrediario([]);
+        setRecebimentosCaixa([]);
+      }
+
+      // Fiado em aberto (varejo e atacado). Falha aqui não derruba o Financeiro.
+      try {
+        const emAberto = await buscarTodasPaginas<VendaEmAberto>(
+          (de, ate) =>
+            supabase
+              .from('vendas')
+              .select('*')
+              .eq('loja_id', lojaId)
+              .in('status', ['pendente', 'parcial'])
+              .order('id')
+              .range(de, ate) as unknown as PromiseLike<{ data: VendaEmAberto[] | null; error: unknown }>
+        );
+        setRecebiveisFiado(vendasComoRecebiveis(emAberto));
+      } catch {
+        setRecebiveisFiado([]);
       }
     } catch (err) {
       if (tabelaInexistente(err)) setMigrationPendente(true);
@@ -342,6 +385,8 @@ export function useFinanceiro(mes: string) {
     movimentos,
     regras,
     recebiveisCrediario,
+    recebiveisFiado,
+    recebimentosCaixa,
     loading,
     error,
     migrationPendente,

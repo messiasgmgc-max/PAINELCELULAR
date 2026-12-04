@@ -13,6 +13,7 @@ import {
   totaisCompra,
   validarItens,
   type ItemCompraForm,
+  pecasParaEstornar,
 } from './regras';
 
 function imei(base14: string): string {
@@ -164,5 +165,20 @@ describe('Resumo por fornecedor', () => {
       ]
     );
     assert.deepEqual(mapa.get('f1'), { compras: 2, totalComprado: 1500.5, emAberto: 400, ultimaCompra: '2026-12-01' });
+  });
+});
+
+describe('Cancelamento', () => {
+  it('soma as peças que a compra colocou no estoque', () => {
+    assert.deepEqual(
+      pecasParaEstornar([
+        { tipo: 'peca', pecaId: 'p1', quantidade: 3 },
+        { tipo: 'peca', pecaId: 'p1', quantidade: 2 },
+        { tipo: 'peca', pecaId: null, quantidade: 9 },
+        { tipo: 'aparelho', pecaId: 'p9', quantidade: 1 },
+        { tipo: 'peca', pecaId: 'p2', quantidade: 0 },
+      ]),
+      [{ pecaId: 'p1', quantidade: 5 }]
+    );
   });
 });

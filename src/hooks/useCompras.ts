@@ -13,6 +13,7 @@ import {
   validarItens,
   type ItemCompra,
   type ItemCompraForm,
+  pecasParaEstornar,
 } from '@/lib/compras/regras';
 
 export interface Fornecedor {
@@ -254,6 +255,7 @@ export function useCompras() {
         });
 
         let pecasAtualizadas = 0;
+        let criouPeca = false;
         for (const item of itens) {
           if (item.tipo !== 'peca') continue;
           if (item.pecaId) {
@@ -277,7 +279,7 @@ export function useCompras() {
             if (erroPeca) throw erroPeca;
           } else {
             const venda = item.precoVenda || 0;
-            const { error: erroPeca } = await supabase.from('pecas').insert([
+            const { data: pecaCriada, error: erroPeca } = await supabase.from('pecas').insert([
               {
                 loja_id: loja,
                 codigoUnico: `CP-${Date.now().toString(36).toUpperCase()}-${pecasAtualizadas + 1}`,
@@ -291,10 +293,17 @@ export function useCompras() {
                 estoqueMaximo: 100,
                 ativo: true,
               },
-            ]);
+            ]).select('id').single();
             if (erroPeca) throw erroPeca;
+            // Guarda qual peça a compra criou: é o que permite devolver o estoque se ela for cancelada.
+            item.pecaId = String(pecaCriada.id);
+            criouPeca = true;
           }
           pecasAtualizadas += 1;
+        }
+        if (criouPeca) {
+          const { error: erroItens } = await supabase.from('compras').update({ itens }).eq('id', compraId).eq('loja_id', loja);
+          if (erroItens) throw erroItens;
         }
 
         const linhasConta = contasDaCompra(parcelas, {
@@ -357,6 +366,21 @@ export function useCompras() {
           })
         : { baixados: 0, jaForaDoEstoque: 0 };
 
+      // Peças: tira do estoque o que a compra tinha colocado (sem deixar negativo).
+      let pecasEstornadas = 0;
+      for (const { pecaId, quantidade } of pecasParaEstornar(compra.itens || [])) {
+        const { data: atual, error: erroLeitura } = await supabase.from('pecas').select('estoque').eq('id', pecaId).eq('loja_id', loja).maybeSingle();
+        if (erroLeitura) throw erroLeitura;
+        if (!atual) continue;
+        const { error: erroPeca } = await supabase
+          .from('pecas')
+          .update({ estoque: Math.max(0, (Number(atual.estoque) || 0) - quantidade) })
+          .eq('id', pecaId)
+          .eq('loja_id', loja);
+        if (erroPeca) throw erroPeca;
+        pecasEstornadas += 1;
+      }
+
       const { error: erroContas } = await supabase
         .from('financeiro_lancamentos')
         .update({ ativo: false })
@@ -369,7 +393,7 @@ export function useCompras() {
       if (erroCompra) throw erroCompra;
 
       await carregar();
-      return estorno;
+      return { ...estorno, pecasEstornadas };
     },
     [exigirLoja, usuario?.id, usuario?.nome, carregar]
   );

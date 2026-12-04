@@ -264,7 +264,10 @@ function SecaoResumo({ fin, mes, onVerContas }: { fin: Financeiro; mes: string; 
   const { inicio, fim } = limitesDoMes(mes);
   const dre = useMemo(() => calcularDre(fin.vendasMes, fin.lancamentos, inicio, fim, fin.ordensMes), [fin.vendasMes, fin.lancamentos, inicio, fim, fin.ordensMes]);
   // Contas + parcelas do crediário em aberto. O DRE acima não usa isto: a venda no crediário já entrou como receita.
-  const aPagarEReceber = useMemo(() => [...fin.lancamentos, ...fin.recebiveisCrediario], [fin.lancamentos, fin.recebiveisCrediario]);
+  const aPagarEReceber = useMemo(
+    () => [...fin.lancamentos, ...fin.recebiveisCrediario, ...fin.recebiveisFiado],
+    [fin.lancamentos, fin.recebiveisCrediario, fin.recebiveisFiado]
+  );
   const contas = useMemo(() => resumoContas(aPagarEReceber, fin.hoje), [aPagarEReceber, fin.hoje]);
   const fluxo = useMemo(() => fluxoProjetado(aPagarEReceber, fin.hoje, 30), [aPagarEReceber, fin.hoje]);
 
@@ -694,8 +697,8 @@ function SecaoCaixa({ fin }: { fin: Financeiro }) {
   const fechadas = fin.sessoes.filter((s) => s.fechado_em);
   const movimentosAbertos = useMemo(() => fin.movimentos.filter((m) => aberta && m.sessao_id === aberta.id), [fin.movimentos, aberta]);
   const conferencia = useMemo(
-    () => (aberta ? conferirCaixa(aberta, fin.vendasCaixa, movimentosAbertos) : null),
-    [aberta, fin.vendasCaixa, movimentosAbertos]
+    () => (aberta ? conferirCaixa(aberta, fin.vendasCaixa, movimentosAbertos, new Date(), fin.recebimentosCaixa) : null),
+    [aberta, fin.vendasCaixa, movimentosAbertos, fin.recebimentosCaixa]
   );
 
   const [abertura, setAbertura] = useState('');
@@ -779,7 +782,7 @@ function SecaoCaixa({ fin }: { fin: Financeiro }) {
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <Kpi titulo="Dinheiro esperado na gaveta" valor={formatarReais(conferencia.esperado)} detalhe={`Aberto ${dataHoraBr(aberta.aberto_em)}${aberta.aberto_por ? ` por ${aberta.aberto_por}` : ''}`} tom="verde" />
-            <Kpi titulo="Vendas em dinheiro" valor={formatarReais(conferencia.vendasDinheiro)} detalhe={`${conferencia.quantidadeVendasDinheiro} venda(s) no turno`} tom="azul" />
+            <Kpi titulo="Vendas em dinheiro" valor={formatarReais(conferencia.vendasDinheiro)} detalhe={`${conferencia.quantidadeVendasDinheiro} venda(s) no turno${conferencia.crediarioDinheiro > 0 ? ` · + ${formatarReais(conferencia.crediarioDinheiro)} de crediário` : ''}`} tom="azul" />
             <Kpi titulo="Suprimentos" valor={formatarReais(conferencia.suprimentos)} detalhe={`Troco inicial ${formatarReais(conferencia.abertura)}`} tom="azul" />
             <Kpi titulo="Sangrias" valor={formatarReais(conferencia.sangrias)} tom="ambar" />
           </div>
@@ -896,6 +899,9 @@ function SecaoCaixa({ fin }: { fin: Financeiro }) {
             <div className="rounded-xl bg-slate-800/70 border border-slate-700 p-3 text-sm space-y-1">
               <div className="flex justify-between"><span className="text-slate-400">Troco inicial</span><span className="tabular-nums">{formatarReais(conferencia.abertura)}</span></div>
               <div className="flex justify-between"><span className="text-slate-400">+ Vendas em dinheiro</span><span className="tabular-nums">{formatarReais(conferencia.vendasDinheiro)}</span></div>
+              {conferencia.crediarioDinheiro > 0 && (
+                <div className="flex justify-between"><span className="text-slate-400">+ Crediário em dinheiro ({conferencia.quantidadeCrediario})</span><span className="tabular-nums">{formatarReais(conferencia.crediarioDinheiro)}</span></div>
+              )}
               <div className="flex justify-between"><span className="text-slate-400">+ Suprimentos</span><span className="tabular-nums">{formatarReais(conferencia.suprimentos)}</span></div>
               <div className="flex justify-between"><span className="text-slate-400">− Sangrias</span><span className="tabular-nums">{formatarReais(conferencia.sangrias)}</span></div>
               <div className="flex justify-between font-bold border-t border-slate-700 pt-1"><span>Esperado</span><span className="tabular-nums">{formatarReais(conferencia.esperado)}</span></div>
