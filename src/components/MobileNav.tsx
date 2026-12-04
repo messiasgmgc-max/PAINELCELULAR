@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { cn, checkIsSuperAdmin, checkIsVendedor } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
+import { agruparAbas } from '@/lib/navegacao/grupos';
 import { useTabOrder } from '@/hooks/useTabOrder';
 import { usePanelMode } from '@/hooks/usePanelMode';
 import { toast } from 'sonner';
@@ -32,7 +33,7 @@ interface Tab {
 
 const TABS: Tab[] = [
   { id: 'dashboard', label: 'Dashboard', shortLabel: 'Início', icon: <BarChart3 className="w-5 h-5" /> },
-  { id: 'vendas', label: 'Vendas', shortLabel: 'Vendas', icon: <DollarSign className="w-5 h-5" /> },
+  { id: 'vendas', label: 'Vendas (PDV)', shortLabel: 'Vendas', icon: <DollarSign className="w-5 h-5" /> },
   { id: 'atacado', label: 'Atacado', shortLabel: 'Atacado', icon: <Boxes className="w-5 h-5" /> },
   { id: 'crediario', label: 'Crediário', shortLabel: 'Crediário', icon: <CalendarClock className="w-5 h-5" /> },
   { id: 'financeiro', label: 'Financeiro', shortLabel: 'Financeiro', icon: <Wallet className="w-5 h-5" /> },
@@ -161,6 +162,8 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
     return filtered;
   }, [tabOrder, isSuperAdmin, usuario, isModoSimples, currentTab]);
 
+  const gruposDoMenu = useMemo(() => agruparAbas(tabsToRender), [tabsToRender]);
+
   // Dock com no máximo 5 itens: Menu + 4 slots (garantindo que a aba ativa esteja sempre visível)
   const dockSlots = useMemo(() => {
     const tabMap = new Map(TABS.map((t) => [t.id, t]));
@@ -217,14 +220,21 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto overscroll-contain py-4 px-3 space-y-2 scrollbar-soft">
-          {tabsToRender.map((tab) => (
+        <nav className="flex-1 overflow-y-auto overscroll-contain py-3 px-3 scrollbar-soft">
+          {gruposDoMenu.map((grupo, indice) => (
+            <div key={grupo.id} className={cn(indice > 0 && (isCollapsed ? "mt-2 pt-2 border-t border-white/10" : "mt-4"))}>
+              {!isCollapsed && (
+                <p className="px-3 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 select-none">{grupo.rotulo}</p>
+              )}
+              <div className="space-y-0.5">
+          {grupo.abas.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => onTabChange(tab.id)}
+              title={isCollapsed ? tab.label : undefined}
               className={cn(
-                "w-full flex items-center gap-3 p-3 rounded-2xl transition-all duration-200 group relative overflow-hidden cursor-pointer",
+                "w-full flex items-center gap-3 px-3 py-2 rounded-xl transition-all duration-200 group relative overflow-hidden cursor-pointer",
                 currentTab === tab.id
                   ? "bg-cyan-600 text-white shadow-lg shadow-cyan-900/30 backdrop-blur-md border border-cyan-400/30 font-bold"
                   : "text-slate-400 hover:bg-white/10 hover:text-white border border-transparent"
@@ -243,6 +253,9 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
                 <div className="ml-auto w-1.5 h-1.5 rounded-full bg-cyan-300" />
               )}
             </button>
+          ))}
+              </div>
+            </div>
           ))}
         </nav>
 
@@ -509,8 +522,12 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto py-2 px-2 pb-4 scrollbar-soft space-y-1">
-              {tabsToRender.map((tab) => (
+            <div className="flex-1 overflow-y-auto py-2 px-2 pb-4 scrollbar-soft">
+              {gruposDoMenu.map((grupo) => (
+                <div key={grupo.id} className="mb-3">
+                  <p className="px-3.5 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 select-none">{grupo.rotulo}</p>
+                  <div className="space-y-0.5">
+              {grupo.abas.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
@@ -519,7 +536,7 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
                     setIsOpen(false);
                   }}
                   className={cn(
-                    "w-full flex items-center gap-3.5 px-3.5 py-3 rounded-xl text-left transition-all cursor-pointer",
+                    "w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-left transition-all cursor-pointer",
                     currentTab === tab.id
                       ? "bg-cyan-600 text-white font-bold shadow-md shadow-cyan-900/30"
                       : "text-slate-400 hover:bg-white/5 hover:text-white"
@@ -530,9 +547,12 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
                   )}>
                     {tab.icon}
                   </span>
-                  <span className="flex-1 text-xs">{tab.label}</span>
+                  <span className="flex-1 text-sm">{tab.label}</span>
                   {currentTab === tab.id && <ChevronRight className="w-4 h-4 opacity-70" />}
                 </button>
+              ))}
+                  </div>
+                </div>
               ))}
             </div>
             

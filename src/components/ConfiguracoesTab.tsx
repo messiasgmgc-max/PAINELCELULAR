@@ -15,6 +15,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { useColorTheme, ColorTheme } from '@/components/ThemeProvider';
 import { useTecnicos } from '@/hooks/useTecnicos';
 import { useMotoboys } from '@/hooks/useMotoboys';
+import { grupoDaAba } from '@/lib/navegacao/grupos';
 import { useTabOrder } from '@/hooks/useTabOrder';
 import { ConfiguracaoFiscalSection } from '@/components/ConfiguracaoFiscalSection';
 import { BackupLojaSection } from '@/components/configuracoes/BackupLojaSection';
@@ -1905,7 +1906,7 @@ export function ConfiguracoesTab() {
                       Personalizar Ordem do Menu e Abas
                     </h3>
                     <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                      Altere a sequência das abas no menu lateral e na barra de navegação móvel de acordo com sua preferência.
+                      O menu é organizado em grupos (Vendas, Estoque, Assistência, Financeiro...). A ordem que você definir aqui vale dentro de cada grupo.
                     </p>
                   </div>
                   <Button
@@ -1939,7 +1940,10 @@ export function ConfiguracoesTab() {
                             {index + 1}
                           </div>
                           <div className="min-w-0">
-                            <h4 className="font-bold text-sm text-white truncate">{tabDef.label}</h4>
+                            <h4 className="font-bold text-sm text-white truncate">
+                              {tabDef.label}
+                              <span className="ml-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">{grupoDaAba(tabId).rotulo}</span>
+                            </h4>
                             <p className="text-[11px] text-slate-400 truncate">{tabDef.descricao}</p>
                           </div>
                         </div>
