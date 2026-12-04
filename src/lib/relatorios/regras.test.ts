@@ -10,6 +10,8 @@ import {
   periodoDoAtalho,
   relatorioComissoes,
   relatorioContas,
+  relatorioCrediario,
+  relatorioEstoque,
   relatorioDre,
   relatorioFormasPagamento,
   relatorioVendas,
@@ -210,5 +212,53 @@ describe('Saídas', () => {
     assert.ok(html.includes('Nada no período.'));
     assert.equal(html.split('<section>').length - 1, 2);
     assert.ok(relatoriosHtml([relatorioVendasPorDia([], INICIO, FIM)], { nome: 'L' }, '').includes('A4 portrait'));
+  });
+});
+
+describe('Estoque e crediário', () => {
+  it('estoque: custo espelha o atacado quando não há custo, e soma o dinheiro parado', () => {
+    const r = relatorioEstoque(
+      [
+        { marca: 'Apple', modelo: 'iPhone 13', capacidade: '128GB', cor: 'Preto', condicao: 'seminovo', imei: '111', ativo: true, status: 'disponivel', custo: 2000, precoAtacado: 2200, preco: 2550, dataCadastro: '2026-11-04T12:00:00-03:00' },
+        { marca: 'Apple', modelo: 'iPhone 11', condicao: 'usado', ativo: true, status: 'disponivel', custo: 0, precoAtacado: 1200, preco: 1500 },
+        { marca: 'Capa', modelo: 'Silicone', condicao: 'novo', ativo: true, status: 'disponivel', custo: 10, preco: 40, quantidade: 5 },
+        { marca: 'Apple', modelo: 'Vendido', condicao: 'usado', ativo: false, status: 'vendido', custo: 9999, preco: 9999 },
+      ],
+      '2026-12-04'
+    );
+    assert.deepEqual(r.linhas.map((l) => [l.produto, l.quantidade, l.dias, l.custo, l.custoTotal]), [
+      ['Apple iPhone 11', 1, null, 1200, 1200],
+      ['Apple iPhone 13 128GB Preto', 1, 30, 2000, 2000],
+      ['Capa Silicone', 5, null, 10, 50],
+    ]);
+    assert.equal(r.total?.quantidade, 7);
+    assert.equal(r.total?.custoTotal, 3250);
+    assert.equal(r.total?.vendaTotal, 4250);
+    assert.match(r.observacoes!.join(' '), /1 item\(ns\) sem custo registrado/);
+  });
+
+  it('crediário: parcelas do período, sem contrato cancelado', () => {
+    const contratos = [
+      { id: 'c1', status: 'ativo' as const, cliente_nome: 'Maria', parcelas: 3 },
+      { id: 'c2', status: 'cancelado' as const, cliente_nome: 'Zé', parcelas: 1 },
+    ];
+    const p = (parcial: Record<string, unknown>) => ({ id: 'p', loja_id: 'l', contrato_id: 'c1', numero: 1, valor: 100, vencimento: '2026-12-10', ...parcial }) as never;
+    const r = relatorioCrediario(
+      contratos,
+      [
+        p({ numero: 1, vencimento: '2026-11-10', pago_em: '2026-12-02', valor_pago: 103 }),
+        p({ numero: 2, vencimento: '2026-12-03' }),
+        p({ numero: 3, vencimento: '2027-01-10' }),
+        p({ contrato_id: 'c2', vencimento: '2026-12-05' }),
+      ],
+      INICIO,
+      FIM,
+      '2026-12-04'
+    );
+    assert.deepEqual(r.linhas.map((l) => [l.parcela, l.situacao, l.valorPago]), [
+      ['1/3', 'Paga', 103],
+      ['2/3', 'Vencida', null],
+    ]);
+    assert.match(r.observacoes![0], /Em aberto: R\$\s100,00\. Recebido: R\$\s103,00\./);
   });
 });

@@ -3,7 +3,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/lib/supabaseClient';
 import { buscarTodasPaginas } from '@/lib/supabase/paginar';
 import { hojeNaLoja, somarDias, type Lancamento, type OsFinanceiro, type RegraComissao } from '@/lib/financeiro/regras';
-import type { VendaRelatorio } from '@/lib/relatorios/regras';
+import type { AparelhoRelatorio, VendaRelatorio } from '@/lib/relatorios/regras';
+import type { ContratoCrediario, ParcelaCrediario } from '@/lib/crediario/regras';
 
 /** Tabela ainda não criada no Supabase (migration do Financeiro não aplicada). */
 function tabelaInexistente(erro: unknown): boolean {
@@ -27,6 +28,9 @@ export function useRelatorios(inicio: string, fim: string) {
   const [lancamentos, setLancamentos] = useState<Lancamento[]>([]);
   const [regras, setRegras] = useState<RegraComissao[]>([]);
   const [nomeLoja, setNomeLoja] = useState('Loja');
+  const [aparelhos, setAparelhos] = useState<AparelhoRelatorio[]>([]);
+  const [contratos, setContratos] = useState<ContratoCrediario[]>([]);
+  const [parcelas, setParcelas] = useState<ParcelaCrediario[] | null>(null);
   const [semFinanceiro, setSemFinanceiro] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +72,38 @@ export function useRelatorios(inicio: string, fim: string) {
       setOrdens(listaOrdens);
       if (loja.data?.nome) setNomeLoja(loja.data.nome);
 
+      // Estoque de hoje. Falha aqui não derruba os outros relatórios.
+      try {
+        setAparelhos(
+          await buscarTodasPaginas<AparelhoRelatorio>(
+            (de, ate) =>
+              supabase
+                .from('aparelhos')
+                .select('*')
+                .eq('loja_id', lojaId)
+                .or('ativo.eq.true,status.eq.manutencao')
+                .order('id')
+                .range(de, ate) as unknown as PromiseLike<{ data: AparelhoRelatorio[] | null; error: unknown }>
+          )
+        );
+      } catch {
+        setAparelhos([]);
+      }
+
+      // Crediário: sem a tabela, o relatório simplesmente não aparece.
+      try {
+        const listaContratos = await supabase.from('crediario_contratos').select('*').eq('loja_id', lojaId);
+        if (listaContratos.error) throw listaContratos.error;
+        const listaParcelas = await buscarTodasPaginas<ParcelaCrediario>((de, ate) =>
+          supabase.from('crediario_parcelas').select('*').eq('loja_id', lojaId).eq('ativo', true).order('id').range(de, ate)
+        );
+        setContratos((listaContratos.data || []) as ContratoCrediario[]);
+        setParcelas(listaParcelas);
+      } catch {
+        setContratos([]);
+        setParcelas(null);
+      }
+
       // Contas e regras de comissão dependem das tabelas do Financeiro. Sem elas, os
       // relatórios de vendas continuam funcionando.
       try {
@@ -98,5 +134,5 @@ export function useRelatorios(inicio: string, fim: string) {
     void carregar();
   }, [carregar]);
 
-  return { hoje: hojeNaLoja(), vendas, ordens, lancamentos, regras, nomeLoja, semFinanceiro, loading, error, recarregar: carregar };
+  return { hoje: hojeNaLoja(), vendas, ordens, lancamentos, regras, aparelhos, contratos, parcelas, nomeLoja, semFinanceiro, loading, error, recarregar: carregar };
 }

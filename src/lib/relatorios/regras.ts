@@ -26,6 +26,9 @@ import {
   type Lancamento,
   type VendaFinanceiro,
 } from '../financeiro/regras';
+import { estaNoEstoque, type EstadoCicloAparelho } from '../estoque/ciclo';
+import { custoEfetivo, precoAtacadoDe, temCustoRegistrado, type ValoresAparelho } from '../estoque/precificacao';
+import { situacaoParcela, type ContratoCrediario, type ParcelaCrediario } from '../crediario/regras';
 
 export type TipoColuna = 'texto' | 'moeda' | 'numero' | 'data' | 'percentual';
 export type Celula = string | number | null;
@@ -423,6 +426,160 @@ export function relatorioContas(lancamentos: Lancamento[], inicio: string, fim: 
       `A pagar: ${formatarReais(arredondar(totais.pagar))}. A receber: ${formatarReais(arredondar(totais.receber))}. Já baixado: ${formatarReais(arredondar(totais.pago))}.`,
       'Entram as contas com vencimento ou pagamento dentro do período.',
     ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Estoque (posição de hoje)
+// ---------------------------------------------------------------------------
+
+export interface AparelhoRelatorio extends EstadoCicloAparelho, ValoresAparelho {
+  marca?: string | null;
+  modelo?: string | null;
+  capacidade?: string | null;
+  cor?: string | null;
+  imei?: string | null;
+  numeroSerie?: string | null;
+  quantidade?: unknown;
+  dataCadastro?: string | null;
+  created_at?: string | null;
+}
+
+function diasDesde(data: string | null | undefined, hoje: string): number | null {
+  const dia = diaNoFusoDaLoja(data ?? null);
+  if (!dia) return null;
+  const [a1, m1, d1] = dia.split('-').map(Number);
+  const [a2, m2, d2] = hoje.split('-').map(Number);
+  return Math.max(0, Math.round((Date.UTC(a2, m2 - 1, d2) - Date.UTC(a1, m1 - 1, d1)) / 86_400_000));
+}
+
+/** O que está no estoque hoje, com o dinheiro parado em cada item. */
+export function relatorioEstoque(aparelhos: AparelhoRelatorio[], hoje: string = hojeNaLoja()): Relatorio {
+  let semCusto = 0;
+  const linhas = aparelhos
+    .filter((a) => estaNoEstoque(a))
+    .map((a) => {
+      const quantidade = Math.max(1, Math.floor(numeroSeguro(a.quantidade)) || 1);
+      const custo = custoEfetivo(a);
+      if (!temCustoRegistrado(a)) semCusto += 1;
+      return {
+        produto: [a.marca, a.modelo, a.capacidade, a.cor].map((t) => (t || '').trim()).filter(Boolean).join(' ') || '—',
+        condicao: (a.condicao || '').trim() || '—',
+        identificador: (a.imei || a.numeroSerie || '').trim() || '—',
+        quantidade,
+        dias: diasDesde(a.dataCadastro || a.created_at, hoje),
+        custo: arredondar(custo),
+        atacado: arredondar(precoAtacadoDe(a)),
+        venda: arredondar(numeroSeguro(a.preco)),
+        custoTotal: arredondar(custo * quantidade),
+        vendaTotal: arredondar(numeroSeguro(a.preco) * quantidade),
+      };
+    })
+    .sort((x, y) => x.produto.localeCompare(y.produto) || (y.dias ?? 0) - (x.dias ?? 0));
+  const soma = (chave: 'quantidade' | 'custoTotal' | 'vendaTotal') => arredondar(linhas.reduce((t, l) => t + l[chave], 0));
+
+  return {
+    id: 'estoque',
+    titulo: 'Estoque e dinheiro parado',
+    inicio: hoje,
+    fim: hoje,
+    colunas: [
+      { chave: 'produto', rotulo: 'Produto', tipo: 'texto' },
+      { chave: 'condicao', rotulo: 'Condição', tipo: 'texto' },
+      { chave: 'identificador', rotulo: 'IMEI / Série', tipo: 'texto' },
+      { chave: 'quantidade', rotulo: 'Qtd', tipo: 'numero' },
+      { chave: 'dias', rotulo: 'Dias no estoque', tipo: 'numero' },
+      { chave: 'custo', rotulo: 'Custo unit.', tipo: 'moeda' },
+      { chave: 'atacado', rotulo: 'Atacado', tipo: 'moeda' },
+      { chave: 'venda', rotulo: 'Venda', tipo: 'moeda' },
+      { chave: 'custoTotal', rotulo: 'Custo total', tipo: 'moeda' },
+      { chave: 'vendaTotal', rotulo: 'Venda total', tipo: 'moeda' },
+    ],
+    linhas,
+    total: {
+      produto: `${linhas.length} ${linhas.length === 1 ? 'item' : 'itens'}`,
+      condicao: null,
+      identificador: null,
+      quantidade: soma('quantidade'),
+      dias: null,
+      custo: null,
+      atacado: null,
+      venda: null,
+      custoTotal: soma('custoTotal'),
+      vendaTotal: soma('vendaTotal'),
+    },
+    observacoes: [
+      'Posição de hoje; o período escolhido não muda este relatório.',
+      ...(semCusto > 0 ? [`${semCusto} item(ns) sem custo registrado: o custo mostrado é o preço de atacado.`] : []),
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Crediário
+// ---------------------------------------------------------------------------
+
+const SITUACAO_PARCELA: Record<string, string> = { paga: 'Paga', vencida: 'Vencida', vence_hoje: 'Vence hoje', a_vencer: 'A vencer' };
+
+/** Parcelas do crediário com vencimento OU pagamento dentro do período (contratos cancelados ficam de fora). */
+export function relatorioCrediario(
+  contratos: Array<Pick<ContratoCrediario, 'id' | 'status' | 'cliente_nome' | 'parcelas'>>,
+  parcelas: ParcelaCrediario[],
+  inicio: string,
+  fim: string,
+  hoje: string = hojeNaLoja()
+): Relatorio {
+  const [de, ate] = ordenar(inicio, fim);
+  const dentro = (dia?: string | null) => !!dia && dia.slice(0, 10) >= de && dia.slice(0, 10) <= ate;
+  const porId = new Map(contratos.filter((c) => c.status !== 'cancelado').map((c) => [c.id, c]));
+  let emAberto = 0;
+  let recebido = 0;
+
+  const linhas = parcelas
+    .filter((p) => p.ativo !== false && porId.has(p.contrato_id) && (dentro(p.vencimento) || dentro(p.pago_em)))
+    .sort((a, b) => a.vencimento.localeCompare(b.vencimento) || a.numero - b.numero)
+    .map((p) => {
+      const contrato = porId.get(p.contrato_id)!;
+      const valor = numeroSeguro(p.valor);
+      const pago = p.pago_em ? numeroSeguro(p.valor_pago ?? p.valor) : null;
+      if (pago === null) emAberto += valor;
+      else recebido += pago;
+      return {
+        cliente: contrato.cliente_nome,
+        parcela: `${p.numero}/${contrato.parcelas}`,
+        vencimento: p.vencimento.slice(0, 10),
+        valor: arredondar(valor),
+        situacao: SITUACAO_PARCELA[situacaoParcela(p, hoje)],
+        pagoEm: p.pago_em ? p.pago_em.slice(0, 10) : null,
+        valorPago: pago === null ? null : arredondar(pago),
+      };
+    });
+
+  return {
+    id: 'crediario',
+    titulo: 'Crediário - parcelas',
+    inicio: de,
+    fim: ate,
+    colunas: [
+      { chave: 'cliente', rotulo: 'Cliente', tipo: 'texto' },
+      { chave: 'parcela', rotulo: 'Parcela', tipo: 'texto' },
+      { chave: 'vencimento', rotulo: 'Vencimento', tipo: 'data' },
+      { chave: 'valor', rotulo: 'Valor', tipo: 'moeda' },
+      { chave: 'situacao', rotulo: 'Situação', tipo: 'texto' },
+      { chave: 'pagoEm', rotulo: 'Pago em', tipo: 'data' },
+      { chave: 'valorPago', rotulo: 'Valor pago', tipo: 'moeda' },
+    ],
+    linhas,
+    total: {
+      cliente: `${linhas.length} ${linhas.length === 1 ? 'parcela' : 'parcelas'}`,
+      parcela: null,
+      vencimento: null,
+      valor: arredondar(linhas.reduce((t, l) => t + l.valor, 0)),
+      situacao: null,
+      pagoEm: null,
+      valorPago: arredondar(recebido),
+    },
+    observacoes: [`Em aberto: ${formatarReais(arredondar(emAberto))}. Recebido: ${formatarReais(arredondar(recebido))}.`],
   };
 }
 
