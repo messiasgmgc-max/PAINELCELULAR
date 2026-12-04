@@ -51,6 +51,7 @@ const CalculadoraUpgradeTab = dynamic(() => import('@/components/CalculadoraUpgr
 const EtiquetasTab = dynamic(() => import('@/components/EtiquetasTab').then((m) => m.EtiquetasTab), { loading: TabLoadingFallback });
 const AtacadoTab = dynamic(() => import('@/components/AtacadoTab').then((m) => m.AtacadoTab), { loading: TabLoadingFallback });
 const SuperAdminTab = dynamic(() => import('@/components/SuperAdminTab'), { loading: TabLoadingFallback });
+const FinanceiroTab = dynamic(() => import('@/components/FinanceiroTab').then((m) => m.FinanceiroTab), { loading: TabLoadingFallback });
 const LogsTab = dynamic(() => import('@/components/LogsTab').then((m) => m.LogsTab), { loading: TabLoadingFallback });
 
 const MeuPlanoModal = dynamic(() => import('@/components/MeuPlanoModal').then((m) => m.MeuPlanoModal), { ssr: false });
@@ -100,6 +101,7 @@ export default function Home() {
       'dashboard',
       'vendas',
       'atacado',
+      'financeiro',
       'taxas-maquininha',
       'calculadora-upgrade',
       'clientes',
@@ -118,7 +120,7 @@ export default function Home() {
     let target = allowedTabs.has(segment) ? segment : 'dashboard';
 
     // Se o usuário for vendedor, bloqueia acesso a rotas de gestão administrativa
-    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin'].includes(target)) {
+    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro'].includes(target)) {
       return 'dashboard';
     }
 
@@ -133,7 +135,7 @@ export default function Home() {
 
   const handleTabChange = (tabId: string) => {
     // Vendedor não pode alternar para abas administrativas
-    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin'].includes(tabId)) {
+    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro'].includes(tabId)) {
       return;
     }
     setCurrentTab(tabId);
@@ -170,6 +172,7 @@ export default function Home() {
     const tabMap: Record<string, string> = {
       'vendas': 'vendas',
       'atacado': 'atacado',
+      'financeiro': 'financeiro',
       'aparelhos': 'aparelhos',
       'ordens': 'orders',
       'taxas_maquininha': 'taxas-maquininha',
@@ -219,7 +222,7 @@ export default function Home() {
   // Renderizar conteúdo da aba atual
   const renderCurrentTab = () => {
     // Se for vendedor, bloqueia renderização de abas restritas
-    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin'].includes(currentTab)) {
+    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro'].includes(currentTab)) {
       return <DashboardTab />;
     }
 
@@ -239,6 +242,8 @@ export default function Home() {
         );
       case 'atacado':
         return <AtacadoTab />;
+      case 'financeiro':
+        return <FinanceiroTab />;
       case 'pecas':
         return <PecasTab />;
       case 'etiquetas':
