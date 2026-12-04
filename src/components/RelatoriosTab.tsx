@@ -15,6 +15,8 @@ import {
   periodoDoAtalho,
   relatorioComissoes,
   relatorioContas,
+  relatorioCrediario,
+  relatorioEstoque,
   relatorioDre,
   relatorioFormasPagamento,
   relatorioVendas,
@@ -128,8 +130,10 @@ export function RelatoriosTab() {
       relatorioComissoes(calcularComissoes(dados.vendas, dados.regras, inicio, fim), inicio, fim),
     ];
     if (!dados.semFinanceiro) lista.push(relatorioContas(dados.lancamentos, inicio, fim, dados.hoje));
+    if (dados.parcelas) lista.push(relatorioCrediario(dados.contratos, dados.parcelas, inicio, fim, dados.hoje));
+    lista.push(relatorioEstoque(dados.aparelhos, dados.hoje));
     return lista;
-  }, [dados.vendas, dados.lancamentos, dados.ordens, dados.regras, dados.semFinanceiro, dados.hoje, inicio, fim]);
+  }, [dados.vendas, dados.lancamentos, dados.ordens, dados.regras, dados.semFinanceiro, dados.parcelas, dados.contratos, dados.aparelhos, dados.hoje, inicio, fim]);
 
   if (!canViewFinancials(usuario)) {
     return (
