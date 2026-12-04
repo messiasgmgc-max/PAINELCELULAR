@@ -38,6 +38,7 @@ import { desfazerCadastroRapido, type PayloadCadastroRapido } from '@/lib/pdv/ca
 import { registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
 import { ModalPortal } from '@/components/ModalPortal';
 import { formatarReais as brl } from '@/lib/dashboard/resumo';
+import { usePanelMode } from '@/hooks/usePanelMode';
 
 const PDV_ROTULO = 'block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1 ml-0.5';
 const PDV_TITULO = 'text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 flex items-center gap-2 mb-2.5';
@@ -211,6 +212,9 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
   const [valorTradeInManual, setValorTradeInManual] = useState<number>(0);
   // 'volta': o vendedor só sabe quanto o cliente pagou além do aparelho; o valor da troca é calculado.
   const [modoTradeInManual, setModoTradeInManual] = useState<'valor' | 'volta'>('valor');
+  // Modo Lite: o PDV abre só com cliente, vendedor, produto, preço e pagamento.
+  const { isModoLite } = usePanelMode();
+  const [pdvMaisOpcoes, setPdvMaisOpcoes] = useState(false);
   const [voltaTradeInManual, setVoltaTradeInManual] = useState<number>(0);
   const [imeiTradeInManual, setImeiTradeInManual] = useState('');
   const [bateriaTradeInManual, setBateriaTradeInManual] = useState<number>(85);
@@ -2744,6 +2748,8 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
   };
 
   // Cálculos do PDV em tempo real
+  // Ao editar uma venda, todos os campos aparecem: ela pode ter dados que o Lite esconde.
+  const pdvCompleto = !isModoLite || pdvMaisOpcoes || !!editingId;
   const subtotalCarrinho = carrinho.reduce((acc, item) => acc + item.total, 0);
   const descontoGlobalValor = posPagamento.tipoDescontoGlobal === '%' 
     ? subtotalCarrinho * (posPagamento.descontoGlobal / 100) 
@@ -3861,6 +3867,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                       </select>
                     </div>
 
+                    {pdvCompleto && (<>
                     <div className="min-w-0">
                       <label className={PDV_ROTULO}>Tipo</label>
                       <select
@@ -3922,7 +3929,13 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                         }}
                       />
                     </div>
+                    </>)}
                   </div>
+                  {isModoLite && !editingId && (
+                    <button type="button" onClick={() => setPdvMaisOpcoes((v) => !v)} className="mt-2.5 text-xs font-semibold text-cyan-500 hover:text-cyan-400 underline underline-offset-2 cursor-pointer self-start">
+                      {pdvMaisOpcoes ? 'Menos opções' : 'Mais opções (data, entrega, custo, desconto por item, garantia)'}
+                    </button>
+                  )}
                 </GlassCard>
 
                 {/* Seção 2: Itens da Venda */}
@@ -3964,7 +3977,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                       </div>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-[72px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] gap-2 items-end">
+                      <div className={pdvCompleto ? "grid grid-cols-2 sm:grid-cols-[72px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] gap-2 items-end" : "grid grid-cols-2 sm:grid-cols-[72px_minmax(0,1fr)_auto] gap-2 items-end"}>
                       <div>
                         <label className={PDV_ROTULO}>Qtd</label>
                         <input
@@ -3978,7 +3991,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                         />
                       </div>
 
-                      <div>
+                      <div className={pdvCompleto ? undefined : 'hidden'}>
                         <label className={PDV_ROTULO}>Custo (R$)</label>
                         <input
                           type="text"
@@ -4002,7 +4015,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                         />
                       </div>
 
-                      <div>
+                      <div className={pdvCompleto ? undefined : 'hidden'}>
                         <label className={PDV_ROTULO}>Desconto no item</label>
                         <div className="flex h-11 overflow-hidden rounded-xl border border-white/10 bg-white/20 dark:bg-black/20 transition-all duration-200 focus-within:border-blue-500/50 focus-within:ring-2 focus-within:ring-blue-500/15">
                           <input
@@ -4349,7 +4362,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                       </div>
                     ) : null}
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2.5">
+                    <div className={pdvCompleto ? "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2.5" : "hidden"}>
                       <div>
                         <label className={PDV_ROTULO}>Garantia</label>
                         <input

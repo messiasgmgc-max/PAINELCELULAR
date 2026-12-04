@@ -1,55 +1,56 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { useAuth } from './useAuth';
+import { chaveModoLite, lerModoLite } from '@/lib/painel/modoLite';
+
+/**
+ * Modo Lite x Completo. Um estado só para o painel inteiro: antes cada componente
+ * guardava o seu, e trocar o modo no menu da conta não mudava o menu lateral.
+ */
+
+const EVENTO = 'phonecenter:modo-lite';
+
+function assinar(avisar: () => void): () => void {
+  window.addEventListener(EVENTO, avisar);
+  window.addEventListener('storage', avisar);
+  return () => {
+    window.removeEventListener(EVENTO, avisar);
+    window.removeEventListener('storage', avisar);
+  };
+}
+
+function ler(chave: string): boolean {
+  try {
+    return lerModoLite(localStorage.getItem(chave));
+  } catch {
+    return true;
+  }
+}
 
 export function usePanelMode() {
   const { usuario } = useAuth();
-  const [isModoSimples, setIsModoSimplesState] = useState<boolean>(true);
-  const [isLoaded, setIsLoaded] = useState<boolean>(false);
+  const chave = chaveModoLite(usuario?.id);
 
-  const storageKey = usuario?.id 
-    ? `phonecenter_modo_simples_${usuario.id}`
-    : 'phonecenter_modo_simples_guest';
+  const isModoLite = useSyncExternalStore(
+    assinar,
+    () => ler(chave),
+    () => true
+  );
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved !== null) {
-        // Se já houver preferência salva pelo usuário
-        setIsModoSimplesState(saved === 'true');
-      } else {
-        // Padrão obrigatório: Modo Simples ativo por padrão
-        setIsModoSimplesState(true);
-      }
-    } catch {
-      setIsModoSimplesState(true);
-    } finally {
-      setIsLoaded(true);
-    }
-  }, [storageKey]);
-
-  const setModoSimples = useCallback((value: boolean) => {
-    setIsModoSimplesState(value);
-    if (typeof window !== 'undefined') {
+  const setModoLite = useCallback(
+    (valor: boolean) => {
       try {
-        localStorage.setItem(storageKey, String(value));
+        localStorage.setItem(chave, String(valor));
       } catch (err) {
-        console.warn('Falha ao salvar preferência de modo simples no localStorage:', err);
+        console.warn('Falha ao salvar o modo do painel:', err);
       }
-    }
-  }, [storageKey]);
+      window.dispatchEvent(new Event(EVENTO));
+    },
+    [chave]
+  );
 
-  const toggleModoSimples = useCallback(() => {
-    setModoSimples(!isModoSimples);
-  }, [isModoSimples, setModoSimples]);
+  const toggleModoLite = useCallback(() => setModoLite(!ler(chave)), [chave, setModoLite]);
 
-  return {
-    isModoSimples,
-    isLoaded,
-    setModoSimples,
-    toggleModoSimples,
-  };
+  return { isModoLite, setModoLite, toggleModoLite };
 }
