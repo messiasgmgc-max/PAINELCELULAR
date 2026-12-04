@@ -37,6 +37,10 @@ import { calcularResumoVendas } from '@/lib/vendas/resumoVendas';
 import { desfazerCadastroRapido, type PayloadCadastroRapido } from '@/lib/pdv/cadastroRapido';
 import { registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
 import { ModalPortal } from '@/components/ModalPortal';
+import { formatarReais as brl } from '@/lib/dashboard/resumo';
+
+const PDV_ROTULO = 'block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1 ml-0.5';
+const PDV_TITULO = 'text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 flex items-center gap-2 mb-2.5';
 import { EditarVendaRegistroModal, VendaEditavelData } from '@/components/EditarVendaRegistroModal';
 import { VincularVendidoModal } from '@/components/VincularVendidoModal';
 import { useClientes } from '@/hooks/useClientes';
@@ -3796,41 +3800,21 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
               )}
               
               {/* Header do PDV */}
-              <div className="modal-header !py-2.5 !px-3 backdrop-blur-xl max-sm:flex-col max-sm:items-start max-sm:gap-2">
-                <div className="flex items-center gap-2">
-                  <ShoppingCart className="w-5 h-5 text-blue-600" />
-                  <h2 className="modal-title">{editingId ? 'Editar Venda' : 'Nova Venda'}</h2>
+              <div className="modal-header !py-2.5 !px-4 backdrop-blur-xl">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-blue-600/15 border border-blue-500/30 flex items-center justify-center shrink-0">
+                    <ShoppingCart className="w-5 h-5 text-blue-500" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="modal-title leading-tight">{editingId ? 'Editar Venda' : 'Nova Venda'}</h2>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {carrinho.length === 0 ? 'Adicione os itens e depois o pagamento' : `${carrinho.length} ${carrinho.length === 1 ? 'item' : 'itens'} · ${brl(totalFinal)}`}
+                    </p>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-end">
-                  <Button onClick={handleFinalizarVenda} disabled={savingVenda} className="h-9 bg-green-600 hover:bg-green-700 gap-2 shadow-lg shadow-green-500/20 disabled:opacity-70">
-                    <Save className="w-4 h-4" /> {savingVenda ? 'SALVANDO...' : 'FINALIZAR VENDA'}
-                  </Button>
-                  <Button variant="ghost" size="icon" onClick={() => closePOSModal()}>
-                    <X className="w-5 h-5" />
-                  </Button>
-                </div>
-              </div>
-
-              {/* Resumo Fixo (Cards) - Liquid Glass */}
-              <div className="p-2 bg-white/10 dark:bg-black/20 backdrop-blur-md border-b border-white/10 z-10">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                  <GlassCard className="!p-2 rounded-xl bg-white/30 dark:bg-white/5 border-white/10">
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bold uppercase">📦 Valor Produtos</p>
-                    <p className="text-sm font-bold leading-tight">R$ {subtotalCarrinho.toFixed(2)}</p>
-                  </GlassCard>
-                  <GlassCard className="!p-2 rounded-xl bg-white/30 dark:bg-white/5 border-white/10">
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bold uppercase">💰 Pagamentos</p>
-                    <p className="text-sm font-bold leading-tight">R$ {pagamentosTotal.toFixed(2)}</p>
-                  </GlassCard>
-                  <GlassCard className="!p-2 rounded-xl bg-white/30 dark:bg-white/5 border-white/10">
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bold uppercase">📉 Saldo</p>
-                    <p className="text-sm font-bold leading-tight">R$ {saldo.toFixed(2)}</p>
-                  </GlassCard>
-                  <GlassCard className="!p-2 rounded-xl bg-white/30 dark:bg-white/5 border-white/10">
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bold uppercase">💵 Troco</p>
-                    <p className="text-sm font-bold leading-tight">R$ {troco.toFixed(2)}</p>
-                  </GlassCard>
-                </div>
+                <Button variant="ghost" size="icon" onClick={() => closePOSModal()} title="Fechar">
+                  <X className="w-5 h-5" />
+                </Button>
               </div>
 
               <div className="modal-body modal-scrollbar !pt-2 !pb-1.5 !px-2.5 flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
@@ -3838,87 +3822,101 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                   <div className="xl:col-span-8 space-y-2.5">
                 
                 {/* Seção 1: Dados da Venda */}
-                <GlassCard className="!p-2.5 bg-white/40 dark:bg-white/5 rounded-2xl border-white/10">
-                  <div className="pb-2 mb-2 border-b border-white/10">
-                    <h3 className="text-sm font-bold uppercase text-slate-500 flex items-center gap-2">
-                      <User className="w-4 h-4" /> Dados da Venda
-                    </h3>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 items-center">
-                    <select 
-                      className="input-glass"
-                      value={posDados.tipoVenda}
-                      onChange={e => setPosDados({...posDados, tipoVenda: e.target.value})}
-                    >
-                      <option>Venda</option>
-                      <option>Orçamento</option>
-                      <option>Troca</option>
-                    </select>
+                <GlassCard className="!p-3 bg-white/40 dark:bg-white/5 rounded-2xl border-white/10">
+                  <h3 className={PDV_TITULO}>
+                    <User className="w-4 h-4" /> Cliente e venda
+                  </h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="col-span-2 min-w-0">
+                      <label className={PDV_ROTULO}>Cliente</label>
+                      <div className="flex gap-2 min-w-0">
+                        <select
+                          className="input-glass min-w-0 flex-1"
+                          value={posDados.clienteId}
+                          onChange={(e) => {
+                            const cliente = clientes.find(c => c.id === e.target.value);
+                            setPosDados({ ...posDados, clienteId: e.target.value, clienteNome: cliente?.nome || '' });
+                          }}
+                        >
+                          <option value="">Cliente</option>
+                          {clientes.map(c => (
+                            <option key={c.id} value={c.id}>{c.nome}</option>
+                          ))}
+                        </select>
+                        <Button type="button" size="icon" variant="outline" onClick={() => setShowNovoCliente(true)} title="Cadastrar cliente" className="h-11 w-11 shrink-0 bg-white/50 backdrop-blur">
+                          <Plus className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
 
-                <div className="flex gap-2 min-w-0">
-                  <select
-                      className="input-glass min-w-0 flex-1"
-                      value={posDados.clienteId}
-                    onChange={(e) => {
-                      const cliente = clientes.find(c => c.id === e.target.value);
-                        setPosDados({ ...posDados, clienteId: e.target.value, clienteNome: cliente?.nome || '' });
-                    }}
-                  >
-                    <option value="">Cliente</option>
-                    {clientes.map(c => (
-                      <option key={c.id} value={c.id}>{c.nome}</option>
-                    ))}
-                  </select>
-                  <Button type="button" size="icon" variant="outline" onClick={() => setShowNovoCliente(true)} className="h-11 w-11 shrink-0 bg-white/50 backdrop-blur">
-                    <Plus className="h-4 w-4" />
-                  </Button>
-                </div>
+                    <div className="min-w-0">
+                      <label className={PDV_ROTULO}>Vendedor</label>
+                      <select
+                        className="input-glass"
+                        value={posDados.vendedor}
+                        onChange={e => setPosDados({...posDados, vendedor: e.target.value})}
+                      >
+                        <option value="">Vendedor</option>
+                        {tecnicos.map(t => <option key={t.id} value={t.nome}>{t.nome}</option>)}
+                      </select>
+                    </div>
 
-                    <select 
-                      className="input-glass"
-                      value={posDados.vendedor}
-                      onChange={e => setPosDados({...posDados, vendedor: e.target.value})}
-                    >
-                      <option value="">Vendedor</option>
-                      {tecnicos.map(t => <option key={t.id} value={t.nome}>{t.nome}</option>)}
-                    </select>
+                    <div className="min-w-0">
+                      <label className={PDV_ROTULO}>Tipo</label>
+                      <select
+                        className="input-glass"
+                        value={posDados.tipoVenda}
+                        onChange={e => setPosDados({...posDados, tipoVenda: e.target.value})}
+                      >
+                        <option>Venda</option>
+                        <option>Orçamento</option>
+                        <option>Troca</option>
+                      </select>
+                    </div>
 
-                    <select 
-                      className="input-glass"
-                      value={posDados.tipoEntrega}
-                      onChange={e => setPosDados({...posDados, tipoEntrega: e.target.value})}
-                    >
-                      <option>Retirada</option>
-                      <option>Entrega</option>
-                      <option>Correios</option>
-                    </select>
+                    <div className="min-w-0">
+                      <label className={PDV_ROTULO}>Entrega</label>
+                      <select
+                        className="input-glass"
+                        value={posDados.tipoEntrega}
+                        onChange={e => setPosDados({...posDados, tipoEntrega: e.target.value})}
+                      >
+                        <option>Retirada</option>
+                        <option>Entrega</option>
+                        <option>Correios</option>
+                      </select>
+                    </div>
 
-                    {/* Data e Horário em 2 Campos Compactos para não Cortar */}
-                    <div className="flex gap-1.5 shrink-0 items-center">
-                      <input 
-                        type="date" 
+                    <div className="min-w-0">
+                      <label className={PDV_ROTULO}>Data</label>
+                      <input
+                        type="date"
                         title="Data da Venda"
-                        className="input-glass text-xs h-11 w-[125px] shrink-0 px-2"
+                        className="input-glass h-11 px-2"
                         value={posDados.dataVenda ? posDados.dataVenda.split('T')[0] : new Date().toISOString().split('T')[0]}
                         onChange={e => {
                           const novaData = e.target.value;
-                          const horaAtual = posDados.dataVenda && posDados.dataVenda.includes('T') 
-                            ? posDados.dataVenda.split('T')[1].slice(0, 5) 
+                          const horaAtual = posDados.dataVenda && posDados.dataVenda.includes('T')
+                            ? posDados.dataVenda.split('T')[1].slice(0, 5)
                             : new Date().toTimeString().slice(0, 5);
                           setPosDados({ ...posDados, dataVenda: `${novaData}T${horaAtual}` });
                         }}
                       />
-                      <input 
-                        type="time" 
+                    </div>
+
+                    <div className="min-w-0">
+                      <label className={PDV_ROTULO}>Hora</label>
+                      <input
+                        type="time"
                         title="Horário da Venda"
-                        className="input-glass text-xs h-11 w-[85px] shrink-0 px-1.5"
-                        value={posDados.dataVenda && posDados.dataVenda.includes('T') 
-                          ? posDados.dataVenda.split('T')[1].slice(0, 5) 
+                        className="input-glass h-11 px-2"
+                        value={posDados.dataVenda && posDados.dataVenda.includes('T')
+                          ? posDados.dataVenda.split('T')[1].slice(0, 5)
                           : new Date().toTimeString().slice(0, 5)}
                         onChange={e => {
                           const novaHora = e.target.value;
-                          const dataAtual = posDados.dataVenda 
-                            ? posDados.dataVenda.split('T')[0] 
+                          const dataAtual = posDados.dataVenda
+                            ? posDados.dataVenda.split('T')[0]
                             : new Date().toISOString().split('T')[0];
                           setPosDados({ ...posDados, dataVenda: `${dataAtual}T${novaHora}` });
                         }}
@@ -3928,16 +3926,16 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                 </GlassCard>
 
                 {/* Seção 2: Itens da Venda */}
-                <GlassCard className="!p-2.5 bg-white/40 dark:bg-white/5 rounded-2xl border-white/10">
-                  <div className="pb-2 mb-2 border-b border-white/10">
-                    <h3 className="text-sm font-bold uppercase text-slate-500 flex items-center gap-2">
-                      <ShoppingCart className="w-4 h-4" /> Itens da Venda
-                    </h3>
-                  </div>
-                  <div className="space-y-1.5">
+                <GlassCard className="!p-3 bg-white/40 dark:bg-white/5 rounded-2xl border-white/10">
+                  <h3 className={PDV_TITULO}>
+                    <ShoppingCart className="w-4 h-4" /> Itens
+                  </h3>
+                  <div className="space-y-2.5">
                     {/* Input de Item */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(0,1.75fr)_minmax(88px,0.55fr)_minmax(120px,0.8fr)_minmax(120px,0.8fr)_minmax(180px,1fr)_64px] gap-2 items-end bg-white/30 dark:bg-black/30 p-2 rounded-xl border border-white/10 animate-in fade-in slide-in-from-top-2 duration-300">
-                      <div className="flex gap-2 min-w-0 md:col-span-2 xl:col-span-1">
+                    <div className="rounded-xl border border-white/10 bg-white/30 dark:bg-black/30 p-2.5 space-y-2.5">
+                      <div>
+                      <label className={PDV_ROTULO}>Produto (busque por modelo, IMEI ou código)</label>
+                      <div className="flex gap-2 min-w-0">
                         <ProdutoCombobox
                           aparelhos={aparelhos}
                           value={posItem.aparelhoId || ''}
@@ -3963,9 +3961,11 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                           <Plus className="h-4 w-4" />
                         </Button>
                       </div>
+                      </div>
 
-                      <div className="md:col-span-1 xl:col-span-1">
-                        <label className="text-[11px] text-gray-500 ml-1">Qtd</label>
+                      <div className="grid grid-cols-2 sm:grid-cols-[72px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] gap-2 items-end">
+                      <div>
+                        <label className={PDV_ROTULO}>Qtd</label>
                         <input
                           type="text"
                           inputMode="numeric"
@@ -3977,8 +3977,8 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                         />
                       </div>
 
-                      <div className="md:col-span-1 xl:col-span-1">
-                        <label className="text-[10px] font-bold text-blue-500 ml-1 uppercase">Custo (R$)</label>
+                      <div>
+                        <label className={PDV_ROTULO}>Custo (R$)</label>
                         <input
                           type="text"
                           inputMode="numeric"
@@ -3989,20 +3989,20 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                         />
                       </div>
 
-                      <div className="md:col-span-1 xl:col-span-1">
-                        <label className="text-[10px] font-bold text-green-500 ml-1 uppercase">Venda (R$)</label>
+                      <div>
+                        <label className={`${PDV_ROTULO} !text-emerald-500`}>Preço de venda (R$)</label>
                         <input
                           type="text"
                           inputMode="numeric"
-                          className="input-glass h-11 border-green-500/30 transition-all duration-200 hover:shadow-md focus:shadow-lg"
+                          className="input-glass h-11 border-emerald-500/40 font-bold transition-all duration-200 hover:shadow-md focus:shadow-lg"
                           placeholder="0,00"
                           value={formatCurrencyField(posItem.valorExibir || 0)}
                           onChange={e => setPosItem({...posItem, valorExibir: parseCurrencyField(e.target.value)})}
                         />
                       </div>
 
-                      <div className="md:col-span-1 xl:col-span-1">
-                        <label className="text-[11px] text-gray-500 ml-1">Desconto</label>
+                      <div>
+                        <label className={PDV_ROTULO}>Desconto no item</label>
                         <div className="flex h-11 overflow-hidden rounded-xl border border-white/10 bg-white/20 dark:bg-black/20 transition-all duration-200 focus-within:border-blue-500/50 focus-within:ring-2 focus-within:ring-blue-500/15">
                           <input
                             type="text"
@@ -4031,17 +4031,18 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                         </div>
                       </div>
 
-                      <div className="md:col-span-2 xl:col-span-1">
-                        <Button onClick={handleAddItem} className="w-full h-11 bg-blue-600 hover:bg-blue-700 rounded-xl shadow-lg shadow-blue-500/20 transition-all duration-200 hover:-translate-y-0.5">
-                          <Plus className="w-4 h-5" />
+                      <div className="col-span-2 sm:col-span-1">
+                        <Button onClick={handleAddItem} className="w-full h-11 px-4 gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-500/20">
+                          <Plus className="w-4 h-4" /> Adicionar
                         </Button>
+                      </div>
                       </div>
                     </div>
 
                     {/* Tabela de Itens */}
                     {carrinho.length > 0 ? (
-                      <div className="border border-white/10 rounded-xl overflow-hidden">
-                        <table className="w-full text-xs">
+                      <div className="border border-white/10 rounded-xl overflow-x-auto">
+                        <table className="w-full text-xs sm:text-sm">
                         <thead className="bg-white/20 dark:bg-black/20 text-xs uppercase text-gray-500">
                           <tr>
                             <th className="p-1.5 text-left">Produto</th>
@@ -4123,7 +4124,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                                 </div>
                               </td>
                               <td className="p-1.5 text-right font-bold">
-                                R$ {aplicarEdicaoItem(item, itemEditando).total.toFixed(2)}
+                                {brl(aplicarEdicaoItem(item, itemEditando).total)}
                               </td>
                               <td className="p-1.5 text-center">
                                 <div className="flex items-center justify-center gap-2">
@@ -4138,14 +4139,14 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                             </tr>
                           ) : (
                             <tr key={item.id} className="hover:bg-white/5">
-                              <td className="p-1.5">{item.descricao} <span className="text-[10px] text-gray-400 block">{item.observacao}</span></td>
-                              <td className="p-1.5 text-center">{item.quantidade}</td>
-                              <td className="p-1.5 text-right text-blue-500">R$ {item.valorInterno.toFixed(2)}</td>
-                              <td className="p-1.5 text-right">R$ {item.valorExibir.toFixed(2)}</td>
+                              <td className="p-2 font-semibold">{item.descricao} <span className="text-[10px] font-normal text-gray-400 block">{item.observacao}</span></td>
+                              <td className="p-2 text-center tabular-nums">{item.quantidade}</td>
+                              <td className="p-2 text-right text-slate-500 dark:text-slate-400 tabular-nums">{brl(item.valorInterno)}</td>
+                              <td className="p-2 text-right tabular-nums">{brl(item.valorExibir)}</td>
                               <td className="p-1.5 text-right text-red-500">
                                 {item.desconto > 0 ? `-${item.tipoDesconto === 'R$' ? 'R$' : ''}${item.desconto}${item.tipoDesconto === '%' ? '%' : ''}` : '-'}
                               </td>
-                              <td className="p-1.5 text-right font-bold">R$ {item.total.toFixed(2)}</td>
+                              <td className="p-2 text-right font-bold tabular-nums">{brl(item.total)}</td>
                               <td className="p-1.5 text-center">
                                 <div className="flex items-center justify-center gap-2">
                                   <button type="button" onClick={() => setItemEditando({ ...item })} className="text-blue-400 hover:text-blue-300" title="Editar item">
@@ -4161,137 +4162,137 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                         </tbody>
                         <tfoot className="bg-white/10 dark:bg-black/10 font-bold">
                           <tr>
-                            <td colSpan={5} className="p-1.5 text-right">Subtotal:</td>
-                            <td className="p-1.5 text-right">R$ {subtotalCarrinho.toFixed(2)}</td>
+                            <td colSpan={5} className="p-2 text-right">Subtotal</td>
+                            <td className="p-2 text-right tabular-nums">{brl(subtotalCarrinho)}</td>
                             <td></td>
                           </tr>
                         </tfoot>
                         </table>
                       </div>
                     ) : (
-                      <div className="rounded-xl border border-dashed border-white/20 bg-white/20 dark:bg-black/20 px-3 py-2 text-center text-xs text-gray-500">
-                        Nenhum item adicionado
+                      <div className="rounded-xl border border-dashed border-white/20 bg-white/20 dark:bg-black/20 px-3 py-6 text-center text-sm text-gray-500">
+                        <ShoppingCart className="w-6 h-6 mx-auto mb-1.5 opacity-50" />
+                        Nenhum item ainda. Busque o produto acima e toque em Adicionar.
                       </div>
                     )}
 
-                    {/* Desconto Total */}
-                    <div className="flex flex-wrap justify-end items-center gap-2 bg-white/30 dark:bg-black/30 p-2 rounded-xl border border-white/10">
-                      <span className="text-sm font-medium">Desconto Total:</span>
-                      <input 
-                        type="text" 
-                        inputMode="numeric"
-                        className="w-24 input-glass py-1 h-8 text-right" 
-                        value={formatCurrencyField(posPagamento.descontoGlobal)} 
-                        onChange={e => setPosPagamento((current): PosPagamentoState => ({...current, descontoGlobal: parseCurrencyField(e.target.value)}))} 
-                      />
-                      <div className="flex border border-white/20 rounded-lg overflow-hidden">
-                        <button 
-                          type="button"
-                          className={`px-2 py-1 text-xs ${posPagamento.tipoDescontoGlobal === 'R$' ? 'bg-blue-600 text-white' : 'bg-white/50 dark:bg-black/50'}`}
-                          onClick={() => setPosPagamento((current): PosPagamentoState => ({...current, tipoDescontoGlobal: 'R$'}))}
-                        >R$</button>
-                        <button 
-                          type="button"
-                          className={`px-2 py-1 text-xs ${posPagamento.tipoDescontoGlobal === '%' ? 'bg-blue-600 text-white' : 'bg-white/50 dark:bg-black/50'}`}
-                          onClick={() => setPosPagamento((current): PosPagamentoState => ({...current, tipoDescontoGlobal: '%'}))}
-                        >%</button>
-                      </div>
-                      <button type="button" onClick={() => setPosPagamento((current): PosPagamentoState => ({...current, descontoGlobal: 0}))} className="text-xs text-red-500 underline ml-2">Limpar</button>
-                    </div>
                   </div>
                 </GlassCard>
 
                   </div>
 
                 {/* Seção 3: Pagamento */}
-                <div className="xl:col-span-4 space-y-2.5">
-                <GlassCard className="!p-2.5 bg-white/40 dark:bg-white/5 rounded-2xl border-white/10">
-                  <div className="pb-2 mb-2 border-b border-white/10">
-                    <h3 className="text-sm font-bold uppercase text-slate-500 flex items-center gap-2">
-                      <CreditCard className="w-4 h-4" /> Dados do Pagamento
-                    </h3>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <label className="text-xs text-gray-500 ml-1">Formas de Pagamento</label>
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={handleAbrirModalTradeIn}
-                          className="h-8 gap-1.5 border-emerald-500/40 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 font-bold text-xs rounded-xl cursor-pointer"
-                        >
-                          <Repeat className="h-3.5 w-3.5" /> + Aparelho na Troca
-                        </Button>
-                        <Button type="button" variant="outline" size="sm" onClick={handleAddPagamento} className="h-8 gap-1.5">
-                          <Plus className="h-4 w-4" /> Adicionar forma
-                        </Button>
+                <div className="xl:col-span-4 space-y-2.5 xl:sticky xl:top-0">
+                <GlassCard className="!p-3 bg-white/40 dark:bg-white/5 rounded-2xl border-white/10">
+                  <h3 className={PDV_TITULO}>
+                    <CreditCard className="w-4 h-4" /> Pagamento
+                  </h3>
+                  <div className="space-y-3">
+                    {/* Resumo: subtotal, desconto e total */}
+                    <div className="rounded-xl border border-white/10 bg-white/30 dark:bg-black/30 p-3 space-y-2">
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-slate-500 dark:text-slate-400">Subtotal ({carrinho.length} {carrinho.length === 1 ? 'item' : 'itens'})</span>
+                        <span className="font-semibold tabular-nums">{brl(subtotalCarrinho)}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-sm">
+                        <span className="text-slate-500 dark:text-slate-400">Desconto na venda</span>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label="Desconto na venda"
+                            className="w-24 input-glass py-1 h-8 text-right"
+                            value={formatCurrencyField(posPagamento.descontoGlobal)}
+                            onChange={e => setPosPagamento((current): PosPagamentoState => ({...current, descontoGlobal: parseCurrencyField(e.target.value)}))}
+                          />
+                          <div className="flex border border-white/20 rounded-lg overflow-hidden">
+                            <button
+                              type="button"
+                              className={`h-8 px-2 text-xs font-bold ${posPagamento.tipoDescontoGlobal === 'R$' ? 'bg-blue-600 text-white' : 'bg-white/50 dark:bg-black/50'}`}
+                              onClick={() => setPosPagamento((current): PosPagamentoState => ({...current, tipoDescontoGlobal: 'R$'}))}
+                            >R$</button>
+                            <button
+                              type="button"
+                              className={`h-8 px-2 text-xs font-bold ${posPagamento.tipoDescontoGlobal === '%' ? 'bg-blue-600 text-white' : 'bg-white/50 dark:bg-black/50'}`}
+                              onClick={() => setPosPagamento((current): PosPagamentoState => ({...current, tipoDescontoGlobal: '%'}))}
+                            >%</button>
+                          </div>
+                        </div>
+                      </div>
+                      {descontoGlobalValor > 0 && (
+                        <div className="flex items-center justify-between text-xs text-red-500">
+                          <button type="button" onClick={() => setPosPagamento((current): PosPagamentoState => ({...current, descontoGlobal: 0}))} className="underline cursor-pointer">Tirar desconto</button>
+                          <span className="font-semibold tabular-nums">− {brl(descontoGlobalValor)}</span>
+                        </div>
+                      )}
+                      <div className="flex items-end justify-between border-t border-white/10 pt-2">
+                        <span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Total</span>
+                        <span className="text-2xl font-black tabular-nums leading-none">{brl(totalFinal)}</span>
                       </div>
                     </div>
 
+                    {/* Formas de pagamento */}
                     <div className="space-y-2">
-                      {posPagamento.pagamentos.map((pagamento, index) => (
-                        <div key={pagamento.id} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.1fr)_minmax(120px,0.65fr)_minmax(92px,0.55fr)_42px] gap-2 items-end bg-white/20 dark:bg-black/20 rounded-xl border border-white/10 p-2 animate-in fade-in slide-in-from-top-2 duration-200">
-                          <div>
-                            <label className="text-[11px] text-gray-500 ml-1">Método {index + 1}</label>
-                            <select
-                              className="input-glass bg-slate-950/80 text-white border border-white/20 focus:bg-slate-950 focus:text-white"
-                              value={pagamento.metodo}
-                              onChange={(e) => handleUpdatePagamento(pagamento.id, { metodo: e.target.value as Venda['metodo'] })}
-                            >
-                              <option value="dinheiro">Dinheiro</option>
-                              <option value="cartao_credito">Cartão Crédito</option>
-                              <option value="cartao_debito">Cartão Débito</option>
-                              <option value="pix">PIX</option>
-                              <option value="boleto">Boleto</option>
-                              <option value="crediario">Crediário (carnê da loja)</option>
-                              <option value="trade_in">🔁 Aparelho na Troca (Upgrade)</option>
-                            </select>
-                          </div>
-                          <div>
-                            <label className="text-[11px] text-gray-500 ml-1">Valor</label>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              className="input-glass font-bold text-emerald-400 bg-slate-950/90 border border-white/20 focus:bg-slate-950 focus:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
-                              placeholder="0,00"
-                              value={formatCurrencyField(pagamento.valor || 0)}
-                              onChange={(e) => handleUpdatePagamento(pagamento.id, { valor: parseCurrencyField(e.target.value) })}
-                            />
-                          </div>
-                          <div>
-                            <label className="text-[11px] text-gray-500 ml-1">Parcelas</label>
-                            <select
-                              className="input-glass bg-slate-950/80 text-white border border-white/20 focus:bg-slate-950 focus:text-white"
-                              value={pagamento.parcelas}
-                              disabled={pagamento.metodo !== 'cartao_credito'}
-                              onChange={(e) => handleUpdatePagamento(pagamento.id, { parcelas: parseInt(e.target.value) })}
-                            >
-                              {[1, 2, 3, 4, 5, 6, 10, 12].map((parcela) => <option key={parcela} value={parcela}>{parcela}x</option>)}
-                            </select>
-                          </div>
-                          <div className="flex items-center justify-end">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleRemovePagamento(pagamento.id)}
-                              className="h-9 w-9 text-red-500 hover:bg-red-500/10"
-                              disabled={posPagamento.pagamentos.length === 1}
-                            >
-                              <X className="h-4 w-4" />
-                            </Button>
-                          </div>
+                      <p className={PDV_ROTULO}>Como o cliente paga</p>
+                      {posPagamento.pagamentos.map((pagamento) => (
+                        <div key={pagamento.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_36px] gap-2 items-center bg-white/20 dark:bg-black/20 rounded-xl border border-white/10 p-2 animate-in fade-in slide-in-from-top-2 duration-200">
+                          <select
+                            aria-label="Forma de pagamento"
+                            className="input-glass bg-slate-950/80 text-white border border-white/20 focus:bg-slate-950 focus:text-white"
+                            value={pagamento.metodo}
+                            onChange={(e) => handleUpdatePagamento(pagamento.id, { metodo: e.target.value as Venda['metodo'] })}
+                          >
+                            <option value="dinheiro">Dinheiro</option>
+                            <option value="pix">PIX</option>
+                            <option value="cartao_credito">Cartão de crédito</option>
+                            <option value="cartao_debito">Cartão de débito</option>
+                            <option value="boleto">Boleto</option>
+                            <option value="crediario">Crediário (carnê da loja)</option>
+                            <option value="trade_in">Aparelho na troca</option>
+                          </select>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label="Valor"
+                            className="input-glass text-right font-bold text-emerald-400 bg-slate-950/90 border border-white/20 focus:bg-slate-950 focus:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                            placeholder="0,00"
+                            value={formatCurrencyField(pagamento.valor || 0)}
+                            onChange={(e) => handleUpdatePagamento(pagamento.id, { valor: parseCurrencyField(e.target.value) })}
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            title="Tirar esta forma"
+                            onClick={() => handleRemovePagamento(pagamento.id)}
+                            className="h-9 w-9 text-red-500 hover:bg-red-500/10"
+                            disabled={posPagamento.pagamentos.length === 1}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+
+                          {pagamento.metodo === 'cartao_credito' && (
+                            <div className="col-span-full flex items-center gap-2">
+                              <span className="text-xs text-slate-500 dark:text-slate-400">Parcelas</span>
+                              <select
+                                aria-label="Parcelas"
+                                className="input-glass h-9 w-24 bg-slate-950/80 text-white border border-white/20 focus:bg-slate-950 focus:text-white"
+                                value={pagamento.parcelas}
+                                onChange={(e) => handleUpdatePagamento(pagamento.id, { parcelas: parseInt(e.target.value) })}
+                              >
+                                {[1, 2, 3, 4, 5, 6, 10, 12].map((parcela) => <option key={parcela} value={parcela}>{parcela}x</option>)}
+                              </select>
+                            </div>
+                          )}
 
                           {pagamento.metodo === ('trade_in' as any) && (
-                            <div className="col-span-full pt-1">
+                            <div className="col-span-full">
                               <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/40 flex items-center justify-between gap-2 text-xs">
                                 <div className="flex items-center gap-2 min-w-0">
                                   <Repeat className="w-4 h-4 text-emerald-400 shrink-0" />
                                   <span className="text-emerald-300 font-bold truncate">
                                     {tradeInVenda
-                                      ? `📱 ${tradeInVenda.modelo} ${tradeInVenda.capacidade} (${tradeInVenda.valor > 0 ? `Entrada: R$ ${tradeInVenda.valor.toFixed(2)}` : 'sem valor · custo pendente'})`
+                                      ? `${tradeInVenda.modelo} ${tradeInVenda.capacidade} (${tradeInVenda.valor > 0 ? `entrada de ${brl(tradeInVenda.valor)}` : 'sem valor · custo pendente'})`
                                       : 'Nenhum aparelho configurado para a troca'}
                                   </span>
                                 </div>
@@ -4301,43 +4302,71 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                                   onClick={handleAbrirModalTradeIn}
                                   className="h-7 px-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] rounded-lg shrink-0 cursor-pointer"
                                 >
-                                  {tradeInVenda ? 'Alterar' : 'Configurar Troca'}
+                                  {tradeInVenda ? 'Alterar' : 'Configurar troca'}
                                 </Button>
                               </div>
                             </div>
                           )}
                         </div>
                       ))}
-                    </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/20 dark:bg-black/20 px-3 py-2 text-xs sm:text-sm">
-                      <div className="flex flex-wrap items-center gap-3 text-gray-600 dark:text-gray-300">
-                        <span>Total pago: <strong>R$ {pagamentosTotal.toFixed(2)}</strong></span>
-                        <span>Restante: <strong>R$ {saldo.toFixed(2)}</strong></span>
-                        <span>Troco: <strong>R$ {troco.toFixed(2)}</strong></span>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button type="button" variant="outline" size="sm" onClick={handleAddPagamento} className="h-9 gap-1.5 rounded-xl text-xs font-bold">
+                          <Plus className="h-4 w-4" /> Outra forma
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleAbrirModalTradeIn}
+                          className="h-9 gap-1.5 border-emerald-500/40 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 font-bold text-xs rounded-xl cursor-pointer"
+                        >
+                          <Repeat className="h-3.5 w-3.5" /> Aparelho na troca
+                        </Button>
                       </div>
-                      <Button type="button" variant="outline" size="sm" onClick={handleReceberValorTotal} className="h-8 gap-2">
-                        Receber valor total
-                      </Button>
                     </div>
 
-                    <div>
-                      <label className="text-xs text-gray-500 ml-1">Garantia</label>
-                      <input 
-                        type="text" 
-                        className="input-glass" 
-                        value={posPagamento.garantia} 
-                        onChange={e => setPosPagamento((current): PosPagamentoState => ({...current, garantia: e.target.value}))} 
-                      />
-                    </div>
-                    <div className="sm:col-span-2 xl:col-span-1">
-                      <label className="text-xs text-gray-500 ml-1">Detalhes / Obs Pagamento</label>
-                      <input 
-                        type="text" 
-                        className="input-glass" 
-                        value={posPagamento.detalhes} 
-                        onChange={e => setPosPagamento((current): PosPagamentoState => ({...current, detalhes: e.target.value}))} 
-                      />
+                    {/* Situação do pagamento */}
+                    {saldo > 0.004 ? (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2.5">
+                        <div>
+                          <p className="text-[11px] font-bold uppercase tracking-wide text-amber-500">Falta receber</p>
+                          <p className="text-lg font-black tabular-nums text-amber-500 leading-tight">{brl(saldo)}</p>
+                        </div>
+                        <Button type="button" size="sm" onClick={handleReceberValorTotal} className="h-9 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">
+                          Completar o valor
+                        </Button>
+                      </div>
+                    ) : troco > 0.004 ? (
+                      <div className="rounded-xl border border-blue-500/40 bg-blue-500/10 px-3 py-2.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-blue-400">Troco para o cliente</p>
+                        <p className="text-lg font-black tabular-nums text-blue-400 leading-tight">{brl(troco)}</p>
+                      </div>
+                    ) : totalFinal > 0 ? (
+                      <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-sm font-bold text-emerald-500">
+                        <CheckCircle2 className="w-4 h-4" /> Pagamento completo
+                      </div>
+                    ) : null}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2.5">
+                      <div>
+                        <label className={PDV_ROTULO}>Garantia</label>
+                        <input
+                          type="text"
+                          className="input-glass"
+                          value={posPagamento.garantia}
+                          onChange={e => setPosPagamento((current): PosPagamentoState => ({...current, garantia: e.target.value}))}
+                        />
+                      </div>
+                      <div>
+                        <label className={PDV_ROTULO}>Observação do pagamento</label>
+                        <input
+                          type="text"
+                          className="input-glass"
+                          value={posPagamento.detalhes}
+                          onChange={e => setPosPagamento((current): PosPagamentoState => ({...current, detalhes: e.target.value}))}
+                        />
+                      </div>
                     </div>
                   </div>
                 </GlassCard>
@@ -4347,11 +4376,38 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
 
               </div>
 
-              {/* Footer Ações */}
-              <div className="shrink-0 p-2 border-t border-white/10 bg-white/20 dark:bg-white/5 backdrop-blur-xl flex justify-end gap-2">
-                <Button variant="outline" onClick={() => closePOSModal()} className="h-9 gap-2 bg-white/50 hover:bg-white/80 border-white/20">
-                  <Ban className="w-4 h-4" /> Cancelar
-                </Button>
+              {/* Rodapé: total sempre à vista e o botão de finalizar */}
+              <div className="shrink-0 px-3 sm:px-4 py-2.5 border-t border-white/10 bg-white/20 dark:bg-white/5 backdrop-blur-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div className="flex items-end gap-5">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Total</p>
+                    <p className="text-xl font-black tabular-nums leading-tight">{brl(totalFinal)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Pago</p>
+                    <p className="text-sm font-bold tabular-nums leading-tight">{brl(pagamentosTotal)}</p>
+                  </div>
+                  {saldo > 0.004 && (
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-amber-500">Falta</p>
+                      <p className="text-sm font-bold tabular-nums leading-tight text-amber-500">{brl(saldo)}</p>
+                    </div>
+                  )}
+                  {troco > 0.004 && (
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-blue-400">Troco</p>
+                      <p className="text-sm font-bold tabular-nums leading-tight text-blue-400">{brl(troco)}</p>
+                    </div>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={() => closePOSModal()} className="h-11 gap-2 bg-white/50 hover:bg-white/80 border-white/20">
+                    <Ban className="w-4 h-4" /> Cancelar
+                  </Button>
+                  <Button onClick={handleFinalizarVenda} disabled={savingVenda} className="h-11 flex-1 sm:flex-none sm:min-w-[220px] bg-green-600 hover:bg-green-700 text-white font-bold gap-2 shadow-lg shadow-green-500/20 disabled:opacity-70">
+                    <Save className="w-4 h-4" /> {savingVenda ? 'Salvando...' : editingId ? 'Salvar alterações' : 'Finalizar venda'}
+                  </Button>
+                </div>
               </div>
             </div>
 
