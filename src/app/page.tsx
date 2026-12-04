@@ -53,6 +53,7 @@ const AtacadoTab = dynamic(() => import('@/components/AtacadoTab').then((m) => m
 const SuperAdminTab = dynamic(() => import('@/components/SuperAdminTab'), { loading: TabLoadingFallback });
 const FinanceiroTab = dynamic(() => import('@/components/FinanceiroTab').then((m) => m.FinanceiroTab), { loading: TabLoadingFallback });
 const ComprasTab = dynamic(() => import('@/components/ComprasTab').then((m) => m.ComprasTab), { loading: TabLoadingFallback });
+const CrediarioTab = dynamic(() => import('@/components/CrediarioTab').then((m) => m.CrediarioTab), { loading: TabLoadingFallback });
 const LogsTab = dynamic(() => import('@/components/LogsTab').then((m) => m.LogsTab), { loading: TabLoadingFallback });
 
 const MeuPlanoModal = dynamic(() => import('@/components/MeuPlanoModal').then((m) => m.MeuPlanoModal), { ssr: false });
@@ -104,6 +105,7 @@ export default function Home() {
       'atacado',
       'financeiro',
       'compras',
+      'crediario',
       'taxas-maquininha',
       'calculadora-upgrade',
       'clientes',
@@ -176,6 +178,7 @@ export default function Home() {
       'atacado': 'atacado',
       'financeiro': 'financeiro',
       'compras': 'compras',
+      'crediario': 'crediario',
       'aparelhos': 'aparelhos',
       'ordens': 'orders',
       'taxas_maquininha': 'taxas-maquininha',
@@ -249,6 +252,8 @@ export default function Home() {
         return <FinanceiroTab />;
       case 'compras':
         return <ComprasTab />;
+      case 'crediario':
+        return <CrediarioTab />;
       case 'pecas':
         return <PecasTab />;
       case 'etiquetas':

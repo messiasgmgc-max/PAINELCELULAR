@@ -209,6 +209,7 @@ const ROTULOS_FORMA: Record<string, string> = {
   cartao_credito: 'Cartão de crédito',
   cartao_debito: 'Cartão de débito',
   fiado: 'Fiado',
+  crediario: 'Crediário',
   boleto: 'Boleto',
   troca: 'Troca',
   trade_in: 'Troca',

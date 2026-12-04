@@ -6,7 +6,7 @@ import {
   Shield, X, DollarSign, Settings, ChevronRight, Lock, Percent,
   ChevronLeft, Menu, Tag, FileText, Boxes, Layers, Repeat,
   Sparkles, SlidersHorizontal, Home, Search, Plus, CheckSquare, QrCode,
-  Download, MessageCircle, RotateCcw, Eye, Wallet, Truck
+  Download, MessageCircle, RotateCcw, Eye, Wallet, Truck, CalendarClock
 } from 'lucide-react';
 import { cn, checkIsSuperAdmin, checkIsVendedor } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -34,6 +34,7 @@ const TABS: Tab[] = [
   { id: 'dashboard', label: 'Dashboard', shortLabel: 'Início', icon: <BarChart3 className="w-5 h-5" /> },
   { id: 'vendas', label: 'Vendas', shortLabel: 'Vendas', icon: <DollarSign className="w-5 h-5" /> },
   { id: 'atacado', label: 'Atacado', shortLabel: 'Atacado', icon: <Boxes className="w-5 h-5" /> },
+  { id: 'crediario', label: 'Crediário', shortLabel: 'Crediário', icon: <CalendarClock className="w-5 h-5" /> },
   { id: 'financeiro', label: 'Financeiro', shortLabel: 'Financeiro', icon: <Wallet className="w-5 h-5" /> },
   { id: 'compras', label: 'Compras', shortLabel: 'Compras', icon: <Truck className="w-5 h-5" /> },
   { id: 'taxas-maquininha', label: 'Calculadora de Taxa', shortLabel: 'Taxas', icon: <Percent className="w-5 h-5" /> },

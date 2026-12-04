@@ -263,8 +263,10 @@ function LinhaDre({ rotulo, valor, sinal, forte, sub }: { rotulo: string; valor:
 function SecaoResumo({ fin, mes, onVerContas }: { fin: Financeiro; mes: string; onVerContas: () => void }) {
   const { inicio, fim } = limitesDoMes(mes);
   const dre = useMemo(() => calcularDre(fin.vendasMes, fin.lancamentos, inicio, fim, fin.ordensMes), [fin.vendasMes, fin.lancamentos, inicio, fim, fin.ordensMes]);
-  const contas = useMemo(() => resumoContas(fin.lancamentos, fin.hoje), [fin.lancamentos, fin.hoje]);
-  const fluxo = useMemo(() => fluxoProjetado(fin.lancamentos, fin.hoje, 30), [fin.lancamentos, fin.hoje]);
+  // Contas + parcelas do crediário em aberto. O DRE acima não usa isto: a venda no crediário já entrou como receita.
+  const aPagarEReceber = useMemo(() => [...fin.lancamentos, ...fin.recebiveisCrediario], [fin.lancamentos, fin.recebiveisCrediario]);
+  const contas = useMemo(() => resumoContas(aPagarEReceber, fin.hoje), [aPagarEReceber, fin.hoje]);
+  const fluxo = useMemo(() => fluxoProjetado(aPagarEReceber, fin.hoje, 30), [aPagarEReceber, fin.hoje]);
 
   return (
     <div className="space-y-4">
