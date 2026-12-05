@@ -24,6 +24,7 @@ export const DEFAULT_TABS_ORDER: TabDefinition[] = [
   { id: 'garantias', label: 'Garantias', descricao: 'Controle de prazos e garantias' },
   { id: 'financeiro', label: 'Financeiro', descricao: 'Caixa, contas a pagar e receber, DRE e comissões' },
   { id: 'relatorios', label: 'Relatórios', descricao: 'DRE, vendas, comissões e contas em Excel ou PDF' },
+  { id: 'contador', label: 'Contador & Equipe', descricao: 'Salários, benefícios, pedidos da equipe e painel de cada vendedor' },
   { id: 'taxas-maquininha', label: 'Calculadora de Taxa', descricao: 'Cálculo de taxas de cartão' },
   { id: 'calculadora-upgrade', label: 'Calculadora Upgrade', descricao: 'Avaliação de usados e upgrade' },
   { id: 'tecnicos', label: 'Equipe', descricao: 'Técnicos e comissões' },
