@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PenCursor</string>
+    <string name="service_description">Mostra um cursor controlado pela S Pen no ar e toca na tela quando o botão da caneta é pressionado.</string>
+
+    <string name="btn_accessibility">Abrir configurações de acessibilidade</string>
+    <string name="status_fmt">S Pen: %1$s</string>
+    <string name="mode_fmt">Modo atual: %1$s (duplo clique no botão alterna)</string>
+    <string name="mode_cursor">Modo cursor</string>
+    <string name="mode_reading">Modo leitura</string>
+
+    <string name="st_service_off">serviço de acessibilidade desligado</string>
+    <string name="st_sdk_missing">APK montado sem o S Pen Remote SDK</string>
+    <string name="st_connecting">conectando…</string>
+    <string name="st_connected">conectada</string>
+    <string name="st_unsupported">aparelho ou caneta sem suporte a movimento no ar</string>
+    <string name="st_failed">falha na conexão (tentando de novo)</string>
+    <string name="st_disconnected">desconectada (tentando de novo)</string>
+
+    <string name="hdr_motion">Movimento</string>
+    <string name="lbl_sens">Sensibilidade: %1$s</string>
+    <string name="lbl_accel">Aceleração: %1$s</string>
+    <string name="lbl_tau">Suavização (tau): %1$s</string>
+    <string name="sw_extrapolate">Extrapolar o movimento entre eventos</string>
+    <string name="sw_invert_y">Inverter eixo vertical</string>
+
+    <string name="hdr_reading">Toque no modo leitura</string>
+    <string name="lbl_read_x">Horizontal: %1$d%% da largura</string>
+    <string name="lbl_read_y">Vertical: %1$d%% da altura</string>
+    <string-array name="read_presets">
+        <item>Borda direita (próxima página)</item>
+        <item>Borda esquerda (página anterior)</item>
+        <item>Centro</item>
+        <item>Personalizado</item>
+    </string-array>
+</resources>
