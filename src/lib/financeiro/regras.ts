@@ -67,6 +67,7 @@ export const CATEGORIAS_DESPESA = [
   'Aluguel',
   'Salários',
   'Comissões',
+  'Benefícios',
   'Fornecedores',
   'Peças',
   'Marketing',

@@ -12,6 +12,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/hooks/useAuth';
 import { usePanelMode } from '@/hooks/usePanelMode';
 import { canViewFinancials } from '@/lib/utils';
+import { CartaoPagamentosEquipe } from '@/components/contador/CartaoPagamentosEquipe';
 import {
   filtrarOsDoPeriodo,
   formatarReais,
@@ -228,6 +229,8 @@ export function DashboardTab() {
           <AlertTriangle className="w-4 h-4 shrink-0" /> {erroResumo}
         </GlassCard>
       )}
+
+      {veFinanceiro && <CartaoPagamentosEquipe />}
 
       {/* KPIs */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
