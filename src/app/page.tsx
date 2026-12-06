@@ -68,9 +68,8 @@ export default function Home() {
   const { config } = useStoreConfig(usuario?.lojaId);
   const { planData, loading: planLoading } = useStorePlan();
   
-  const [currentTab, setCurrentTab] = useState('dashboard');
-  // Contador já aberto em "Gerenciar loja" (link antigo /financeiro ou atalho do Dashboard).
-  const [contadorNaLoja, setContadorNaLoja] = useState(false);
+  // Quem entra cai na Minha Área: as próprias vendas, comissão e o botão de lançar venda.
+  const [currentTab, setCurrentTab] = useState('minha-area');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const headerNomeLoja = config.nomeLoja || 'Phone Center';
@@ -98,13 +97,15 @@ export default function Home() {
   }, [usuario]);
 
   const normalizeTabFromPath = (path: string) => {
-    const segment = path.split('/').filter(Boolean)[0] || 'dashboard';
+    // Administrador da plataforma não tem ficha de colaborador: abre no Dashboard.
+    const segment = path.split('/').filter(Boolean)[0] || (checkIsSuperAdmin(usuario) ? 'dashboard' : 'minha-area');
 
     if (segment === 'os') return 'orders';
     // O Financeiro virou seção do Contador ("Gerenciar loja").
     if (segment === 'financeiro') return 'contador';
 
     const allowedTabs = new Set([
+      'minha-area',
       'dashboard',
       'vendas',
       'atacado',
@@ -127,29 +128,32 @@ export default function Home() {
       'superadmin',
     ]);
 
-    let target = allowedTabs.has(segment) ? segment : 'dashboard';
+    let target = allowedTabs.has(segment) ? segment : 'minha-area';
+
+    // Contador é a gestão da loja; o vendedor tem a Minha Área.
+    if (checkIsVendedor(usuario) && target === 'contador') return 'minha-area';
 
     // Se o usuário for vendedor, bloqueia acesso a rotas de gestão administrativa
     if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'compras', 'relatorios'].includes(target)) {
-      return 'dashboard';
+      return 'minha-area';
     }
 
     return target;
   };
 
   const tabToPath = (tabId: string) => {
-    if (tabId === 'dashboard') return '/';
+    if (tabId === 'minha-area') return '/';
     if (tabId === 'orders') return '/os';
     return `/${tabId}`;
   };
 
   const handleTabChange = (tabId: string) => {
     if (tabId === 'financeiro') tabId = 'contador';
+    if (tabId === 'contador' && checkIsVendedor(usuario)) tabId = 'minha-area';
     // Vendedor não pode alternar para abas administrativas
     if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'compras', 'relatorios'].includes(tabId)) {
       return;
     }
-    setContadorNaLoja(false);
     setCurrentTab(tabId);
     const nextPath = tabToPath(tabId);
     if (typeof window !== 'undefined' && nextPath !== window.location.pathname) {
@@ -170,20 +174,16 @@ export default function Home() {
   // de vendedor, e abrir /financeiro ou /relatorios direto caía no Dashboard.
   useEffect(() => {
     setCurrentTab(normalizeTabFromPath(pathname));
-    if (pathname.startsWith('/financeiro')) setContadorNaLoja(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, usuario?.id, usuario?.role]);
 
   // Atalhos de dentro do painel (ex.: cartão "Pagamentos da equipe" do Dashboard).
   useEffect(() => {
-    const abrirContador = () => {
-      setCurrentTab('contador');
-      setContadorNaLoja(true);
-      if (window.location.pathname !== '/contador') window.history.pushState(null, '', '/contador');
-    };
+    const abrirContador = () => handleTabChange('contador');
     window.addEventListener('phonecenter:abrir-contador', abrirContador);
     return () => window.removeEventListener('phonecenter:abrir-contador', abrirContador);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usuario?.id, usuario?.role]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -279,7 +279,9 @@ export default function Home() {
       case 'atacado':
         return <AtacadoTab />;
       case 'contador':
-        return <ContadorTab abrirNaLoja={contadorNaLoja} />;
+        return <ContadorTab modo="loja" onTrocar={handleTabChange} />;
+      case 'minha-area':
+        return <ContadorTab modo="minha-area" onTrocar={handleTabChange} />;
       case 'compras':
         return <ComprasTab />;
       case 'crediario':

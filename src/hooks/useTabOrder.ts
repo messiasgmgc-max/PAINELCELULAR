@@ -10,6 +10,7 @@ export interface TabDefinition {
 }
 
 export const DEFAULT_TABS_ORDER: TabDefinition[] = [
+  { id: 'minha-area', label: 'Minha Área', descricao: 'Suas vendas, sua comissão e o botão de lançar venda' },
   { id: 'dashboard', label: 'Dashboard', descricao: 'Visão geral, faturamento e métricas' },
   { id: 'vendas', label: 'Vendas (PDV)', descricao: 'Vendas de varejo e pendências' },
   { id: 'atacado', label: 'Atacado', descricao: 'Vendas para lojistas e fiados' },
@@ -22,7 +23,7 @@ export const DEFAULT_TABS_ORDER: TabDefinition[] = [
   { id: 'orders', label: 'OS', descricao: 'Ordens de serviço e assistência' },
   { id: 'agendamentos', label: 'Agenda', descricao: 'Agendamento de entregas e visitas' },
   { id: 'garantias', label: 'Garantias', descricao: 'Controle de prazos e garantias' },
-  { id: 'contador', label: 'Contador', descricao: 'Seu painel, caixa, contas, DRE, equipe, salários e comissões' },
+  { id: 'contador', label: 'Contador', descricao: 'Caixa, contas, DRE, equipe, salários e comissões da loja' },
   { id: 'relatorios', label: 'Relatórios', descricao: 'DRE, vendas, comissões e contas em Excel ou PDF' },
   { id: 'taxas-maquininha', label: 'Calculadora de Taxa', descricao: 'Cálculo de taxas de cartão' },
   { id: 'calculadora-upgrade', label: 'Calculadora Upgrade', descricao: 'Avaliação de usados e upgrade' },

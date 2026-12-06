@@ -6,7 +6,7 @@
  * guardada no navegador.
  */
 
-export const ABAS_LITE: readonly string[] = ['dashboard', 'vendas', 'aparelhos', 'orders', 'clientes', 'taxas-maquininha', 'contador'];
+export const ABAS_LITE: readonly string[] = ['minha-area', 'dashboard', 'vendas', 'aparelhos', 'orders', 'clientes', 'taxas-maquininha', 'contador'];
 
 const CONJUNTO_LITE = new Set(ABAS_LITE);
 

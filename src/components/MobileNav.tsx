@@ -6,7 +6,7 @@ import {
   Shield, X, DollarSign, Settings, ChevronRight, Lock, Percent,
   ChevronLeft, Menu, Tag, FileText, Boxes, Layers, Repeat,
   Sparkles, SlidersHorizontal, Home, Search, Plus, CheckSquare, QrCode,
-  Download, MessageCircle, RotateCcw, Eye, Truck, CalendarClock, FileSpreadsheet, Calculator
+  Download, MessageCircle, RotateCcw, Eye, Truck, CalendarClock, FileSpreadsheet, Calculator, UserRound
 } from 'lucide-react';
 import { cn, checkIsSuperAdmin, checkIsVendedor } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -24,7 +24,8 @@ interface Tab {
 }
 
 const TABS: Tab[] = [
-  { id: 'dashboard', label: 'Dashboard', shortLabel: 'Início', icon: <BarChart3 className="w-5 h-5" /> },
+  { id: 'minha-area', label: 'Minha Área', shortLabel: 'Minha Área', icon: <UserRound className="w-5 h-5" /> },
+  { id: 'dashboard', label: 'Dashboard', shortLabel: 'Dashboard', icon: <BarChart3 className="w-5 h-5" /> },
   { id: 'vendas', label: 'Vendas (PDV)', shortLabel: 'Vendas', icon: <DollarSign className="w-5 h-5" /> },
   { id: 'atacado', label: 'Atacado', shortLabel: 'Atacado', icon: <Boxes className="w-5 h-5" /> },
   { id: 'crediario', label: 'Crediário', shortLabel: 'Crediário', icon: <CalendarClock className="w-5 h-5" /> },
@@ -45,7 +46,7 @@ const TABS: Tab[] = [
   { id: 'configuracoes', label: 'Configurações', shortLabel: 'Config', icon: <Settings className="w-5 h-5" /> },
 ];
 
-const DOCK_DEFAULT_IDS = ['taxas-maquininha', 'vendas', 'aparelhos', 'dashboard'];
+const DOCK_DEFAULT_IDS = ['taxas-maquininha', 'vendas', 'aparelhos', 'minha-area'];
 
 interface MobileNavProps {
   currentTab: string;
@@ -57,7 +58,7 @@ interface MobileNavProps {
 export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onToggleCollapse }: MobileNavProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [hasModalOpen, setHasModalOpen] = useState(false);
-  const [telaInicialPref, setTelaInicialPref] = useState('dashboard');
+  const [telaInicialPref, setTelaInicialPref] = useState('minha-area');
   const { usuario } = useAuth();
   const { tabOrder } = useTabOrder();
 
@@ -142,11 +143,11 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
       list.push({ id: 'superadmin', label: 'Super Admin', shortLabel: 'Admin', icon: <Lock className="w-5 h-5 text-amber-500" /> });
     }
 
-    let filtered = list;
+    // Minha Área abre o menu, mesmo para quem já tinha uma ordem de abas salva.
+    let filtered = [...list.filter(t => t.id === 'minha-area'), ...list.filter(t => t.id !== 'minha-area')];
     if (checkIsVendedor(usuario)) {
-      filtered = filtered.filter(t => !['configuracoes', 'tecnicos', 'logs', 'superadmin', 'compras', 'relatorios'].includes(t.id));
-      // Para o vendedor, o Contador é o painel dele: vendas, comissão e pedidos.
-      filtered = filtered.map(t => (t.id === 'contador' ? { ...t, label: 'Meu Painel', shortLabel: 'Meu Painel' } : t));
+      // O Contador é a gestão da loja; o painel do vendedor é a Minha Área.
+      filtered = filtered.filter(t => !['configuracoes', 'tecnicos', 'logs', 'superadmin', 'compras', 'relatorios', 'contador'].includes(t.id));
     }
 
     return { todas: filtered, visiveis: abasDoModo(filtered, isModoLite, currentTab) };
@@ -575,7 +576,8 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
                   onChange={(e) => handleSalvarTelaInicial(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white outline-none focus:border-cyan-500 cursor-pointer"
                 >
-                  <option value="dashboard">Dashboard (Início)</option>
+                  <option value="minha-area">Minha Área</option>
+                  <option value="dashboard">Dashboard</option>
                   <option value="taxas-maquininha">Simulador de Taxas</option>
                   <option value="vendas">Vendas / PDV</option>
                   <option value="aparelhos">Estoque de Celulares</option>
