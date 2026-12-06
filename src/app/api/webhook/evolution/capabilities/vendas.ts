@@ -5,6 +5,7 @@ import { ErroVenda, registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
 import { melhorOuAmbiguo, ranquear } from '../matching';
 import { Capability, dataBr, descreverAparelho, moeda, numero, texto } from './core';
 import { custoEfetivo } from '@/lib/estoque/precificacao';
+import { vendedorDaVendaBot } from '@/lib/whatsapp/vendedorBot';
 
 /** ativo=true não basta: há registros ativos com status 'vendido'/'baixado' (inconsistência antiga). */
 const noEstoque = (aparelho: Record<string, unknown>) => estaNoEstoque(aparelho as EstadoCicloAparelho);
@@ -60,6 +61,7 @@ export const capabilitiesVendas: Capability[] = [
       { nome: 'formaPagamento', descricao: 'pix | dinheiro | cartao_credito | cartao_debito | fiado' },
       { nome: 'tipoEntrega', descricao: 'Varejo ou Atacado' },
       { nome: 'imei', descricao: 'IMEI do aparelho vendido' },
+      { nome: 'vendedor', descricao: 'nome do vendedor, só se a mensagem disser quem vendeu' },
     ],
     exemplos: [
       '"vendi o 13 pro pro Lucas por 2500 no atacado" -> {"modelo":"iPhone 13 Pro","comprador":"Lucas","valor":2500,"tipoEntrega":"Atacado"}',
@@ -128,7 +130,7 @@ export const capabilitiesVendas: Capability[] = [
         valorPago: metodo === 'fiado' ? 0 : valor,
         saldoDevedor: metodo === 'fiado' ? valor : 0,
         tipoEntrega,
-        vendedor: ctx.pushName,
+        vendedor: await vendedorDaVendaBot(ctx.supabase, ctx.lojaId, { formulario: texto(params, 'vendedor'), remetente: ctx.pushName || '' }),
         dataPagamento: agora,
         descricao: `Venda ${tipoEntrega.toUpperCase()} - ${descricaoItem} para ${comprador}`,
         itens: [

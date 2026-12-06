@@ -18,6 +18,7 @@ import { useMotoboys } from '@/hooks/useMotoboys';
 import { grupoDaAba } from '@/lib/navegacao/grupos';
 import { useTabOrder } from '@/hooks/useTabOrder';
 import { ConfiguracaoFiscalSection } from '@/components/ConfiguracaoFiscalSection';
+import { lerVendedorPadraoBot, salvarVendedorPadraoBot } from '@/lib/whatsapp/vendedorBot';
 import { BackupLojaSection } from '@/components/configuracoes/BackupLojaSection';
 import { WhatsappLojaSection } from '@/components/configuracoes/WhatsappLojaSection';
 import { toast } from 'sonner';
@@ -105,6 +106,10 @@ export function ConfiguracoesTab() {
   const [reciboWhatsappMensagem, setReciboWhatsappMensagem] = useState(MENSAGEM_RECIBO_PADRAO);
   const [salvandoReciboWhatsapp, setSalvandoReciboWhatsapp] = useState(false);
 
+  // Vendedor padrão das vendas lançadas pelo bot do WhatsApp ('' = quem enviou a mensagem).
+  const [vendedorBot, setVendedorBot] = useState('');
+  const [salvandoVendedorBot, setSalvandoVendedorBot] = useState(false);
+
   useEffect(() => {
     if (!usuario?.lojaId) return;
     let cancelado = false;
@@ -122,6 +127,7 @@ export function ConfiguracoesTab() {
         const salvo = lerConfigReciboWhatsapp(data.configuracoes);
         setReciboWhatsappAtivo(salvo.ativo);
         setReciboWhatsappMensagem(salvo.mensagem);
+        setVendedorBot(lerVendedorPadraoBot(data.configuracoes));
 
         const notifSalvas = configObj.notificacoes || {};
         if (typeof notifSalvas.email === 'boolean') setNotificacoesEmail(notifSalvas.email);
@@ -139,6 +145,24 @@ export function ConfiguracoesTab() {
       cancelado = true;
     };
   }, [usuario?.lojaId]);
+
+  const salvarVendedorBot = async () => {
+    if (!usuario?.lojaId) return;
+    setSalvandoVendedorBot(true);
+    try {
+      // Relê antes de gravar para não apagar as outras chaves de configuracoes.
+      const { data, error } = await supabase.from('lojas').select('configuracoes').eq('id', usuario.lojaId).maybeSingle();
+      if (error) throw error;
+      const configuracoes = salvarVendedorPadraoBot(data?.configuracoes, vendedorBot);
+      const { error: erroUpdate } = await supabase.from('lojas').update({ configuracoes }).eq('id', usuario.lojaId);
+      if (erroUpdate) throw erroUpdate;
+      toast.success(vendedorBot ? `Vendas do bot agora saem no nome de ${vendedorBot}.` : 'Vendas do bot saem no nome de quem enviou a mensagem.');
+    } catch (err: any) {
+      toast.error('Não foi possível salvar o vendedor do bot.', { description: err?.message });
+    } finally {
+      setSalvandoVendedorBot(false);
+    }
+  };
 
   const salvarReciboWhatsapp = async () => {
     if (!usuario?.lojaId) return;
@@ -543,6 +567,42 @@ export function ConfiguracoesTab() {
 
               {/* WhatsApp próprio da loja (QR Code na Evolution) */}
               <WhatsappLojaSection />
+
+              {/* Vendedor das vendas lançadas pelo bot (src/lib/whatsapp/vendedorBot.ts) */}
+              <GlassCard className="rounded-3xl mt-4 sm:mt-6 p-4 sm:p-6 space-y-3">
+                <div>
+                  <h3 className="text-base sm:text-lg font-bold flex items-center gap-2 text-white">
+                    <MessageSquare className="w-5 h-5 text-emerald-400" /> Vendedor das vendas do bot
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                    Quem fica como vendedor nas vendas lançadas pelo WhatsApp. Se o formulário trouxer o nome de um vendedor, o bot procura essa pessoa na equipe e usa ela no lugar do padrão.
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
+                  <div className="flex-1 space-y-1.5">
+                    <label htmlFor="vendedor-bot-padrao" className="text-xs font-semibold text-slate-300">
+                      Vendedor padrão
+                    </label>
+                    <select
+                      id="vendedor-bot-padrao"
+                      value={vendedorBot}
+                      onChange={(e) => setVendedorBot(e.target.value)}
+                      className="input-glass w-full text-sm"
+                    >
+                      <option value="">Quem enviou a mensagem</option>
+                      {vendedorBot && !tecnicos.some((t) => t.nome.trim() === vendedorBot) && <option value={vendedorBot}>{vendedorBot}</option>}
+                      {tecnicos.map((t) => (
+                        <option key={t.id} value={t.nome.trim()}>
+                          {t.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <Button type="button" size="sm" onClick={salvarVendedorBot} disabled={salvandoVendedorBot} className="font-bold bg-emerald-600 hover:bg-emerald-500">
+                    {salvandoVendedorBot ? 'Salvando…' : 'Salvar vendedor do bot'}
+                  </Button>
+                </div>
+              </GlassCard>
 
               {/* Gerenciamento de Equipe & Acessos ao Robô WhatsApp */}
               <GlassCard className="border-2 border-blue-500/30 bg-blue-950/10 dark:bg-blue-950/20 rounded-3xl mt-4 sm:mt-6 p-4 sm:p-6">

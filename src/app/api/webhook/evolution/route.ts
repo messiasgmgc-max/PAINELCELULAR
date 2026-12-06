@@ -33,6 +33,7 @@ import { detectarComandoListaEstoque, gerarListaEstoqueWhatsApp } from '@/lib/es
 import { buscarTodasPaginas } from '@/lib/supabase/paginar';
 import { aplicarMudancaEstoque, gerarLoteId, registrarEntradaEstoque } from '@/lib/estoque/movimentacoes';
 import { ErroVenda, registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
+import { vendedorDaVendaBot } from '@/lib/whatsapp/vendedorBot';
 import { notificarSaidaVendaGrupoEstoque } from '@/lib/whatsapp/notificarSaidaEstoque';
 import { ehMensagemDeEntradaEstoque, ehRelatorioOuConferencia } from './entradaInteligente';
 import { formatarTelefoneWhatsApp } from '@/lib/whatsappService';
@@ -5678,7 +5679,7 @@ A venda foi enviada para validação de um administrador no painel!`;
           venda: {
             loja_id: lojaId,
             clienteNome: compradorNome,
-            vendedor: `WhatsApp (${pushName})`,
+            vendedor: await vendedorDaVendaBot(supabase, lojaId, { remetente: `WhatsApp (${pushName})` }),
             tipoEntrega: 'Varejo',
             valor: valorNum,
             custo: custoNum,
