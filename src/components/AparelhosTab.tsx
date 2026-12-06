@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useMemo } from "react";
 import { EdicaoMassaModal } from '@/components/estoque/EdicaoMassaModal';
+import { CofresModal } from '@/components/estoque/CofresModal';
 import { DesfazerLoteModal } from '@/components/estoque/DesfazerLoteModal';
 import { conflitoPodeReentrar } from '@/lib/estoque/remontagem';
 import { validarCadastroManual } from '@/lib/estoque/cadastroManual';
@@ -13,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/GlassCard";
 import { ModalPortal } from "@/components/ModalPortal";
 import { Badge } from "@/components/ui/badge";
-import { Smartphone, X, Plus, Download, Edit2, Search, FileText, History, ArrowUpRight, List, Trash2, ChevronDown, ChevronUp, FileSpreadsheet, MessageCircle, RotateCcw, RefreshCw, ShieldCheck, Package, ShoppingBag, Sparkles, Layers, Headphones, Tag, Settings, Wrench, Check, Undo2, PackageCheck, Loader2, SprayCan, Eye, EyeOff, ArrowUpDown, AlertCircle, DollarSign, LayoutList, Rows3, FolderKanban, Clock } from "lucide-react";
+import { Smartphone, X, Plus, Download, Edit2, Search, FileText, History, ArrowUpRight, List, Trash2, ChevronDown, ChevronUp, FileSpreadsheet, MessageCircle, RotateCcw, RefreshCw, ShieldCheck, Package, ShoppingBag, Sparkles, Layers, Headphones, Tag, Settings, Wrench, Check, Undo2, PackageCheck, Loader2, SprayCan, Eye, EyeOff, ArrowUpDown, AlertCircle, DollarSign, LayoutList, Rows3, FolderKanban, Clock, Vault } from "lucide-react";
 import { AparelhoCard } from "@/components/aparelhos/AparelhoCard";
 import { AparelhoGrupoCard } from "@/components/aparelhos/AparelhoGrupoCard";
 import { AparelhoFiltros } from "@/components/aparelhos/AparelhoFiltros";
@@ -100,6 +101,9 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
   const [showAtacadoModal, setShowAtacadoModal] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showEdicaoMassa, setShowEdicaoMassa] = useState(false);
+  const [showCofres, setShowCofres] = useState(false);
+  // Conferência de um cofre só: as unidades dele no momento em que o botão foi clicado.
+  const [conferenciaCofre, setConferenciaCofre] = useState<{ id: string; nome: string; unidades: any[]; outras: any[] } | null>(null);
   const [aparelhoParaVenda, setAparelhoParaVenda] = useState<Aparelho | null>(null);
   const [aparelhoParaManutencao, setAparelhoParaManutencao] = useState<Aparelho | null>(null);
   const [aparelhoParaRetorno, setAparelhoParaRetorno] = useState<Aparelho | null>(null);
@@ -1645,6 +1649,15 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+
+          <Button
+            onClick={() => setShowCofres(true)}
+            className="bg-slate-900/80 hover:bg-slate-800 text-cyan-300 hover:text-white font-bold rounded-xl px-3.5 text-xs sm:text-sm border border-cyan-500/35 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-10 shadow-sm cursor-pointer"
+            title="Cofres: onde cada unidade está, transferência entre cofres e conferência por cofre"
+          >
+            <Vault className="h-4 w-4 text-cyan-400" />
+            Cofres
+          </Button>
 
           <Button
             onClick={() => setShowConferenciaModal(true)}
@@ -3358,6 +3371,29 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
           lojaId={usuario?.lojaId || (usuario as any)?.loja_id || null}
           onEstoqueAtualizado={fetchAparelhos}
         />
+      </ModalPortal>
+
+      {/* COFRES: transferência entre cofres e conferência de um cofre só */}
+      <ModalPortal>
+        <CofresModal
+          aberto={showCofres && !conferenciaCofre}
+          aparelhos={aparelhos}
+          onFechar={() => setShowCofres(false)}
+          onAtualizado={fetchAparelhos}
+          onConferir={(cofre, unidades, outras) => setConferenciaCofre({ ...cofre, unidades, outras })}
+        />
+        {conferenciaCofre && (
+          <ConferenciaEstoqueModal
+            key={conferenciaCofre.id}
+            isOpen
+            onClose={() => setConferenciaCofre(null)}
+            aparelhosEstoque={conferenciaCofre.unidades}
+            lojaId={usuario?.lojaId || (usuario as any)?.loja_id || null}
+            onEstoqueAtualizado={fetchAparelhos}
+            escopo={{ id: conferenciaCofre.id, nome: conferenciaCofre.nome }}
+            foraDoEscopo={conferenciaCofre.outras}
+          />
+        )}
       </ModalPortal>
 
       {/* MODAL DE EDIÇÃO DE ATACADO EM LOTE */}
