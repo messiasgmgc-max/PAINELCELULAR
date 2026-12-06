@@ -12,8 +12,10 @@ import { diaNoFusoDaLoja } from '@/lib/dashboard/resumo';
 import {
   categoriaFinanceira,
   cobrancasDoMes,
+  fichasFaltando,
   type Beneficio,
   type Colaborador,
+  type PessoaEquipe,
   type Solicitacao,
 } from './regras';
 
@@ -30,6 +32,35 @@ export async function listarColaboradores(lojaId: string): Promise<Colaborador[]
   const { data, error } = await supabaseAdmin.from('equipe_colaboradores').select('*').eq('loja_id', lojaId).order('nome');
   if (error) throw error;
   return (data || []) as Colaborador[];
+}
+
+export async function listarEquipe(lojaId: string): Promise<PessoaEquipe[]> {
+  const { data, error } = await supabaseAdmin.from('tecnicos').select('id, nome, cargo, telefone, email').eq('loja_id', lojaId).order('nome');
+  if (error) {
+    if (tabelaInexistente(error)) return [];
+    throw error;
+  }
+  return (data || []) as PessoaEquipe[];
+}
+
+/**
+ * Colaboradores da loja, já com uma ficha para cada pessoa da aba Equipe.
+ * Quem está na Equipe e ainda não tem ficha ganha uma em branco (salário zerado).
+ */
+export async function colaboradoresComEquipe(lojaId: string): Promise<{ colaboradores: Colaborador[]; equipe: PessoaEquipe[] }> {
+  const [colaboradores, equipe] = await Promise.all([listarColaboradores(lojaId), listarEquipe(lojaId)]);
+  const novas = fichasFaltando(equipe, colaboradores);
+  if (novas.length === 0) return { colaboradores, equipe };
+
+  const { error } = await supabaseAdmin
+    .from('equipe_colaboradores')
+    .upsert(novas.map((f) => ({ ...f, loja_id: lojaId })), { onConflict: 'id', ignoreDuplicates: true });
+  if (error) {
+    // Não trava o painel por causa da importação: mostra as fichas que já existem.
+    console.error('Contador: não consegui trazer a equipe para as fichas:', error);
+    return { colaboradores, equipe };
+  }
+  return { colaboradores: await listarColaboradores(lojaId), equipe };
 }
 
 export async function listarBeneficios(lojaId: string, colaboradorId?: string): Promise<Beneficio[]> {

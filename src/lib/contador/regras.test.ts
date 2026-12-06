@@ -9,6 +9,7 @@ import {
   custoFixoMensal,
   datasDoBeneficio,
   diaNoMes,
+  fichasFaltando,
   gerarDicas,
   podeMudarStatus,
   resumoFolha,
@@ -49,6 +50,58 @@ function cobranca(parcial: Partial<Solicitacao>): Solicitacao {
 function venda(vendedor: string, valor: number, dia: string, lucro = valor * 0.2): VendaFinanceiro {
   return { vendedor, valor, lucro, custo: valor - lucro, taxa_cartao: 0, status: 'pago', dataPagamento: `${dia}T15:00:00-03:00` };
 }
+
+describe('fichasFaltando', () => {
+  const ID_EDGAR = '11111111-1111-4111-8111-111111111111';
+  const ID_KAREN = '22222222-2222-4222-8222-222222222222';
+
+  it('cria uma ficha zerada para cada pessoa da Equipe, com o mesmo id', () => {
+    const novas = fichasFaltando(
+      [
+        { id: ID_EDGAR, nome: ' Edgar ', cargo: 'tecnico', telefone: '31 9999', email: 'Edgar@Loja.com' },
+        { id: ID_KAREN, nome: 'Karen' },
+      ],
+      []
+    );
+    assert.deepEqual(novas, [
+      { id: ID_EDGAR, nome: 'Edgar', cargo: 'tecnico', telefone: '31 9999', email: 'edgar@loja.com' },
+      { id: ID_KAREN, nome: 'Karen', cargo: 'vendedor', telefone: '', email: null },
+    ]);
+  });
+
+  it('não repete quem já tem ficha (por id, e-mail, nome ou nome nas vendas)', () => {
+    const equipe = [
+      { id: ID_EDGAR, nome: 'Edgar' },
+      { id: 'x2', nome: 'Outro Nome', email: 'karen@loja.com' },
+      { id: 'x3', nome: 'LUCAS' },
+      { id: 'x4', nome: 'Gui' },
+    ];
+    const fichas = [
+      colaborador({ id: ID_EDGAR, nome: 'Edgar Silva' }),
+      colaborador({ id: 'c2', nome: 'Karen', email: 'Karen@loja.com' }),
+      colaborador({ id: 'c3', nome: 'Lucas', ativo: false }),
+      colaborador({ id: 'c4', nome: 'Guilherme', vendedor_nome: 'Gui' }),
+    ];
+    assert.deepEqual(fichasFaltando(equipe, fichas), []);
+  });
+
+  it('não reaproveita e-mail já usado nem duplica nomes repetidos na Equipe', () => {
+    const novas = fichasFaltando(
+      [
+        { id: 'a', nome: 'Bia', email: 'loja@loja.com' },
+        { id: 'b', nome: 'Caio', email: 'LOJA@loja.com' },
+        { id: 'c', nome: '  ' },
+      ],
+      []
+    );
+    assert.deepEqual(novas, [
+      { nome: 'Bia', cargo: 'vendedor', telefone: '', email: 'loja@loja.com' },
+      { nome: 'Caio', cargo: 'vendedor', telefone: '', email: null },
+    ]);
+    const semEmail = fichasFaltando([{ id: 'a', nome: 'Bia' }, { id: 'b', nome: 'bia' }], []);
+    assert.deepEqual(semEmail, [{ nome: 'Bia', cargo: 'vendedor', telefone: '', email: null }]);
+  });
+});
 
 describe('diaNoMes', () => {
   it('leva o dia 31 para o último dia de um mês curto', () => {

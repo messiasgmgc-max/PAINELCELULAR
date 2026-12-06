@@ -155,6 +155,68 @@ export function nomeNasVendas(c: Pick<Colaborador, 'nome' | 'vendedor_nome'>): s
 }
 
 // ---------------------------------------------------------------------------
+// Equipe → fichas
+// ---------------------------------------------------------------------------
+
+/** Pessoa cadastrada na aba Equipe (tabela tecnicos). */
+export interface PessoaEquipe {
+  id: string;
+  nome: string;
+  cargo?: string | null;
+  telefone?: string | null;
+  email?: string | null;
+}
+
+export interface FichaNova {
+  id?: string;
+  nome: string;
+  cargo: string;
+  telefone: string;
+  email: string | null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A ficha é desta pessoa da Equipe? Mesmo id, mesmo e-mail ou mesmo nome. */
+export function fichaEhDaPessoa(c: Pick<Colaborador, 'id' | 'nome' | 'vendedor_nome' | 'email'>, p: PessoaEquipe): boolean {
+  if (c.id === p.id) return true;
+  const email = (p.email || '').trim().toLowerCase();
+  if (email && (c.email || '').trim().toLowerCase() === email) return true;
+  const chave = chaveVendedor(p.nome);
+  if (!chave) return false;
+  return chaveVendedor(c.nome) === chave || (!!c.vendedor_nome && chaveVendedor(c.vendedor_nome) === chave);
+}
+
+/**
+ * Fichas que faltam criar para a Equipe aparecer no Contador. A ficha nasce com o
+ * mesmo id da pessoa na Equipe: abrir o painel em duas abas não cria duas fichas.
+ * Salário fica zerado (nada é cobrado) até o gestor preencher.
+ */
+export function fichasFaltando(equipe: PessoaEquipe[], colaboradores: Colaborador[]): FichaNova[] {
+  const emailsUsados = new Set(colaboradores.map((c) => (c.email || '').trim().toLowerCase()).filter(Boolean));
+  const nomesNovos = new Set<string>();
+  const novas: FichaNova[] = [];
+  for (const p of equipe) {
+    const nome = (p.nome || '').trim();
+    const chave = chaveVendedor(nome);
+    if (!nome || !chave || nomesNovos.has(chave)) continue;
+    if (colaboradores.some((c) => fichaEhDaPessoa(c, p))) continue;
+    const email = (p.email || '').trim().toLowerCase();
+    const emailLivre = !!email && !emailsUsados.has(email);
+    if (emailLivre) emailsUsados.add(email);
+    nomesNovos.add(chave);
+    novas.push({
+      ...(UUID.test(p.id) ? { id: p.id } : {}),
+      nome: nome.slice(0, 80),
+      cargo: (p.cargo || '').trim().slice(0, 40) || 'vendedor',
+      telefone: (p.telefone || '').trim().slice(0, 30),
+      email: emailLivre ? email : null,
+    });
+  }
+  return novas;
+}
+
+// ---------------------------------------------------------------------------
 // Cobranças automáticas da ficha
 // ---------------------------------------------------------------------------
 
