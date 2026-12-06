@@ -50,6 +50,7 @@ export interface Aparelho {
   tipo_perfume?: string; // Para perfumes (ex: "Eau de Parfum", "Eau de Toilette", "Tester", "Decant")
   tipo_acessorio?: string; // Para acessórios (ex: "Capinha", "Película", "Cabo", "Fonte", "Fone")
   quantidade?: number; // Quantidade de unidades em estoque
+  cofre_id?: string | null; // Cofre (lugar físico) onde a unidade está guardada
   condicao: "novo" | "seminovo" | "usado" | "danificado" | "vendido";
   status?: "disponivel" | "manutencao" | "vendido" | string;
   tecnico_id?: string;

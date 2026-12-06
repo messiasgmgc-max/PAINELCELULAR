@@ -69,6 +69,10 @@ interface ConferenciaEstoqueModalProps {
   aparelhosEstoque: AparelhoAuditoria[];
   lojaId: string | null;
   onEstoqueAtualizado: () => void;
+  /** Conferência de um cofre só: `aparelhosEstoque` já vem com as unidades dele. */
+  escopo?: { id: string; nome: string } | null;
+  /** Unidades do estoque que estão em outros cofres: bipadas aqui, avisam que estão no lugar errado. */
+  foraDoEscopo?: Array<AparelhoAuditoria & { cofreNome?: string }>;
 }
 
 export function ConferenciaEstoqueModal({
@@ -77,7 +81,11 @@ export function ConferenciaEstoqueModal({
   aparelhosEstoque,
   lojaId,
   onEstoqueAtualizado,
+  escopo,
+  foraDoEscopo,
 }: ConferenciaEstoqueModalProps) {
+  // Cada cofre guarda o próprio rascunho: a contagem de um não se mistura com a de outro.
+  const chaveRascunho = escopo ? `${lojaId || 'default_loja'}_cofre_${escopo.id}` : lojaId;
   const { usuario } = useAuth();
   const { config } = useStoreConfig();
   const [etapa, setEtapa] = useState<'escaneamento' | 'relatorio'>('escaneamento');
@@ -118,19 +126,19 @@ export function ConferenciaEstoqueModal({
   // Ao abrir o modal, verifica rascunho anterior
   useEffect(() => {
     if (isOpen && escaneados.length === 0) {
-      const r = carregarRascunho(lojaId, usuario?.id);
+      const r = carregarRascunho(chaveRascunho, usuario?.id);
       if (r && r.escaneados && r.escaneados.length > 0) {
         setRascunhoPendente(r);
       }
     }
-  }, [isOpen, lojaId, usuario?.id]);
+  }, [isOpen, chaveRascunho, usuario?.id]);
 
   // Salva rascunho automaticamente a cada mudança
   useEffect(() => {
     if (isOpen && escaneados.length > 0) {
-      salvarRascunho(lojaId, usuario?.id, escaneados, aparelhosAlvo.length);
+      salvarRascunho(chaveRascunho, usuario?.id, escaneados, aparelhosAlvo.length);
     }
-  }, [escaneados, isOpen, lojaId, usuario?.id, aparelhosAlvo.length]);
+  }, [escaneados, isOpen, chaveRascunho, usuario?.id, aparelhosAlvo.length]);
 
   const dispararFlash = (cor: FlashColor) => {
     setFlashColor(cor);
@@ -261,7 +269,15 @@ export function ConferenciaEstoqueModal({
     }
 
     // Caso 3: Não encontrado no estoque ativo (Sobrando / Fora)
-    toast.warning(`⚠️ Código "${clean}" não consta no estoque ativo.`);
+    const deOutroCofre = foraDoEscopo ? (buscarCandidatos(foraDoEscopo)[0] as (AparelhoAuditoria & { cofreNome?: string }) | undefined) : undefined;
+    if (deOutroCofre) {
+      toast.warning(
+        `⚠️ ${deOutroCofre.modelo} ${deOutroCofre.capacidade || ''} ${deOutroCofre.cor || ''} está registrado em "${deOutroCofre.cofreNome || 'outro cofre'}", não aqui. Veja em Cofres › Quem mexeu.`,
+        { duration: 9000 }
+      );
+    } else {
+      toast.warning(`⚠️ Código "${clean}" não consta no estoque ativo.`);
+    }
     dispararFlash('red');
     triggerHaptic('erro');
     playBeepFeedback(soundEnabled);
@@ -594,7 +610,7 @@ export function ConferenciaEstoqueModal({
       }
 
       // Limpa rascunho após sucesso
-      limparRascunho(lojaId, usuario?.id);
+      limparRascunho(chaveRascunho, usuario?.id);
 
       onEstoqueAtualizado();
       onClose();
@@ -618,7 +634,7 @@ export function ConferenciaEstoqueModal({
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-sm sm:text-base text-white">Conferência de Estoque Física</h3>
+              <h3 className="font-bold text-sm sm:text-base text-white">{escopo ? `Conferência do cofre: ${escopo.nome}` : 'Conferência de Estoque Física'}</h3>
               <p className="text-[11px] text-slate-400">
                 {etapa === 'escaneamento'
                   ? 'Bipe etiquetas ou marque na lista para conferir contagem real'
@@ -660,7 +676,7 @@ export function ConferenciaEstoqueModal({
                 size="sm"
                 variant="outline"
                 onClick={() => {
-                  limparRascunho(lojaId, usuario?.id);
+                  limparRascunho(chaveRascunho, usuario?.id);
                   setRascunhoPendente(null);
                   setEscaneados([]);
                   toast.info('Rascunho anterior descartado.');
@@ -959,7 +975,7 @@ export function ConferenciaEstoqueModal({
                 onClick={() => {
                   if (confirm('Deseja limpar todos os itens bipados nesta conferência?')) {
                     setEscaneados([]);
-                    limparRascunho(lojaId, usuario?.id);
+                    limparRascunho(chaveRascunho, usuario?.id);
                   }
                 }}
                 className="text-xs text-slate-400 hover:text-white justify-center h-9"
