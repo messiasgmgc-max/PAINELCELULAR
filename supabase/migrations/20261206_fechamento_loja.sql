@@ -350,3 +350,30 @@ BEGIN
   );
 END;
 $$;
+
+-- ====================================================================
+-- Etapa 3: fechamento do dia. Uma linha por loja e dia, gravada quando o dono
+-- ou o gerente confere as vendas e fecha. Guarda quem conferiu e os totais
+-- daquele momento.
+-- ====================================================================
+
+CREATE TABLE IF NOT EXISTS public.fechamentos_dia (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  loja_id uuid NOT NULL,
+  dia date NOT NULL,
+  conferido_por text NOT NULL DEFAULT '',
+  conferido_em timestamptz NOT NULL DEFAULT now(),
+  total numeric(12,2) NOT NULL DEFAULT 0,
+  quantidade integer NOT NULL DEFAULT 0,
+  pendencias integer NOT NULL DEFAULT 0,
+  observacao text NOT NULL DEFAULT '',
+  UNIQUE (loja_id, dia)
+);
+
+ALTER TABLE public.fechamentos_dia ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Fechamento so dono e gerente" ON public.fechamentos_dia;
+CREATE POLICY "Fechamento so dono e gerente" ON public.fechamentos_dia
+  FOR ALL TO authenticated
+  USING ((loja_id = public.get_user_loja_id() AND public.pode_ver_financeiro()) OR public.eh_super_admin())
+  WITH CHECK ((loja_id = public.get_user_loja_id() AND public.pode_ver_financeiro()) OR public.eh_super_admin());

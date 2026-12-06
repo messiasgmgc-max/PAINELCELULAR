@@ -10,24 +10,26 @@ import { GlassCard } from '@/components/GlassCard';
 import { FinanceiroSecoes, type SecaoFinanceiro } from '@/components/FinanceiroTab';
 import { PainelColaborador } from '@/components/contador/PainelColaborador';
 import { PainelGestao, type SecaoGestao } from '@/components/contador/PainelGestao';
+import { SecaoFechamento } from '@/components/fechamento/SecaoFechamento';
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, erroTexto, nomeDoMes } from '@/components/contador/comum';
 import { checkIsStoreAdmin, cn } from '@/lib/utils';
 import { chaveVendedor, limitesDoMes, mesAnterior } from '@/lib/financeiro/regras';
 import { nomeNasVendas } from '@/lib/contador/regras';
 
-type SecaoLoja = SecaoFinanceiro | Exclude<SecaoGestao, 'visao'>;
+type SecaoLoja = SecaoFinanceiro | Exclude<SecaoGestao, 'visao'> | 'fechamento';
 
 const SECOES: Array<{ id: SecaoLoja; rotulo: string }> = [
   { id: 'resumo', rotulo: 'Resumo e DRE' },
   { id: 'contas', rotulo: 'Contas' },
   { id: 'caixa', rotulo: 'Caixa' },
+  { id: 'fechamento', rotulo: 'Fechamento' },
   { id: 'equipe', rotulo: 'Equipe e salários' },
   { id: 'cobrancas', rotulo: 'Pedidos e pagamentos' },
   { id: 'comissoes', rotulo: 'Comissões' },
 ];
 
-/** Contas e Caixa mostram o que está em aberto hoje: o mês escolhido não muda nada nelas. */
-const SECOES_SEM_MES: SecaoLoja[] = ['contas', 'caixa'];
+/** Contas e Caixa mostram o que está em aberto hoje, e o Fechamento escolhe o próprio dia: o mês não muda nada nelas. */
+const SECOES_SEM_MES: SecaoLoja[] = ['contas', 'caixa', 'fechamento'];
 
 function Carregando() {
   return (
@@ -124,7 +126,9 @@ function GerenciarLoja({
         )}
       </div>
 
-      {secaoGestao ? (
+      {secao === 'fechamento' ? (
+        <SecaoFechamento />
+      ) : secaoGestao ? (
         <PainelGestao contador={contador} dados={dados} mes={mes} secao={secaoGestao} onMudarSecao={mudarSecaoGestao} />
       ) : (
         <FinanceiroSecoes

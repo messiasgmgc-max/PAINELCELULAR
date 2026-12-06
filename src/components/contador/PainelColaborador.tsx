@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { formatarReais, numeroSeguro } from '@/lib/dashboard/resumo';
 import { DIAS_DA_SEMANA, nomeNasVendas, type Beneficio, type Dica, type Solicitacao } from '@/lib/contador/regras';
 import { LancarVenda } from '@/components/vendas/LancarVenda';
+import { MinhasVendasHoje } from '@/components/fechamento/MinhasVendasHoje';
 import type { Contador, DadosColaborador } from '@/hooks/useContador';
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, Kpi, LinhaCobranca, ModalNovoPedido, Vazio, comAviso, dataBr, nomeDoMes } from './comum';
 
@@ -54,6 +55,7 @@ export function PainelColaborador({ contador, dados, acoes }: { contador: Contad
   const [novoPedido, setNovoPedido] = useState(false);
   const [verTodos, setVerTodos] = useState(false);
   const [lancando, setLancando] = useState(false);
+  const [vendasLancadas, setVendasLancadas] = useState(0);
 
   if (dados.semFicha || !dados.colaborador || !dados.desempenho) {
     return (
@@ -106,6 +108,8 @@ export function PainelColaborador({ contador, dados, acoes }: { contador: Contad
         <Kpi titulo="A receber" valor={formatarReais(totalAReceber)} detalhe={aReceber[0] ? `Próximo: ${dataBr(aReceber[0].vencimento)}` : 'Nada agendado'} tom="ambar" />
         <Kpi titulo="Recebido no mês" valor={formatarReais(recebidoNoMes)} detalhe={aguardando.length > 0 ? `${aguardando.length} pedido(s) aguardando resposta` : 'Nenhum pedido pendente'} tom="violeta" />
       </div>
+
+      <MinhasVendasHoje versao={vendasLancadas} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <GlassCard className="rounded-2xl p-4 sm:p-6 lg:col-span-2">
@@ -245,7 +249,10 @@ export function PainelColaborador({ contador, dados, acoes }: { contador: Contad
           vendedor={nomeNasVendas(c)}
           comissao={{ percentual: d.percentualComissao, base: d.baseComissao }}
           onClose={() => setLancando(false)}
-          onLancada={contador.recarregar}
+          onLancada={() => {
+            setVendasLancadas((n) => n + 1);
+            contador.recarregar();
+          }}
         />
       )}
     </div>
