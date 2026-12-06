@@ -4,13 +4,14 @@
  * Guardamos só o que foi tirado: ficha nova já nasce podendo tudo e o dono tira o que quiser.
  */
 
-export const ACOES_MINHA_AREA = ['transferir', 'conferir', 'consultar'] as const;
+export const ACOES_MINHA_AREA = ['transferir', 'conferir', 'consultar', 'entrada'] as const;
 export type AcaoMinhaArea = (typeof ACOES_MINHA_AREA)[number];
 
 export const ROTULO_ACAO: Record<AcaoMinhaArea, string> = {
   transferir: 'Levar para outro cofre',
   conferir: 'Conferir cofre',
   consultar: 'Consultar estoque',
+  entrada: 'Dar entrada de aparelho',
 };
 
 export const CHAVE_MINHA_AREA = 'minha_area';

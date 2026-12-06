@@ -279,6 +279,24 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: true, colaborador: data });
       }
 
+      case 'definir_metas': {
+        const negado = soGestao();
+        if (negado) return negado;
+        const metas = Array.isArray(body.metas) ? (body.metas as Array<{ id?: unknown; meta?: unknown }>) : [];
+        if (metas.length === 0 || metas.length > 200) return erro('Nenhuma meta para salvar.');
+        const validas = metas.map((m) => ({ id: typeof m.id === 'string' ? m.id : '', meta: numero(m.meta || 0) }));
+        if (validas.some((m) => !m.id || !(m.meta >= 0))) return erro('Meta inválida.');
+        for (const m of validas) {
+          const { error } = await supabaseAdmin
+            .from('equipe_colaboradores')
+            .update({ meta_mensal: m.meta, updated_at: new Date().toISOString() })
+            .eq('id', m.id)
+            .eq('loja_id', lojaId);
+          if (error) throw error;
+        }
+        return NextResponse.json({ ok: true, salvas: validas.length });
+      }
+
       case 'remover_colaborador': {
         const negado = soGestao();
         if (negado) return negado;
