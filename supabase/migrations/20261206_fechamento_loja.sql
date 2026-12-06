@@ -15,7 +15,11 @@
 -- ====================================================================
 
 ALTER TABLE public.vendas
-  ADD COLUMN IF NOT EXISTS anexos jsonb NOT NULL DEFAULT '[]'::jsonb;
+  ADD COLUMN IF NOT EXISTS anexos jsonb DEFAULT '[]'::jsonb;
+
+-- Sem NOT NULL de propósito: registrar_venda_atomica monta a linha com
+-- jsonb_populate_record, que grava NULL no que não vem no JSON (não usa o DEFAULT).
+ALTER TABLE public.vendas ALTER COLUMN anexos DROP NOT NULL;
 
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('vendas-anexos', 'vendas-anexos', false)
@@ -184,7 +188,8 @@ BEGIN
         'valorJuros', 0,
         'historicoAbatimentos', '[]'::jsonb,
         'dados_cliente_pendente', false,
-        'taxa_cartao', 0
+        'taxa_cartao', 0,
+        'anexos', '[]'::jsonb
       ) || v_payload
     )).*
     RETURNING * INTO v_venda;

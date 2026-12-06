@@ -82,6 +82,11 @@ export function montarArgumentosVenda(p: ParametrosVendaAtomica): Record<string,
   if (vendaPayload.taxa_cartao === null || vendaPayload.taxa_cartao === undefined) {
     vendaPayload.taxa_cartao = 0;
   }
+  // Venda nova nasce sem fotos. A função do banco monta a linha a partir deste JSON e
+  // grava NULL no que não vier, sem usar o DEFAULT da coluna (mesmo caso da taxa_cartao).
+  if (!p.vendaId && !Array.isArray((vendaPayload as Record<string, unknown>).anexos)) {
+    (vendaPayload as Record<string, unknown>).anexos = [];
+  }
 
   return {
     p_venda: vendaPayload,
