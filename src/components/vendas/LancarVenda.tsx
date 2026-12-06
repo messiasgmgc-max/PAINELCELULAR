@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AlertTriangle, Camera, Check, ChevronLeft, ChevronRight, Minus, Plus, Search, Trash2, UserPlus } from 'lucide-react';
+import { AlertTriangle, Camera, Check, ChevronLeft, ChevronRight, ExternalLink, Loader2, Minus, Plus, Search, Send, Trash2, UserPlus } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/hooks/useAuth';
 import { useAparelhos } from '@/hooks/useAparelhos';
@@ -12,6 +12,7 @@ import { cn, getAparelhoCodigo } from '@/lib/utils';
 import { filtrarESortearAparelhos } from '@/lib/buscaEstoque';
 import { estaNoEstoque, type EstadoCicloAparelho } from '@/lib/estoque/ciclo';
 import { formatarReais } from '@/lib/dashboard/resumo';
+import { reduzirImagemParaEnvio } from '@/lib/imagens/reduzirImagem';
 import { lerValorDigitado, type BaseComissao } from '@/lib/financeiro/regras';
 import { restante, somaPagamentos, type PagamentoPdv } from '@/lib/pdv/pagamentos';
 import { ErroVenda, registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
@@ -51,10 +52,63 @@ let contador = 0;
 const novoId = () => `${Date.now()}-${++contador}`;
 
 interface Resultado {
+  id: string;
   numero: string;
   valor: number;
   comissao: number;
-  avisos: string[];
+}
+
+type SituacaoRecibo = 'enviado' | 'sem_contato' | 'falhou' | 'nao_pedido';
+type EstadoRecibo = { fase: 'enviando' } | { fase: 'erro' } | { fase: 'pronto'; whatsapp: SituacaoRecibo; email: SituacaoRecibo; link: string };
+
+async function cabecalhosAutenticados(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+/** Foto de celular tem vários MB: reduz antes de subir. Se não der, vai a original. */
+async function fotoLeve(arquivo: File): Promise<File> {
+  if (!arquivo.type.startsWith('image/')) return arquivo;
+  try {
+    const dataUrl = await reduzirImagemParaEnvio(arquivo, 1800, 0.82);
+    const blob = await (await fetch(dataUrl)).blob();
+    if (blob.size >= arquivo.size) return arquivo;
+    return new File([blob], arquivo.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch {
+    return arquivo;
+  }
+}
+
+/** Pede ao servidor para gerar o recibo e mandar ao WhatsApp e ao e-mail do cliente. */
+export async function enviarRecibo(vendaId: string): Promise<EstadoRecibo> {
+  try {
+    const res = await fetch('/api/vendas/recibo', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(await cabecalhosAutenticados()) },
+      body: JSON.stringify({ vendaId }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.ok) return { fase: 'erro' };
+    return { fase: 'pronto', whatsapp: json.whatsapp, email: json.email, link: json.link };
+  } catch {
+    return { fase: 'erro' };
+  }
+}
+
+function textoDoRecibo(r: EstadoRecibo): { texto: string; tom: 'ok' | 'aviso' | 'neutro' } {
+  if (r.fase === 'enviando') return { texto: 'Gerando e enviando o recibo ao cliente...', tom: 'neutro' };
+  if (r.fase === 'erro') return { texto: 'Não foi possível gerar o recibo agora. Toque em reenviar.', tom: 'aviso' };
+  const enviados = [r.whatsapp === 'enviado' ? 'WhatsApp' : '', r.email === 'enviado' ? 'e-mail' : ''].filter(Boolean);
+  const falhas = [r.whatsapp === 'falhou' ? 'WhatsApp' : '', r.email === 'falhou' ? 'e-mail' : ''].filter(Boolean);
+  const faltas = [r.whatsapp === 'sem_contato' ? 'telefone' : '', r.email === 'sem_contato' ? 'e-mail' : ''].filter(Boolean);
+  const partes: string[] = [];
+  if (enviados.length > 0) partes.push(`Recibo enviado no ${enviados.join(' e no ')} do cliente.`);
+  if (falhas.length > 0) partes.push(`Não foi pelo ${falhas.join(' nem pelo ')}.`);
+  if (faltas.length > 0) partes.push(`Cliente sem ${faltas.join(' e sem ')} no cadastro.`);
+  if (enviados.length === 0) partes.push('Abra o recibo e entregue ou mande o link.');
+  return { texto: partes.join(' '), tom: enviados.length > 0 && falhas.length === 0 ? 'ok' : 'aviso' };
 }
 
 export async function enviarFoto(vendaId: string, tipo: TipoAnexo, arquivo: File): Promise<string | null> {
@@ -63,7 +117,7 @@ export async function enviarFoto(vendaId: string, tipo: TipoAnexo, arquivo: File
   const corpo = new FormData();
   corpo.append('vendaId', vendaId);
   corpo.append('tipo', tipo);
-  corpo.append('arquivo', arquivo);
+  corpo.append('arquivo', await fotoLeve(arquivo));
   const res = await fetch('/api/vendas/anexos', { method: 'POST', body: corpo, credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : undefined });
   const json = await res.json().catch(() => ({}));
   return res.ok && json?.ok ? null : json?.error || 'Não foi possível guardar a foto.';
@@ -99,6 +153,9 @@ export function LancarVenda({
   const [garantiaDias, setGarantiaDias] = useState<number | undefined>();
   const [salvando, setSalvando] = useState(false);
   const [resultado, setResultado] = useState<Resultado | null>(null);
+  const [avisos, setAvisos] = useState<string[]>([]);
+  const [guardandoFotos, setGuardandoFotos] = useState(false);
+  const [recibo, setRecibo] = useState<EstadoRecibo>({ fase: 'enviando' });
   const totalAnterior = useRef(0);
 
   const lojaId = usuario?.lojaId || null;
@@ -232,33 +289,47 @@ export function LancarVenda({
         observacao: 'Venda lançada pelo vendedor',
       });
       const salva = r.venda as { id: string; valor?: number; lucro?: number; clienteId?: string | null; clienteNome?: string | null; dataPagamento?: string | null };
-      const avisos: string[] = [];
-
-      // A venda já está gravada: fotos e garantia que falharem viram aviso, não erro.
-      for (const { tipo, titulo } of FOTOS) {
-        const arquivo = fotos[tipo];
-        if (!arquivo) {
-          // O termo só é cobrado quando há celular na venda (acessório não tem garantia assinada).
-          if (tipo !== 'termo' || itens.some((i) => i.categoria === 'aparelho')) avisos.push(`Faltou a foto: ${titulo.toLowerCase()}.`);
-          continue;
-        }
-        const erro = await enviarFoto(salva.id, tipo, arquivo).catch(() => 'Não foi possível guardar a foto.');
-        if (erro) avisos.push(`${titulo}: ${erro}`);
-      }
-
-      const garantias = garantiasDaVenda({ ...salva, loja_id: lojaId as string }, itens, garantiaDias);
-      if (garantias.length > 0) {
-        const { error } = await supabase.from('garantias').insert(garantias);
-        if (error) avisos.push('A garantia não foi criada sozinha; emita na aba Garantias.');
-      }
-
-      if (aparelhoIds.length > 0) void fetchAparelhos();
+      // A venda já está gravada: a tela de sucesso aparece na hora e o resto segue por trás.
+      // Fotos, garantia e recibo que falharem viram aviso, não erro.
+      const avisar = (texto: string) => setAvisos((atual) => (atual.includes(texto) ? atual : [...atual, texto]));
+      setAvisos([]);
+      setRecibo({ fase: 'enviando' });
       setResultado({
+        id: salva.id,
         numero: salva.id.replace(/-/g, '').slice(-6).toUpperCase(),
         valor: Number(salva.valor) || total,
         comissao: comissao ? comissaoDaVenda({ valor: Number(salva.valor) || total, lucro: Number(salva.lucro) || 0 }, comissao.percentual, comissao.base) : 0,
-        avisos,
       });
+      if (aparelhoIds.length > 0) void fetchAparelhos();
+
+      void enviarRecibo(salva.id).then(setRecibo);
+
+      setGuardandoFotos(true);
+      void Promise.all(
+        FOTOS.map(async ({ tipo, titulo }) => {
+          const arquivo = fotos[tipo];
+          if (!arquivo) {
+            // O termo só é cobrado quando há celular na venda (acessório não tem garantia assinada).
+            if (tipo !== 'termo' || itens.some((i) => i.categoria === 'aparelho')) avisar(`Faltou a foto: ${titulo.toLowerCase()}.`);
+            return;
+          }
+          const erro = await enviarFoto(salva.id, tipo, arquivo).catch(() => 'Não foi possível guardar a foto.');
+          if (erro) avisar(`${titulo}: ${erro}`);
+        })
+      ).finally(() => {
+        setGuardandoFotos(false);
+        onLancada?.();
+      });
+
+      const garantias = garantiasDaVenda({ ...salva, loja_id: lojaId as string }, itens, garantiaDias);
+      if (garantias.length > 0) {
+        void supabase
+          .from('garantias')
+          .insert(garantias)
+          .then(({ error }) => {
+            if (error) avisar('A garantia não foi criada sozinha; emita na aba Garantias.');
+          });
+      }
       onLancada?.();
     } catch (err) {
       toast.error(err instanceof ErroVenda || err instanceof Error ? err.message : 'Não foi possível lançar a venda.');
@@ -285,9 +356,41 @@ export function LancarVenda({
             <p className="text-xl font-bold text-emerald-400 tabular-nums">{formatarReais(resultado.comissao)}</p>
           </div>
         )}
-        {resultado.avisos.length > 0 && (
+        {(() => {
+          const r = textoDoRecibo(recibo);
+          return (
+            <div className={cn('rounded-2xl border p-3 space-y-2', r.tom === 'ok' ? 'border-emerald-500/30 bg-emerald-500/10' : r.tom === 'aviso' ? 'border-amber-500/30 bg-amber-500/10' : 'border-slate-700 bg-slate-800/40')}>
+              <p className="text-xs text-slate-200 flex gap-2">
+                {recibo.fase === 'enviando' ? <Loader2 className="w-3.5 h-3.5 shrink-0 mt-0.5 animate-spin" /> : r.tom === 'ok' ? <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-400" /> : <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400" />}
+                {r.texto}
+              </p>
+              {recibo.fase !== 'enviando' && (
+                <div className="flex flex-wrap gap-2">
+                  <a className={cn(BOTAO_SECUNDARIO, 'h-9 px-3')} href={recibo.fase === 'pronto' ? recibo.link : `/recibo/${resultado.id}`} target="_blank" rel="noreferrer">
+                    <ExternalLink className="w-4 h-4" /> Abrir recibo
+                  </a>
+                  <button
+                    className={cn(BOTAO_SECUNDARIO, 'h-9 px-3')}
+                    onClick={() => {
+                      setRecibo({ fase: 'enviando' });
+                      void enviarRecibo(resultado.id).then(setRecibo);
+                    }}
+                  >
+                    <Send className="w-4 h-4" /> Reenviar
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+        {guardandoFotos && (
+          <p className="text-xs text-slate-400 flex items-center gap-2">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Guardando as fotos... pode fechar, elas continuam subindo.
+          </p>
+        )}
+        {avisos.length > 0 && (
           <ul className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-1 text-xs text-amber-200">
-            {resultado.avisos.map((a) => (
+            {avisos.map((a) => (
               <li key={a} className="flex gap-2">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" /> {a}
               </li>
