@@ -79,6 +79,27 @@ export function regraDoCofre(c: Cofre): string {
 }
 
 /**
+ * Regra digitada pelo lojista ("da linha" / "até a linha"), pronta para gravar. Os dois campos
+ * vazios = cofre sem regra: guarda qualquer coisa e nada é apontado como fora do lugar.
+ */
+export function validarRegraCofre(
+  de: string,
+  ate: string
+): { ok: true; iphone_de: number | null; iphone_ate: number | null } | { ok: false; erro: string } {
+  const ler = (texto: string): number | null | 'erro' => {
+    const limpo = String(texto ?? '').trim();
+    if (!limpo) return null;
+    if (!/^\d{1,2}$/.test(limpo) || Number(limpo) < 1) return 'erro';
+    return Number(limpo);
+  };
+  const iphone_de = ler(de);
+  const iphone_ate = ler(ate);
+  if (iphone_de === 'erro' || iphone_ate === 'erro') return { ok: false, erro: 'Na regra, use só o número da linha do iPhone (ex.: 13). Deixe vazio para não ter regra.' };
+  if (iphone_de != null && iphone_ate != null && iphone_de > iphone_ate) return { ok: false, erro: 'Na regra, a primeira linha não pode ser maior que a última.' };
+  return { ok: true, iphone_de, iphone_ate };
+}
+
+/**
  * Cofre onde a unidade deveria estar pela regra das linhas de iPhone. null quando ela não é
  * iPhone, é acessório, ou nenhum cofre ativo tem regra que a cubra.
  */

@@ -21,6 +21,7 @@ import {
   resumoPorCofre,
   unidadesDoCofre,
   validarNomeCofre,
+  validarRegraCofre,
   type Cofre,
   type UnidadeNoCofre,
 } from '@/lib/estoque/cofres';
@@ -81,7 +82,7 @@ export function CofresModal({
   const [carregando, setCarregando] = useState(true);
   const [semMigration, setSemMigration] = useState(false);
   const [nomeNovo, setNomeNovo] = useState('');
-  const [editando, setEditando] = useState<{ id: string; nome: string } | null>(null);
+  const [editando, setEditando] = useState<{ id: string; nome: string; de: string; ate: string } | null>(null);
   const [gravando, setGravando] = useState(false);
 
   // Transferência
@@ -197,8 +198,14 @@ export function CofresModal({
     if (!editando || !lojaId) return;
     const v = validarNomeCofre(editando.nome, cofres, editando.id);
     if (!v.ok) return toast.error(v.erro);
-    const { error } = await supabase.from('estoque_cofres').update({ nome: v.nome }).eq('id', editando.id).eq('loja_id', lojaId);
-    if (error) return toast.error('Não foi possível renomear.');
+    const regra = validarRegraCofre(editando.de, editando.ate);
+    if (!regra.ok) return toast.error(regra.erro);
+    const { error } = await supabase
+      .from('estoque_cofres')
+      .update({ nome: v.nome, iphone_de: regra.iphone_de, iphone_ate: regra.iphone_ate })
+      .eq('id', editando.id)
+      .eq('loja_id', lojaId);
+    if (error) return toast.error('Não foi possível salvar o cofre.');
     setEditando(null);
     carregarCofres();
   };
@@ -329,11 +336,25 @@ export function CofresModal({
                         <li key={l.id} className="rounded-2xl border border-slate-700 bg-slate-800/40 p-3 flex flex-col sm:flex-row sm:items-center gap-3">
                           <div className="min-w-0 flex-1">
                             {editando?.id === l.id ? (
-                              <div className="flex gap-2">
-                                <input className={CAMPO} value={editando.nome} onChange={(e) => setEditando({ id: l.id, nome: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && renomear()} autoFocus />
-                                <button className={BOTAO_PRIMARIO} onClick={renomear}>
-                                  <Check className="w-4 h-4" />
-                                </button>
+                              <div className="space-y-2">
+                                <input className={CAMPO} aria-label="Nome do cofre" value={editando.nome} onChange={(e) => setEditando({ ...editando, nome: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && renomear()} autoFocus />
+                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+                                  <span>Guarda iPhones da linha</span>
+                                  <input className={cn(CAMPO, 'w-16 text-center')} aria-label="Da linha" inputMode="numeric" placeholder="-" maxLength={2} value={editando.de} onChange={(e) => setEditando({ ...editando, de: e.target.value.replace(/\D/g, '') })} onKeyDown={(e) => e.key === 'Enter' && renomear()} />
+                                  <span>até a</span>
+                                  <input className={cn(CAMPO, 'w-16 text-center')} aria-label="Até a linha" inputMode="numeric" placeholder="-" maxLength={2} value={editando.ate} onChange={(e) => setEditando({ ...editando, ate: e.target.value.replace(/\D/g, '') })} onKeyDown={(e) => e.key === 'Enter' && renomear()} />
+                                </div>
+                                <p className="text-[11px] text-slate-400">
+                                  Regra opcional, você decide. Vazio dos dois lados = sem regra: o cofre guarda qualquer coisa e nada é avisado como fora do lugar.
+                                </p>
+                                <div className="flex gap-2">
+                                  <button className={BOTAO_PRIMARIO} onClick={renomear}>
+                                    <Check className="w-4 h-4" /> Salvar
+                                  </button>
+                                  <button className={BOTAO_NEUTRO} onClick={() => setEditando(null)}>
+                                    Cancelar
+                                  </button>
+                                </div>
                               </div>
                             ) : (
                               <>
@@ -347,7 +368,7 @@ export function CofresModal({
                                   {l.regra ? ` · guarda ${l.regra}` : ''}
                                 </p>
                                 {l.foraDoLugar > 0 && (
-                                  <p className="text-[11px] font-semibold text-amber-400">{l.foraDoLugar} aparelho(s) aqui deveriam estar em outro cofre</p>
+                                  <p className="text-[11px] font-semibold text-amber-400">{l.foraDoLugar} aparelho(s) aqui são de outro cofre, pela regra que a loja definiu</p>
                                 )}
                               </>
                             )}
@@ -361,7 +382,12 @@ export function CofresModal({
                             </button>
                             {l.id !== SEM_COFRE && l.ativo && (
                               <>
-                                <button className={cn(BOTAO_NEUTRO, 'px-2.5')} aria-label={`Renomear ${l.nome}`} onClick={() => setEditando({ id: l.id, nome: l.nome })}>
+                                <button className={cn(BOTAO_NEUTRO, 'px-2.5')} aria-label={`Editar ${l.nome}`}
+                                  onClick={() => {
+                                    const c = cofres.find((x) => x.id === l.id);
+                                    setEditando({ id: l.id, nome: l.nome, de: c?.iphone_de != null ? String(c.iphone_de) : '', ate: c?.iphone_ate != null ? String(c.iphone_ate) : '' });
+                                  }}
+                                >
                                   <Pencil className="w-4 h-4" />
                                 </button>
                                 <button className={cn(BOTAO_NEUTRO, 'px-2.5')} aria-label={`Desativar ${l.nome}`} onClick={() => desativar(l.id, l.nome, l.itens)}>

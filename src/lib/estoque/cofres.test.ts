@@ -11,6 +11,7 @@ import {
   resumoPorCofre,
   unidadesDoCofre,
   validarNomeCofre,
+  validarRegraCofre,
   type Cofre,
   type UnidadeNoCofre,
 } from './cofres';
@@ -126,5 +127,23 @@ describe('regra das linhas de iPhone', () => {
     assert.equal(r[0].foraDoLugar, 1);
     assert.equal(r[0].regra, 'iPhone até a linha 13');
     assert.equal(r[1].regra, 'iPhone da linha 14 para cima');
+  });
+});
+
+describe('validarRegraCofre', () => {
+  it('vazio é cofre sem regra', () => assert.deepEqual(validarRegraCofre('', ' '), { ok: true, iphone_de: null, iphone_ate: null }));
+  it('aceita só um dos lados ou os dois', () => {
+    assert.deepEqual(validarRegraCofre('', '13'), { ok: true, iphone_de: null, iphone_ate: 13 });
+    assert.deepEqual(validarRegraCofre('14', ''), { ok: true, iphone_de: 14, iphone_ate: null });
+    assert.deepEqual(validarRegraCofre('11', '13'), { ok: true, iphone_de: 11, iphone_ate: 13 });
+  });
+  it('recusa texto, zero e faixa invertida', () => {
+    assert.equal(validarRegraCofre('13 pro', '').ok, false);
+    assert.equal(validarRegraCofre('0', '').ok, false);
+    assert.equal(validarRegraCofre('15', '13').ok, false);
+  });
+  it('sem regra em nenhum cofre, nada fica fora do lugar', () => {
+    const livres: Cofre[] = [{ id: 'a', nome: 'A' }, { id: 'b', nome: 'B' }];
+    assert.equal(foraDoLugar(unidade({ id: 'x', modelo: 'iPhone 16', cofre_id: 'a' }), livres), null);
   });
 });
