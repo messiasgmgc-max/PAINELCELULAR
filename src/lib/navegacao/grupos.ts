@@ -11,7 +11,7 @@ export interface GrupoMenu {
 }
 
 export const GRUPOS_MENU: GrupoMenu[] = [
-  { id: 'inicio', rotulo: 'Início', abas: ['dashboard'] },
+  { id: 'inicio', rotulo: 'Início', abas: ['minha-area', 'dashboard'] },
   { id: 'vendas', rotulo: 'Vendas', abas: ['vendas', 'atacado', 'crediario', 'clientes'] },
   { id: 'estoque', rotulo: 'Estoque', abas: ['aparelhos', 'pecas', 'compras', 'etiquetas'] },
   { id: 'assistencia', rotulo: 'Assistência', abas: ['orders', 'agendamentos', 'garantias'] },

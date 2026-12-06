@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { AlertTriangle, Check, ChevronLeft, ChevronRight, Database, RotateCcw, Store, User } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
@@ -88,7 +88,7 @@ function GerenciarLoja({
         </div>
         {onMeuPainel && (
           <button className={cn(BOTAO_SECUNDARIO, 'self-start sm:self-auto')} onClick={onMeuPainel}>
-            <User className="w-4 h-4" /> Meu painel
+            <User className="w-4 h-4" /> Minha Área
           </button>
         )}
       </div>
@@ -156,31 +156,18 @@ function GerenciarLoja({
 }
 
 /**
- * Aba Contador: abre no painel de quem está logado (vendas, comissão, pagamentos).
- * Dono e gerente têm o botão "Gerenciar loja", com o financeiro e a equipe.
+ * Duas abas com a mesma casca:
+ *  - "minha-area": o painel de quem está logado (vendas, comissão, pagamentos, lançar venda).
+ *    É a primeira tela depois do login, para todo mundo.
+ *  - "loja" (aba Contador): o financeiro da loja e a equipe, só para dono e gerente.
  */
-export function ContadorTab({ abrirNaLoja = false }: { abrirNaLoja?: boolean }) {
+export function ContadorTab({ modo, onTrocar }: { modo: 'minha-area' | 'loja'; onTrocar: (aba: string) => void }) {
   const { usuario } = useAuth();
   const gestor = checkIsStoreAdmin(usuario);
   const [mes, setMes] = useState(() => limitesDoMes('').mes);
-  const [naLoja, setNaLoja] = useState(false);
-  const verLoja = gestor && naLoja;
+  const verLoja = gestor && modo === 'loja';
   const contador = useContador(mes, gestor && !verLoja ? 'meu' : undefined);
   const { dados } = contador;
-
-  useEffect(() => {
-    if (abrirNaLoja) setNaLoja(true);
-  }, [abrirNaLoja]);
-
-  // Dono sem ficha de colaborador não tem "meu painel": vai direto para a loja.
-  useEffect(() => {
-    if (gestor && !naLoja && dados?.papel === 'colaborador' && dados.semFicha) setNaLoja(true);
-  }, [gestor, naLoja, dados]);
-
-  const irParaMeuPainel = () => {
-    setMes(limitesDoMes('').mes);
-    setNaLoja(false);
-  };
 
   return (
     <div className="panel-shell space-y-4">
@@ -214,17 +201,32 @@ export function ContadorTab({ abrirNaLoja = false }: { abrirNaLoja?: boolean }) 
       ) : verLoja ? (
         // Ao trocar de visão, os dados da visão anterior ainda estão na tela por um instante.
         dados.papel === 'gestao' ? (
-          <GerenciarLoja contador={contador} dados={dados} mes={mes} setMes={setMes} onMeuPainel={dados.meuColaboradorId ? irParaMeuPainel : undefined} />
+          <GerenciarLoja contador={contador} dados={dados} mes={mes} setMes={setMes} onMeuPainel={dados.meuColaboradorId ? () => onTrocar('minha-area') : undefined} />
         ) : (
           <Carregando />
         )
+      ) : dados.papel === 'colaborador' && dados.semFicha && gestor ? (
+        <GlassCard className="rounded-2xl text-center space-y-3">
+          <div>
+            <p className="font-semibold text-foreground">Você ainda não tem ficha de colaborador</p>
+            <p className="text-sm text-muted-foreground">Cadastre-se em Equipe com o e-mail do seu login para ver aqui as suas vendas e a sua comissão.</p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button className={BOTAO_PRIMARIO} onClick={() => onTrocar('contador')}>
+              <Store className="w-4 h-4" /> Gerenciar loja
+            </button>
+            <button className={BOTAO_SECUNDARIO} onClick={() => onTrocar('dashboard')}>
+              Abrir o Dashboard
+            </button>
+          </div>
+        </GlassCard>
       ) : dados.papel === 'colaborador' ? (
         <PainelColaborador
           contador={contador}
           dados={dados}
           acoes={
             gestor ? (
-              <button className={BOTAO_SECUNDARIO} onClick={() => setNaLoja(true)}>
+              <button className={BOTAO_SECUNDARIO} onClick={() => onTrocar('contador')}>
                 <Store className="w-4 h-4" /> Gerenciar loja
               </button>
             ) : undefined
