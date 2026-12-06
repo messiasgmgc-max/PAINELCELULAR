@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { guardarPreselecaoEtiquetas } from '@/lib/etiquetas/pendentes';
+import { urlDoContador } from '@/lib/contador/url';
 import { usePathname, useRouter } from 'next/navigation';
 import { cn, checkIsSuperAdmin, checkIsVendedor, formatarNomeLojaAbreviado } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -140,6 +141,11 @@ export default function Home() {
   };
 
   const handleTabChange = (tabId: string) => {
+    // O Contador é um painel à parte (contador.phonecenter.tech ou /contador).
+    if (tabId === 'contador') {
+      window.location.assign(urlDoContador());
+      return;
+    }
     // Vendedor não pode alternar para abas administrativas
     if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro', 'compras', 'relatorios'].includes(tabId)) {
       return;
