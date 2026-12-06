@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {
   SEM_COFRE,
   acharUnidadePorCodigo,
+  cofreEsperado,
   cofreIdParaGravar,
+  foraDoLugar,
+  linhaDoIphone,
   planejarTransferencia,
   resumoPorCofre,
   unidadesDoCofre,
@@ -37,8 +40,8 @@ describe('resumoPorCofre', () => {
     assert.deepEqual(r.map((l) => l.id), ['c1', 'c2', SEM_COFRE]);
   });
   it('conta só o que está no estoque e multiplica o lote', () => {
-    assert.deepEqual(r[0], { id: 'c1', nome: 'Cofre 1', ativo: true, itens: 2, unidades: 2, custo: 4000, venda: 6000 });
-    assert.deepEqual(r[2], { id: SEM_COFRE, nome: 'Sem cofre', ativo: true, itens: 2, unidades: 11, custo: 2050, venda: 3300 });
+    assert.deepEqual(r[0], { id: 'c1', nome: 'Cofre 1', ativo: true, itens: 2, unidades: 2, custo: 4000, venda: 6000, foraDoLugar: 0, regra: '' });
+    assert.deepEqual(r[2], { id: SEM_COFRE, nome: 'Sem cofre', ativo: true, itens: 2, unidades: 11, custo: 2050, venda: 3300, foraDoLugar: 0, regra: '' });
   });
   it('cofre inativo com unidade dentro continua aparecendo', () => {
     const comAntigo = resumoPorCofre(cofres, [unidade({ id: 'x', cofre_id: 'c3' })]);
@@ -90,5 +93,38 @@ describe('planejarTransferencia', () => {
   it('tirar do cofre grava vazio', () => {
     assert.equal(cofreIdParaGravar(SEM_COFRE), null);
     assert.equal(cofreIdParaGravar('c1'), 'c1');
+  });
+});
+
+describe('regra das linhas de iPhone', () => {
+  const salas: Cofre[] = [
+    { id: 's1202', nome: '1202', ordem: 1, iphone_ate: 13 },
+    { id: 's1406', nome: '1406', ordem: 2, iphone_de: 14 },
+  ];
+  it('lê a linha do modelo', () => {
+    assert.equal(linhaDoIphone('iPhone 13 Pro Max'), 13);
+    assert.equal(linhaDoIphone('Apple iPhone 16'), 16);
+    assert.equal(linhaDoIphone('iPhone XR'), 10);
+    assert.equal(linhaDoIphone('iPhone SE 2'), 8);
+    assert.equal(linhaDoIphone('MacBook Pro M1 Pro'), null);
+  });
+  it('até o 13 Pro Max fica no 1202 e do 14 para cima no 1406', () => {
+    assert.equal(cofreEsperado({ modelo: 'iPhone 13 Pro Max' }, salas)?.id, 's1202');
+    assert.equal(cofreEsperado({ modelo: 'iPhone 11' }, salas)?.id, 's1202');
+    assert.equal(cofreEsperado({ modelo: 'iPhone 14' }, salas)?.id, 's1406');
+    assert.equal(cofreEsperado({ modelo: 'iPhone 17 Pro Max' }, salas)?.id, 's1406');
+  });
+  it('acessório e o que não é iPhone não têm cofre esperado', () => {
+    assert.equal(cofreEsperado({ modelo: 'Capa iPhone 15', categoria: 'acessorio' }, salas), null);
+    assert.equal(cofreEsperado({ modelo: 'MacBook Pro' }, salas), null);
+  });
+  it('aponta quem está no cofre errado; sem cofre não conta', () => {
+    assert.equal(foraDoLugar(unidade({ id: 'x', modelo: 'iPhone 16 Pro Max', cofre_id: 's1202' }), salas)?.id, 's1406');
+    assert.equal(foraDoLugar(unidade({ id: 'y', modelo: 'iPhone 16 Pro Max', cofre_id: 's1406' }), salas), null);
+    assert.equal(foraDoLugar(unidade({ id: 'z', modelo: 'iPhone 16 Pro Max' }), salas), null);
+    const r = resumoPorCofre(salas, [unidade({ id: 'x', modelo: 'iPhone 16 Pro Max', cofre_id: 's1202' })]);
+    assert.equal(r[0].foraDoLugar, 1);
+    assert.equal(r[0].regra, 'iPhone até a linha 13');
+    assert.equal(r[1].regra, 'iPhone da linha 14 para cima');
   });
 });
