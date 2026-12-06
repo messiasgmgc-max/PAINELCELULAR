@@ -8,8 +8,6 @@ import {
   ArrowUpCircle,
   Banknote,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Database,
   Lock,
   Pencil,
@@ -18,14 +16,12 @@ import {
   RotateCcw,
   Trash2,
   Unlock,
-  Wallet,
   X,
 } from 'lucide-react';
-import { useAuth } from '@/hooks/useAuth';
 import { useFinanceiro, type NovoLancamento } from '@/hooks/useFinanceiro';
 import { GlassCard } from '@/components/GlassCard';
 import { ModalPortal } from '@/components/ModalPortal';
-import { canViewFinancials, cn } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { formatarReais } from '@/lib/dashboard/resumo';
 import {
   CATEGORIAS_DESPESA,
@@ -39,26 +35,17 @@ import {
   fluxoProjetado,
   lerValorDigitado,
   limitesDoMes,
-  mesAnterior,
   resumoContas,
   situacaoLancamento,
   valorEfetivo,
   type BaseComissao,
-  type ComissaoVendedor,
   type Lancamento,
   type SituacaoLancamento,
   type TipoLancamento,
 } from '@/lib/financeiro/regras';
 
-type Secao = 'resumo' | 'contas' | 'caixa' | 'comissoes';
-type Financeiro = ReturnType<typeof useFinanceiro>;
-
-const SECOES: Array<{ id: Secao; rotulo: string }> = [
-  { id: 'resumo', rotulo: 'Resumo & DRE' },
-  { id: 'contas', rotulo: 'Contas' },
-  { id: 'caixa', rotulo: 'Caixa' },
-  { id: 'comissoes', rotulo: 'Comissões' },
-];
+export type SecaoFinanceiro = 'resumo' | 'contas' | 'caixa' | 'comissoes';
+export type Financeiro = ReturnType<typeof useFinanceiro>;
 
 const ROTULO_FORMA: Record<string, string> = {
   pix: 'PIX',
@@ -140,66 +127,28 @@ function Kpi({ titulo, valor, detalhe, tom }: { titulo: string; valor: string; d
 }
 
 // ---------------------------------------------------------------------------
-// Aba
+// Seções (quem escolhe a seção e o mês é o ContadorTab)
 // ---------------------------------------------------------------------------
 
-export function FinanceiroTab() {
-  const { usuario } = useAuth();
-  const [secao, setSecao] = useState<Secao>('resumo');
-  const [mes, setMes] = useState(() => limitesDoMes('').mes);
-  const fin = useFinanceiro(mes);
-
-  if (!canViewFinancials(usuario)) {
-    return (
-      <div className="panel-shell">
-        <GlassCard className="rounded-2xl text-center">
-          <Lock className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
-          <p className="font-semibold text-foreground">Financeiro restrito</p>
-          <p className="text-sm text-muted-foreground">Só o dono e os gerentes da loja acessam o financeiro.</p>
-        </GlassCard>
-      </div>
-    );
-  }
-
-  const mesAtual = fin.hoje.slice(0, 7);
-
+export function FinanceiroSecoes({
+  fin,
+  secao,
+  mes,
+  onMudarSecao,
+  acaoComissoes,
+  avisoVendedor,
+}: {
+  fin: Financeiro;
+  secao: SecaoFinanceiro;
+  mes: string;
+  onMudarSecao: (secao: SecaoFinanceiro) => void;
+  /** Botão extra no topo de Comissões (fechar o mês). */
+  acaoComissoes?: ReactNode;
+  /** Aviso embaixo do nome do vendedor em Comissões (ex.: sem ficha). */
+  avisoVendedor?: (vendedor: string) => string | null;
+}) {
   return (
-    <div className="panel-shell space-y-4">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div className="scroll-row pb-1">
-          {SECOES.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => setSecao(s.id)}
-              className={cn(
-                'h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer',
-                secao === s.id
-                  ? 'bg-cyan-500/15 text-cyan-500 border-cyan-500/40'
-                  : 'bg-background/40 text-muted-foreground border-border hover:text-foreground'
-              )}
-            >
-              {s.rotulo}
-            </button>
-          ))}
-        </div>
-        {(secao === 'resumo' || secao === 'comissoes') && (
-          <div className="flex items-center gap-2 self-start lg:self-auto">
-            <button onClick={() => setMes(mesAnterior(mes))} aria-label="Mês anterior" className={cn(BOTAO_SECUNDARIO, 'px-2.5')}>
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="min-w-[10.5rem] text-center text-sm font-bold text-foreground">{nomeDoMes(mes)}</span>
-            <button
-              onClick={() => setMes(mesAnterior(mes, -1))}
-              disabled={mes >= mesAtual}
-              aria-label="Próximo mês"
-              className={cn(BOTAO_SECUNDARIO, 'px-2.5')}
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
-      </div>
-
+    <>
       {fin.migrationPendente ? (
         <GlassCard className="rounded-2xl border border-amber-500/40">
           <div className="flex items-start gap-3">
@@ -232,13 +181,13 @@ export function FinanceiroTab() {
         </div>
       ) : (
         <>
-          {secao === 'resumo' && <SecaoResumo fin={fin} mes={mes} onVerContas={() => setSecao('contas')} />}
+          {secao === 'resumo' && <SecaoResumo fin={fin} mes={mes} onVerContas={() => onMudarSecao('contas')} />}
           {secao === 'contas' && <SecaoContas fin={fin} />}
           {secao === 'caixa' && <SecaoCaixa fin={fin} />}
-          {secao === 'comissoes' && <SecaoComissoes fin={fin} mes={mes} />}
+          {secao === 'comissoes' && <SecaoComissoes fin={fin} mes={mes} acao={acaoComissoes} avisoVendedor={avisoVendedor} />}
         </>
       )}
-    </div>
+    </>
   );
 }
 
@@ -938,15 +887,12 @@ function SecaoCaixa({ fin }: { fin: Financeiro }) {
 // Comissões
 // ---------------------------------------------------------------------------
 
-function SecaoComissoes({ fin, mes }: { fin: Financeiro; mes: string }) {
+function SecaoComissoes({ fin, mes, acao, avisoVendedor }: { fin: Financeiro; mes: string; acao?: ReactNode; avisoVendedor?: (vendedor: string) => string | null }) {
   const { inicio, fim } = limitesDoMes(mes);
   const comissoes = useMemo(() => calcularComissoes(fin.vendasMes, fin.regras, inicio, fim), [fin.vendasMes, fin.regras, inicio, fim]);
   const total = comissoes.reduce((t, c) => t + c.comissao, 0);
   const [regra, setRegra] = useState<{ vendedor: string; percentual: string; base: BaseComissao } | null>(null);
   const [salvando, setSalvando] = useState(false);
-
-  const descricaoConta = (c: ComissaoVendedor) => `Comissão ${c.vendedor} — ${nomeDoMes(mes)}`;
-  const jaLancada = (c: ComissaoVendedor) => fin.lancamentos.some((l) => l.tipo === 'pagar' && l.descricao === descricaoConta(c));
 
   const salvarRegra = async () => {
     if (!regra) return;
@@ -964,32 +910,14 @@ function SecaoComissoes({ fin, mes }: { fin: Financeiro; mes: string }) {
     }
   };
 
-  const lancar = async (c: ComissaoVendedor) => {
-    setSalvando(true);
-    try {
-      await fin.criarLancamento({
-        tipo: 'pagar',
-        descricao: descricaoConta(c),
-        categoria: 'Comissões',
-        pessoa: c.vendedor,
-        valor: c.comissao,
-        vencimento: fin.hoje,
-        recorrencia: 'nenhuma',
-        observacao: `${c.percentual}% sobre ${c.base === 'lucro' ? 'o lucro' : 'o faturamento'} de ${c.quantidade} venda(s)`,
-      });
-      toast.success('Comissão lançada em Contas a pagar.');
-    } catch (err) {
-      toast.error(erroTexto(err));
-    } finally {
-      setSalvando(false);
-    }
-  };
-
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:max-w-xl">
-        <Kpi titulo="Comissões do mês" valor={formatarReais(total)} tom="azul" />
-        <Kpi titulo="Vendedores com venda" valor={String(comissoes.filter((c) => c.vendedor !== SEM_VENDEDOR).length)} tom="verde" />
+      <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:max-w-xl flex-1">
+          <Kpi titulo="Comissões do mês" valor={formatarReais(total)} tom="azul" />
+          <Kpi titulo="Vendedores com venda" valor={String(comissoes.filter((c) => c.vendedor !== SEM_VENDEDOR).length)} tom="verde" />
+        </div>
+        {acao}
       </div>
 
       <GlassCard className="rounded-2xl p-0">
@@ -1005,16 +933,19 @@ function SecaoComissoes({ fin, mes }: { fin: Financeiro; mes: string }) {
                   <th className="px-2 py-2.5 font-medium text-right">Faturamento</th>
                   <th className="px-2 py-2.5 font-medium text-right">Lucro líquido</th>
                   <th className="px-2 py-2.5 font-medium text-right">Regra</th>
-                  <th className="px-2 py-2.5 font-medium text-right">Comissão</th>
-                  <th className="px-4 py-2.5" />
+                  <th className="px-4 py-2.5 font-medium text-right">Comissão</th>
                 </tr>
               </thead>
               <tbody>
                 {comissoes.map((c) => {
                   const semVendedor = c.vendedor === SEM_VENDEDOR;
+                  const aviso = semVendedor ? null : avisoVendedor?.(c.vendedor);
                   return (
                     <tr key={c.vendedor} className="border-t border-border/60">
-                      <td className={cn('px-4 py-2.5 font-semibold', semVendedor ? 'text-muted-foreground' : 'text-foreground')}>{c.vendedor}</td>
+                      <td className={cn('px-4 py-2.5 font-semibold', semVendedor ? 'text-muted-foreground' : 'text-foreground')}>
+                        {c.vendedor}
+                        {aviso && <span className="block text-[11px] font-normal text-amber-600 dark:text-amber-400">{aviso}</span>}
+                      </td>
                       <td className="px-2 py-2.5 text-right tabular-nums">{c.quantidade}</td>
                       <td className="px-2 py-2.5 text-right tabular-nums">{formatarReais(c.faturamento)}</td>
                       <td className="px-2 py-2.5 text-right tabular-nums">{formatarReais(c.lucro)}</td>
@@ -1031,19 +962,7 @@ function SecaoComissoes({ fin, mes }: { fin: Financeiro; mes: string }) {
                           </button>
                         )}
                       </td>
-                      <td className="px-2 py-2.5 text-right tabular-nums font-bold text-foreground">{formatarReais(c.comissao)}</td>
-                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                        {c.comissao > 0 &&
-                          (jaLancada(c) ? (
-                            <span className="inline-flex items-center gap-1 text-xs text-emerald-500">
-                              <Check className="w-3.5 h-3.5" /> Lançada
-                            </span>
-                          ) : (
-                            <button onClick={() => lancar(c)} disabled={salvando} className={cn(BOTAO_SECUNDARIO, 'h-8 px-2.5 text-xs')}>
-                              <Wallet className="w-3.5 h-3.5" /> Lançar a pagar
-                            </button>
-                          ))}
-                      </td>
+                      <td className="px-4 py-2.5 text-right tabular-nums font-bold text-foreground">{formatarReais(c.comissao)}</td>
                     </tr>
                   );
                 })}

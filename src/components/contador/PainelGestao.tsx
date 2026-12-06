@@ -2,11 +2,11 @@
 
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Ban, Check, ChevronLeft, ChevronRight, Gift, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { Ban, Check, Gift, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { GlassCard } from '@/components/GlassCard';
 import { cn } from '@/lib/utils';
 import { formatarReais, numeroSeguro } from '@/lib/dashboard/resumo';
-import { chaveVendedor, lerValorDigitado, mesAnterior, SEM_VENDEDOR } from '@/lib/financeiro/regras';
+import { chaveVendedor, lerValorDigitado, SEM_VENDEDOR } from '@/lib/financeiro/regras';
 import {
   DIAS_DA_SEMANA,
   ROTULO_RECORRENCIA,
@@ -34,19 +34,11 @@ import {
   Vazio,
   comAviso,
   dataBr,
-  erroTexto,
   nomeDoMes,
 } from './comum';
 
-type Secao = 'visao' | 'cobrancas' | 'equipe' | 'comissoes';
+export type SecaoGestao = 'visao' | 'cobrancas' | 'equipe';
 type Filtro = 'abertas' | 'pagas' | 'encerradas' | 'todas';
-
-const SECOES: Array<{ id: Secao; rotulo: string }> = [
-  { id: 'visao', rotulo: 'Visão geral' },
-  { id: 'cobrancas', rotulo: 'Pedidos e pagamentos' },
-  { id: 'equipe', rotulo: 'Equipe e salários' },
-  { id: 'comissoes', rotulo: 'Comissões' },
-];
 
 const BOTAO_PEQUENO = 'h-9 px-3';
 
@@ -360,8 +352,20 @@ function quandoPaga(b: Beneficio): string {
   return `em ${dataBr(b.data_inicio)}`;
 }
 
-export function PainelGestao({ contador, dados, mes, setMes }: { contador: Contador; dados: DadosGestao; mes: string; setMes: (mes: string) => void }) {
-  const [secao, setSecao] = useState<Secao>('visao');
+/** Seções de equipe do Contador. Quem escolhe a seção e o mês é o ContadorTab. */
+export function PainelGestao({
+  contador,
+  dados,
+  mes,
+  secao,
+  onMudarSecao,
+}: {
+  contador: Contador;
+  dados: DadosGestao;
+  mes: string;
+  secao: SecaoGestao;
+  onMudarSecao: (secao: SecaoGestao) => void;
+}) {
   const [filtro, setFiltro] = useState<Filtro>('abertas');
   const [filtroPessoa, setFiltroPessoa] = useState('');
   const [decidir, setDecidir] = useState<{ s: Solicitacao; aprovar: boolean } | null>(null);
@@ -369,10 +373,8 @@ export function PainelGestao({ contador, dados, mes, setMes }: { contador: Conta
   const [fichaAberta, setFichaAberta] = useState<Colaborador | 'novo' | null>(null);
   const [beneficioDe, setBeneficioDe] = useState<Colaborador | null>(null);
   const [lancar, setLancar] = useState(false);
-  const [fechando, setFechando] = useState(false);
 
   const { hoje, colaboradores, beneficios, solicitacoes, comissoes } = dados;
-  const mesAtual = hoje.slice(0, 7);
   const ativos = useMemo(() => colaboradores.filter((c) => c.ativo !== false), [colaboradores]);
   const nomes = useMemo(() => new Map(colaboradores.map((c) => [c.id, c.nome])), [colaboradores]);
   const nomeDe = (s: Solicitacao) => nomes.get(s.colaborador_id) || 'Colaborador';
@@ -441,48 +443,8 @@ export function PainelGestao({ contador, dados, mes, setMes }: { contador: Conta
     comAviso(() => contador.executar('remover_beneficio', { id: b.id }), 'Benefício removido.');
   };
 
-  const fecharComissoes = async () => {
-    setFechando(true);
-    try {
-      const r = await contador.executar<{ geradas: number }>('fechar_comissoes', { mes });
-      if (r.geradas === 0) toast.info('Nada novo: as comissões desse mês já foram fechadas ou ninguém tem comissão a receber.');
-      else toast.success(`${r.geradas} comissão(ões) lançada(s) em pagamentos a fazer.`);
-    } catch (err) {
-      toast.error(erroTexto(err));
-    } finally {
-      setFechando(false);
-    }
-  };
-
   return (
     <div className="space-y-4">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div className="scroll-row pb-1">
-          {SECOES.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => setSecao(s.id)}
-              className={cn(
-                'h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer',
-                secao === s.id ? 'bg-cyan-500/15 text-cyan-500 border-cyan-500/40' : 'bg-background/40 text-muted-foreground border-border hover:text-foreground'
-              )}
-            >
-              {s.rotulo}
-              {s.id === 'cobrancas' && aguardando.length > 0 && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-violet-500 text-white text-[10px] font-bold">{aguardando.length}</span>}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2 self-start lg:self-auto">
-          <button onClick={() => setMes(mesAnterior(mes))} aria-label="Mês anterior" className={cn(BOTAO_SECUNDARIO, 'px-2.5')}>
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <span className="min-w-[10.5rem] text-center text-sm font-bold text-foreground">{nomeDoMes(mes)}</span>
-          <button onClick={() => setMes(mesAnterior(mes, -1))} disabled={mes >= mesAtual} aria-label="Próximo mês" className={cn(BOTAO_SECUNDARIO, 'px-2.5')}>
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
       {secao === 'visao' && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -524,7 +486,7 @@ export function PainelGestao({ contador, dados, mes, setMes }: { contador: Conta
               </div>
               {aPagar.length === 0 ? <Vazio>Nada a pagar para a equipe.</Vazio> : aPagar.slice(0, 12).map((s) => <LinhaCobranca key={s.id} s={s} hoje={hoje} nome={nomeDe(s)} acoes={acoesDe(s)} />)}
               {aPagar.length > 12 && (
-                <button className={cn(BOTAO_SECUNDARIO, 'mt-3 self-start')} onClick={() => setSecao('cobrancas')}>
+                <button className={cn(BOTAO_SECUNDARIO, 'mt-3 self-start')} onClick={() => onMudarSecao('cobrancas')}>
                   Ver os {aPagar.length} pagamentos
                 </button>
               )}
@@ -678,58 +640,6 @@ export function PainelGestao({ contador, dados, mes, setMes }: { contador: Conta
             })}
           </div>
         </>
-      )}
-
-      {secao === 'comissoes' && (
-        <GlassCard className="rounded-2xl p-4 sm:p-6">
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-            <div>
-              <h3 className="font-bold text-foreground">Comissões — {nomeDoMes(mes)}</h3>
-              <p className="text-xs text-muted-foreground">
-                O percentual de cada vendedor é definido em Financeiro › Comissões. {mes >= mesAtual ? 'O mês ainda está aberto: volte um mês para fechar e lançar o pagamento.' : 'Fechar lança a comissão de cada um em pagamentos a fazer.'}
-              </p>
-            </div>
-            {mes < mesAtual && (
-              <button className={BOTAO_PRIMARIO} onClick={fecharComissoes} disabled={fechando}>
-                <Check className="w-4 h-4" /> Fechar comissões do mês
-              </button>
-            )}
-          </div>
-          {comissoes.length === 0 ? (
-            <Vazio>Nenhuma venda neste mês.</Vazio>
-          ) : (
-            <div className="overflow-x-auto mt-3">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs text-muted-foreground border-b border-border">
-                    <th className="py-2 pr-3 font-medium">Vendedor</th>
-                    <th className="py-2 pr-3 font-medium text-right">Vendas</th>
-                    <th className="py-2 pr-3 font-medium text-right">Faturamento</th>
-                    <th className="py-2 pr-3 font-medium text-right">%</th>
-                    <th className="py-2 font-medium text-right">Comissão</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {comissoes.map((c) => {
-                    const temFicha = ativos.some((a) => chaveVendedor(nomeNasVendas(a)) === chaveVendedor(c.vendedor));
-                    return (
-                      <tr key={c.vendedor} className="border-b border-border/50 last:border-b-0">
-                        <td className="py-2 pr-3 text-foreground">
-                          {c.vendedor}
-                          {!temFicha && c.vendedor !== SEM_VENDEDOR && <span className="block text-[11px] text-amber-600 dark:text-amber-400">Sem ficha: não entra no fechamento</span>}
-                        </td>
-                        <td className="py-2 pr-3 text-right tabular-nums text-foreground">{c.quantidade}</td>
-                        <td className="py-2 pr-3 text-right tabular-nums text-foreground">{formatarReais(c.faturamento)}</td>
-                        <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">{c.percentual}%</td>
-                        <td className="py-2 text-right tabular-nums font-semibold text-foreground">{formatarReais(c.comissao)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </GlassCard>
       )}
 
       {decidir && <ModalDecidir contador={contador} s={decidir.s} nome={nomeDe(decidir.s)} aprovar={decidir.aprovar} hoje={hoje} onClose={() => setDecidir(null)} />}

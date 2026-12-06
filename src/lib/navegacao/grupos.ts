@@ -15,7 +15,7 @@ export const GRUPOS_MENU: GrupoMenu[] = [
   { id: 'vendas', rotulo: 'Vendas', abas: ['vendas', 'atacado', 'crediario', 'clientes'] },
   { id: 'estoque', rotulo: 'Estoque', abas: ['aparelhos', 'pecas', 'compras', 'etiquetas'] },
   { id: 'assistencia', rotulo: 'Assistência', abas: ['orders', 'agendamentos', 'garantias'] },
-  { id: 'financeiro', rotulo: 'Financeiro', abas: ['financeiro', 'relatorios', 'contador'] },
+  { id: 'financeiro', rotulo: 'Financeiro', abas: ['contador', 'relatorios'] },
   { id: 'ferramentas', rotulo: 'Calculadoras', abas: ['taxas-maquininha', 'calculadora-upgrade'] },
   { id: 'gestao', rotulo: 'Gestão', abas: ['tecnicos', 'logs', 'configuracoes', 'superadmin'] },
 ];
