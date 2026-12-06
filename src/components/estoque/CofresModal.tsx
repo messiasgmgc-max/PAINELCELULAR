@@ -68,6 +68,7 @@ export function CofresModal({
   onAtualizado,
   onConferir,
   abaInicial,
+  origemInicial,
   somenteUso = false,
   semConferir = false,
   semTransferir = false,
@@ -80,6 +81,8 @@ export function CofresModal({
   onConferir: (cofre: { id: string; nome: string }, unidades: Aparelho[], outras: Array<Aparelho & { cofreNome: string }>) => void;
   /** Aba em que a tela abre (Minha Área abre direto em Transferir). */
   abaInicial?: 'cofres' | 'transferir';
+  /** Com abaInicial 'transferir': de qual cofre as unidades saem (ex.: SEM_COFRE). */
+  origemInicial?: string;
   /** Vendedor: usa os cofres, mas não cria, edita nem desativa. */
   somenteUso?: boolean;
   semConferir?: boolean;
@@ -142,8 +145,11 @@ export function CofresModal({
   }, [aberto, carregarCofres]);
 
   useEffect(() => {
-    if (aberto && abaInicial) setAba(abaInicial === 'transferir' && !semTransferir ? 'transferir' : 'cofres');
-  }, [aberto, abaInicial, semTransferir]);
+    if (!aberto || !abaInicial) return;
+    const transferindo = abaInicial === 'transferir' && !semTransferir;
+    setAba(transferindo ? 'transferir' : 'cofres');
+    if (transferindo) setOrigem(origemInicial || '');
+  }, [aberto, abaInicial, origemInicial, semTransferir]);
 
   useEffect(() => {
     if (aberto && aba === 'historico') carregarHistorico();

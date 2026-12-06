@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { ArrowRight, ArrowRightLeft, Search, Settings2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, PackagePlus, Search, Settings2, ShieldCheck } from 'lucide-react';
+import { EntradaAparelho } from './EntradaAparelho';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/hooks/useAuth';
 import { useAparelhos } from '@/hooks/useAparelhos';
@@ -14,7 +15,7 @@ import { Modal, CAMPO } from '@/components/contador/comum';
 import { cn, formatarSaudeBateria } from '@/lib/utils';
 import { filtrarESortearAparelhos } from '@/lib/buscaEstoque';
 import { estaNoEstoque, type EstadoCicloAparelho } from '@/lib/estoque/ciclo';
-import { descricaoDaUnidade, nomeDoCofre, type Cofre, type UnidadeNoCofre } from '@/lib/estoque/cofres';
+import { SEM_COFRE, descricaoDaUnidade, nomeDoCofre, type Cofre, type UnidadeNoCofre } from '@/lib/estoque/cofres';
 import { formatarReais } from '@/lib/dashboard/resumo';
 import type { Aparelho } from '@/lib/db/types';
 import {
@@ -28,14 +29,15 @@ import {
   type Bloqueios,
 } from '@/lib/minhaArea/permissoes';
 
-const ICONE: Record<AcaoMinhaArea, typeof Search> = { transferir: ArrowRightLeft, conferir: ShieldCheck, consultar: Search };
+const ICONE: Record<AcaoMinhaArea, typeof Search> = { transferir: ArrowRightLeft, conferir: ShieldCheck, consultar: Search, entrada: PackagePlus };
 const DETALHE: Record<AcaoMinhaArea, string> = {
   transferir: 'Bipe os aparelhos e diga para onde vão',
   conferir: 'Conte o que está em um cofre',
   consultar: 'Preço, bateria e onde está',
+  entrada: 'Cadastre o celular que chegou',
 };
 
-type Aberto = AcaoMinhaArea | 'permissoes' | null;
+type Aberto = AcaoMinhaArea | 'permissoes' | 'guardar' | null;
 
 /**
  * Atalhos do estoque na Minha Área: o vendedor leva aparelhos de um cofre para outro, confere
@@ -76,7 +78,7 @@ export function AcoesRapidas({ colaboradorId, gestor, mes }: { colaboradorId: st
           </button>
         )}
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-3">
         {liberadas.map((acao) => {
           const Icone = ICONE[acao];
           return (
@@ -97,7 +99,9 @@ export function AcoesRapidas({ colaboradorId, gestor, mes }: { colaboradorId: st
         })}
       </div>
 
-      {aberto && aberto !== 'permissoes' && <EstoqueAberto acao={aberto} gestor={gestor} podeConferir={podeUsar(bloqueios, colaboradorId, 'conferir', gestor)} podeTransferir={podeUsar(bloqueios, colaboradorId, 'transferir', gestor)} onFechar={fechar} />}
+      {aberto === 'entrada' && <EntradaAparelho onFechar={fechar} />}
+      {podeUsar(bloqueios, colaboradorId, 'transferir', gestor) && <SemCofre versao={versaoTransferencias} onGuardar={() => setAberto('guardar')} />}
+      {aberto && aberto !== 'permissoes' && aberto !== 'entrada' && <EstoqueAberto acao={aberto === 'guardar' ? 'transferir' : aberto} origem={aberto === 'guardar' ? SEM_COFRE : undefined} gestor={gestor} podeConferir={podeUsar(bloqueios, colaboradorId, 'conferir', gestor)} podeTransferir={podeUsar(bloqueios, colaboradorId, 'transferir', gestor)} onFechar={fechar} />}
       <MinhasTransferenciasHoje versao={versaoTransferencias} />
       {aberto === 'permissoes' && lojaId && (
         <Permissoes
@@ -108,6 +112,47 @@ export function AcoesRapidas({ colaboradorId, gestor, mes }: { colaboradorId: st
           onFechar={() => setAberto(null)}
         />
       )}
+    </div>
+  );
+}
+
+/** Celulares no estoque que ainda não foram guardados em nenhum cofre (ex.: recebidos em troca). */
+function SemCofre({ versao, onGuardar }: { versao: number; onGuardar: () => void }) {
+  const { usuario } = useAuth();
+  const lojaId = usuario?.lojaId || null;
+  const [quantos, setQuantos] = useState(0);
+
+  useEffect(() => {
+    if (!lojaId) return;
+    let vivo = true;
+    (async () => {
+      // Só faz sentido em loja que usa cofres.
+      const { count } = await supabase.from('estoque_cofres').select('id', { count: 'exact', head: true }).eq('loja_id', lojaId);
+      if (!count) return;
+      const { data } = await supabase
+        .from('aparelhos')
+        .select('id, ativo, status, condicao, categoria, data_saida, motivo_saida, quantidade')
+        .eq('loja_id', lojaId)
+        .is('cofre_id', null)
+        .neq('ativo', false)
+        .limit(2000);
+      const soltos = ((data || []) as Array<EstadoCicloAparelho & { categoria?: string | null }>).filter((a) => (!a.categoria || a.categoria === 'aparelho') && estaNoEstoque(a));
+      if (vivo) setQuantos(soltos.length);
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [lojaId, versao]);
+
+  if (quantos === 0) return null;
+  return (
+    <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <p className="text-sm text-foreground">
+        <b>{quantos}</b> {quantos === 1 ? 'aparelho está' : 'aparelhos estão'} no estoque sem cofre. Ninguém sabe onde {quantos === 1 ? 'ele está' : 'eles estão'}.
+      </p>
+      <button className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline self-start sm:self-auto cursor-pointer whitespace-nowrap" onClick={onGuardar}>
+        Guardar agora
+      </button>
     </div>
   );
 }
@@ -202,7 +247,7 @@ function MinhasTransferenciasHoje({ versao }: { versao: number }) {
 }
 
 /** Só carrega o estoque quando o vendedor abre uma das ações. */
-function EstoqueAberto({ acao, gestor, podeConferir, podeTransferir, onFechar }: { acao: AcaoMinhaArea; gestor: boolean; podeConferir: boolean; podeTransferir: boolean; onFechar: () => void }) {
+function EstoqueAberto({ acao, origem, gestor, podeConferir, podeTransferir, onFechar }: { acao: Exclude<AcaoMinhaArea, 'entrada'>; origem?: string; gestor: boolean; podeConferir: boolean; podeTransferir: boolean; onFechar: () => void }) {
   const { usuario } = useAuth();
   const { aparelhos, loading, fetchAparelhos } = useAparelhos();
   const [conferencia, setConferencia] = useState<{ id: string; nome: string; unidades: Aparelho[]; outras: Aparelho[] } | null>(null);
@@ -218,6 +263,7 @@ function EstoqueAberto({ acao, gestor, podeConferir, podeTransferir, onFechar }:
         onAtualizado={fetchAparelhos}
         onConferir={(cofre, unidades, outras) => setConferencia({ ...cofre, unidades, outras })}
         abaInicial={acao === 'transferir' ? 'transferir' : 'cofres'}
+        origemInicial={origem}
         somenteUso={!gestor}
         semConferir={!podeConferir}
         semTransferir={!podeTransferir}

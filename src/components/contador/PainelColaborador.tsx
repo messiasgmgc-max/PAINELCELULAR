@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { AlertTriangle, CalendarClock, Lightbulb, Plus, ShoppingCart, ThumbsUp, Trophy, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Lightbulb, Plus, ShoppingCart, Target, ThumbsUp, Trophy, X } from 'lucide-react';
 import { GlassCard } from '@/components/GlassCard';
 import { cn } from '@/lib/utils';
 import { formatarReais, numeroSeguro } from '@/lib/dashboard/resumo';
@@ -9,6 +9,7 @@ import { DIAS_DA_SEMANA, nomeNasVendas, type Beneficio, type Dica, type Solicita
 import { LancarVenda } from '@/components/vendas/LancarVenda';
 import { MinhasVendasHoje } from '@/components/fechamento/MinhasVendasHoje';
 import { AcoesRapidas } from '@/components/minha-area/AcoesRapidas';
+import { MetasDaEquipe } from '@/components/minha-area/MetasDaEquipe';
 import type { Contador, DadosColaborador } from '@/hooks/useContador';
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, Kpi, LinhaCobranca, ModalNovoPedido, Vazio, comAviso, dataBr, nomeDoMes } from './comum';
 
@@ -57,6 +58,7 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
   const [verTodos, setVerTodos] = useState(false);
   const [lancando, setLancando] = useState(false);
   const [vendasLancadas, setVendasLancadas] = useState(0);
+  const [definindoMetas, setDefinindoMetas] = useState(false);
 
   if (dados.semFicha || !dados.colaborador || !dados.desempenho) {
     return (
@@ -94,6 +96,11 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
           <button className={BOTAO_SECUNDARIO} onClick={() => setNovoPedido(true)}>
             <Plus className="w-4 h-4" /> Novo pedido
           </button>
+          {gestor && (
+            <button className={BOTAO_SECUNDARIO} onClick={() => setDefinindoMetas(true)}>
+              <Target className="w-4 h-4" /> Metas da equipe
+            </button>
+          )}
           {acoes}
         </div>
       </div>
@@ -139,14 +146,49 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
               <div className="h-2.5 rounded-full bg-muted overflow-hidden">
                 <div className={cn('h-full rounded-full', metaLargura >= 100 ? 'bg-emerald-500' : 'bg-cyan-500')} style={{ width: `${metaLargura}%` }} />
               </div>
-              {d.faltaParaMeta > 0 && d.diasRestantes > 0 && (
+              {d.faltaParaMeta > 0 && d.diasRestantes > 0 ? (
                 <p className="text-[11px] text-muted-foreground mt-1">
                   Faltam {formatarReais(d.faltaParaMeta)} — {formatarReais(d.ritmoNecessario)} por dia até o fim do mês.
                 </p>
+              ) : (
+                d.faltaParaMeta === 0 && <p className="text-[11px] font-semibold text-emerald-500 mt-1">Meta batida. Daqui para frente é lucro.</p>
+              )}
+              {d.metaDeHoje > 0 && (
+                <div className="mt-3 rounded-xl border border-border bg-card/60 p-3 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-foreground">Hoje</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {d.faturamentoHoje >= d.metaDeHoje ? 'Você já fez o que precisava hoje.' : `Faltam ${formatarReais(d.metaDeHoje - d.faturamentoHoje)} para ficar no ritmo da meta.`}
+                    </p>
+                  </div>
+                  <p className={cn('text-sm font-bold tabular-nums whitespace-nowrap', d.faturamentoHoje >= d.metaDeHoje ? 'text-emerald-500' : 'text-foreground')}>
+                    {formatarReais(d.faturamentoHoje)} <span className="font-normal text-muted-foreground">de {formatarReais(d.metaDeHoje)}</span>
+                  </p>
+                </div>
               )}
             </div>
           ) : (
-            <p className="text-[11px] text-muted-foreground mt-3">Sem meta definida para você neste mês.</p>
+            <p className="text-[11px] text-muted-foreground mt-3">
+              Sem meta definida para você neste mês.{gestor ? ' Toque em "Metas da equipe" para definir.' : ' Peça ao gestor para definir.'}
+            </p>
+          )}
+          {(d.ranking || []).length > 1 && (
+            <div className="mt-4">
+              <p className="text-xs font-semibold text-foreground mb-1.5">Ranking do mês</p>
+              <ol className="space-y-1">
+                {d.ranking.map((r, i) => (
+                  <li key={r.vendedor} className={cn('flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs', r.eu ? 'bg-cyan-500/10 border border-cyan-500/30' : 'bg-muted/40')}>
+                    <span className={cn('w-5 text-center font-bold tabular-nums', i === 0 ? 'text-amber-500' : 'text-muted-foreground')}>{i + 1}º</span>
+                    <span className="flex-1 min-w-0 truncate font-semibold text-foreground">
+                      {r.vendedor}
+                      {r.eu ? ' (você)' : ''}
+                    </span>
+                    <span className="text-muted-foreground tabular-nums">{r.quantidade} venda(s)</span>
+                    <span className="font-bold tabular-nums text-foreground">{formatarReais(r.faturamento)}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
           )}
         </GlassCard>
 
@@ -247,6 +289,7 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
       </GlassCard>
 
       {novoPedido && <ModalNovoPedido contador={contador} hoje={hoje} onClose={() => setNovoPedido(false)} />}
+      {definindoMetas && <MetasDaEquipe mes={mes} onFechar={() => setDefinindoMetas(false)} onSalvo={() => contador.recarregar()} />}
       {lancando && (
         <LancarVenda
           vendedor={nomeNasVendas(c)}

@@ -504,6 +504,12 @@ export interface Desempenho {
   /** Dias desde a última venda no mês; null se ainda não vendeu. */
   diasSemVender: number | null;
   porDia: Array<{ dia: string; faturamento: number; quantidade: number }>;
+  /** Quanto vendeu hoje. */
+  faturamentoHoje: number;
+  /** Quanto precisava vender hoje para seguir no ritmo da meta (conta sem as vendas de hoje). */
+  metaDeHoje: number;
+  /** Vendedores do mês, do que mais vendeu para o que menos vendeu. */
+  ranking: Array<{ vendedor: string; faturamento: number; quantidade: number; eu: boolean }>;
 }
 
 export interface EntradaDesempenho {
@@ -553,6 +559,8 @@ export function calcularDesempenho(e: EntradaDesempenho): Desempenho {
   const meta = Math.max(0, numeroSeguro(e.meta));
   const falta = Math.max(0, arredondar(meta - faturamento));
   const diasRestantes = e.hoje >= inicio && e.hoje <= fim ? diasEntre(e.hoje, fim) + 1 : 0;
+  const faturamentoHoje = arredondar(porDiaMapa.get(e.hoje)?.faturamento || 0);
+  const faltavaHoje = Math.max(0, arredondar(meta - (faturamento - faturamentoHoje)));
 
   return {
     quantidade,
@@ -574,6 +582,9 @@ export function calcularDesempenho(e: EntradaDesempenho): Desempenho {
     porDia: [...porDiaMapa.entries()]
       .map(([dia, v]) => ({ dia, faturamento: arredondar(v.faturamento), quantidade: v.quantidade }))
       .sort((a, b) => a.dia.localeCompare(b.dia)),
+    faturamentoHoje,
+    metaDeHoje: meta > 0 && diasRestantes > 0 ? arredondar(faltavaHoje / diasRestantes) : 0,
+    ranking: ranking.map((c, i) => ({ vendedor: c.vendedor, faturamento: c.faturamento, quantidade: c.quantidade, eu: i === indice })),
   };
 }
 
