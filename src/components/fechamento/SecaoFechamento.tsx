@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Image as ImageIcon, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Image as ImageIcon, Pencil, RotateCcw } from 'lucide-react';
 import { GlassCard } from '@/components/GlassCard';
 import { cn } from '@/lib/utils';
 import { formatarReais, rotuloFormaPagamento } from '@/lib/dashboard/resumo';
@@ -11,6 +11,7 @@ import { ROTULO_PENDENCIA, pedidoDeCancelamento } from '@/lib/fechamento/regras'
 import { ROTULO_CATEGORIA } from '@/lib/vendas/vendaSimples';
 import { vendaCancelada } from '@/lib/vendas/situacao';
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, Kpi, Vazio, dataBr, erroTexto, nomeDoMes } from '@/components/contador/comum';
+import { EditarVenda } from '@/components/vendas/EditarVenda';
 import { abrirFotos, horaDaVenda, numeroDaVenda, pedir, type DadosFechamento, type VendaComPendencias } from './comum';
 
 function Quebra({ titulo, linhas }: { titulo: string; linhas: Array<{ nome: string; detalhe?: string; valor: number }> }) {
@@ -36,7 +37,7 @@ function Quebra({ titulo, linhas }: { titulo: string; linhas: Array<{ nome: stri
   );
 }
 
-function LinhaVenda({ venda }: { venda: VendaComPendencias }) {
+function LinhaVenda({ venda, onEditar }: { venda: VendaComPendencias; onEditar: () => void }) {
   const cancelada = vendaCancelada(venda);
   const temFoto = Array.isArray(venda.anexos) && venda.anexos.some((a) => Boolean((a as { caminho?: string })?.caminho));
   const pedido = pedidoDeCancelamento(venda);
@@ -74,6 +75,11 @@ function LinhaVenda({ venda }: { venda: VendaComPendencias }) {
         )}
       </div>
       <div className="flex items-center gap-3 sm:justify-end">
+        {!cancelada && (
+          <button className={cn(BOTAO_SECUNDARIO, 'h-8 px-2.5')} onClick={onEditar}>
+            <Pencil className="w-3.5 h-3.5" /> Editar
+          </button>
+        )}
         {temFoto && (
           <button className={cn(BOTAO_SECUNDARIO, 'h-8 px-2.5')} onClick={verFotos}>
             <ImageIcon className="w-3.5 h-3.5" /> Fotos
@@ -93,6 +99,7 @@ export function SecaoFechamento() {
   const [erro, setErro] = useState<string | null>(null);
   const [gravando, setGravando] = useState(false);
   const [soPendentes, setSoPendentes] = useState(false);
+  const [editando, setEditando] = useState<string | null>(null);
   const pedido = useRef(0);
 
   const carregar = useCallback(async () => {
@@ -238,11 +245,12 @@ export function SecaoFechamento() {
         ) : (
           <ul className="mt-2 divide-y divide-border/60">
             {vendas.map((v) => (
-              <LinhaVenda key={v.id} venda={v} />
+              <LinhaVenda key={v.id} venda={v} onEditar={() => setEditando(v.id)} />
             ))}
           </ul>
         )}
       </GlassCard>
+      {editando && <EditarVenda vendaId={editando} gestor onFechar={() => setEditando(null)} onSalva={carregar} />}
     </div>
   );
 }
