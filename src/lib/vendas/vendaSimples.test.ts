@@ -1,0 +1,169 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Aparelho } from '@/lib/db/types';
+import {
+  ajustarItem,
+  anexosFaltando,
+  caminhoDoAnexo,
+  categoriaDoItem,
+  comissaoDaVenda,
+  extensaoDoAnexo,
+  garantiasDaVenda,
+  itemAvulso,
+  itemDoEstoque,
+  montarVendaSimples,
+  validarVendaSimples,
+  type EntradaVendaSimples,
+} from './vendaSimples';
+
+function aparelho(parcial: Partial<Aparelho> = {}): Aparelho {
+  return {
+    id: 'a1',
+    marca: 'Apple',
+    modelo: 'iPhone 15',
+    capacidade: '128GB',
+    cor: 'Preto',
+    imei: '356789012345678',
+    condicao: 'seminovo',
+    preco: 4000,
+    custo: 3000,
+    dataCadastro: '2026-12-01',
+    ativo: true,
+    lojaId: 'loja',
+    ...parcial,
+  };
+}
+
+const capinha = aparelho({ id: 'a2', categoria: 'acessorio', marca: '', modelo: 'Capinha silicone', capacidade: '', cor: '', imei: '', preco: 50, custo: 10, quantidade: 10 });
+
+function entrada(parcial: Partial<EntradaVendaSimples> = {}): EntradaVendaSimples {
+  return {
+    itens: [itemDoEstoque(aparelho(), 'i1'), itemDoEstoque(capinha, 'i2', 2)],
+    clienteId: 'cli',
+    clienteNome: 'Maria',
+    vendedor: 'Lucas',
+    pagamentos: [{ id: 'p1', metodo: 'pix', valor: 4100, parcelas: 1 }],
+    lojaId: 'loja',
+    garantiaDias: 180,
+    agora: new Date('2026-12-06T15:00:00Z'),
+    ...parcial,
+  };
+}
+
+describe('categoriaDoItem', () => {
+  it('item antigo, sem categoria, conta como celular', () => {
+    assert.equal(categoriaDoItem({}), 'aparelho');
+    assert.equal(categoriaDoItem({ categoria: 'qualquer' }), 'aparelho');
+  });
+  it('mantém a categoria gravada', () => {
+    assert.equal(categoriaDoItem({ categoria: 'acessorio' }), 'acessorio');
+    assert.equal(categoriaDoItem({ categoria: 'Servico' }), 'servico');
+  });
+});
+
+describe('itens', () => {
+  it('copia categoria, custo, preço e IMEI do estoque', () => {
+    const item = itemDoEstoque(aparelho(), 'i1');
+    assert.equal(item.categoria, 'aparelho');
+    assert.equal(item.descricao, 'Apple iPhone 15 128GB Preto');
+    assert.equal(item.total, 4000);
+    assert.equal(item.valorInterno, 3000);
+    assert.equal(item.imei, '356789012345678');
+  });
+  it('não deixa vender mais unidades do que o lote tem', () => {
+    assert.equal(itemDoEstoque(capinha, 'i', 30).quantidade, 10);
+    assert.equal(itemDoEstoque(aparelho(), 'i', 3).quantidade, 1);
+    assert.equal(ajustarItem(itemDoEstoque(capinha, 'i'), { quantidade: 99 }, 10).quantidade, 10);
+  });
+  it('refaz o total ao mudar preço ou quantidade', () => {
+    const item = ajustarItem(itemDoEstoque(capinha, 'i'), { valorExibir: 40, quantidade: 3 }, 10);
+    assert.equal(item.total, 120);
+  });
+  it('item avulso entra sem aparelho e com a categoria escolhida', () => {
+    const item = itemAvulso('i', ' Troca de tela ', 350, 'servico');
+    assert.equal(item.descricao, 'Troca de tela');
+    assert.equal(item.aparelhoId, undefined);
+    assert.equal(item.categoria, 'servico');
+    assert.equal(item.total, 350);
+  });
+});
+
+describe('validarVendaSimples', () => {
+  it('aceita a venda completa', () => assert.equal(validarVendaSimples(entrada()), null));
+  it('exige item, vendedor e cliente', () => {
+    assert.match(validarVendaSimples(entrada({ itens: [] })) || '', /Adicione/);
+    assert.match(validarVendaSimples(entrada({ vendedor: ' ' })) || '', /quem vendeu/);
+    assert.match(validarVendaSimples(entrada({ clienteNome: '' })) || '', /cliente/);
+  });
+  it('recusa pagamento maior que o total', () => {
+    assert.match(validarVendaSimples(entrada({ pagamentos: [{ id: 'p', metodo: 'pix', valor: 5000, parcelas: 1 }] })) || '', /passa do total/);
+  });
+});
+
+describe('montarVendaSimples', () => {
+  it('soma valor, custo e lucro e lista cada aparelho uma vez', () => {
+    const { venda, aparelhoIds } = montarVendaSimples(entrada());
+    assert.equal(venda.valor, 4100);
+    assert.equal(venda.custo, 3020);
+    assert.equal(venda.lucro, 1080);
+    assert.equal(venda.status, 'pago');
+    assert.equal(venda.metodo, 'pix');
+    assert.equal(venda.garantia, '180 dias');
+    assert.equal(venda.vendedor, 'Lucas');
+    assert.deepEqual(aparelhoIds, ['a1', 'a2']);
+  });
+  it('fica pendente quando o pagamento não fecha o total e ignora forma zerada', () => {
+    const { venda } = montarVendaSimples(
+      entrada({
+        pagamentos: [
+          { id: 'p1', metodo: 'dinheiro', valor: 0, parcelas: 1 },
+          { id: 'p2', metodo: 'cartao_credito', valor: 1000, parcelas: 3 },
+        ],
+      })
+    );
+    assert.equal(venda.status, 'pendente');
+    assert.deepEqual(venda.pagamentos, [{ id: 'p2', metodo: 'cartao_credito', valor: 1000, parcelas: 3 }]);
+    assert.equal(venda.metodo, 'cartao_credito');
+  });
+});
+
+describe('garantiasDaVenda', () => {
+  it('cria garantia só para os celulares', () => {
+    const e = entrada();
+    const garantias = garantiasDaVenda(
+      { id: '11111111-2222-3333-4444-555555abcdef', clienteId: 'cli', clienteNome: 'Maria', dataPagamento: '2026-12-06T15:00:00Z', loja_id: 'loja' },
+      e.itens,
+      180
+    );
+    assert.equal(garantias.length, 1);
+    assert.equal(garantias[0].aparelhoDescricao, 'Apple iPhone 15 128GB Preto - IMEI 356789012345678');
+    assert.equal(garantias[0].diasGarantia, 180);
+    assert.equal(garantias[0].dataInicio, '2026-12-06');
+    assert.equal(garantias[0].descricao, 'Garantia da venda #ABCDEF');
+  });
+  it('usa 90 dias quando a loja não configurou', () => {
+    const g = garantiasDaVenda({ id: 'v', loja_id: 'loja' }, [{ descricao: 'iPhone' }]);
+    assert.equal(g[0].diasGarantia, 90);
+  });
+});
+
+describe('comissaoDaVenda', () => {
+  it('calcula sobre faturamento ou lucro', () => {
+    assert.equal(comissaoDaVenda({ valor: 4100, lucro: 1080 }, 2, 'faturamento'), 82);
+    assert.equal(comissaoDaVenda({ valor: 4100, lucro: 1080 }, 10, 'lucro'), 108);
+    assert.equal(comissaoDaVenda({ valor: 100, lucro: -50 }, 10, 'lucro'), 0);
+  });
+});
+
+describe('anexos', () => {
+  it('diz quais fotos faltam', () => {
+    assert.deepEqual(anexosFaltando(null), ['termo', 'comprovante']);
+    assert.deepEqual(anexosFaltando([{ tipo: 'termo' }]), ['comprovante']);
+    assert.deepEqual(anexosFaltando([{ tipo: 'termo' }, { tipo: 'comprovante' }]), []);
+  });
+  it('aceita só imagem e PDF e guarda na pasta da loja e da venda', () => {
+    assert.equal(extensaoDoAnexo('image/jpeg'), 'jpg');
+    assert.equal(extensaoDoAnexo('application/zip'), null);
+    assert.equal(caminhoDoAnexo('loja', 'venda', 'termo', 'jpg', new Date(1000)), 'loja/venda/termo-1000.jpg');
+  });
+});

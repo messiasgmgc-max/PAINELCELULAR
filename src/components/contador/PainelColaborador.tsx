@@ -1,11 +1,12 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { AlertTriangle, CalendarClock, Lightbulb, Plus, ThumbsUp, Trophy, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Lightbulb, Plus, ShoppingCart, ThumbsUp, Trophy, X } from 'lucide-react';
 import { GlassCard } from '@/components/GlassCard';
 import { cn } from '@/lib/utils';
 import { formatarReais, numeroSeguro } from '@/lib/dashboard/resumo';
-import { DIAS_DA_SEMANA, type Beneficio, type Dica, type Solicitacao } from '@/lib/contador/regras';
+import { DIAS_DA_SEMANA, nomeNasVendas, type Beneficio, type Dica, type Solicitacao } from '@/lib/contador/regras';
+import { LancarVenda } from '@/components/vendas/LancarVenda';
 import type { Contador, DadosColaborador } from '@/hooks/useContador';
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, Kpi, LinhaCobranca, ModalNovoPedido, Vazio, comAviso, dataBr, nomeDoMes } from './comum';
 
@@ -52,6 +53,7 @@ function GraficoDias({ porDia, mes, hoje }: { porDia: Array<{ dia: string; fatur
 export function PainelColaborador({ contador, dados, acoes }: { contador: Contador; dados: DadosColaborador; acoes?: ReactNode }) {
   const [novoPedido, setNovoPedido] = useState(false);
   const [verTodos, setVerTodos] = useState(false);
+  const [lancando, setLancando] = useState(false);
 
   if (dados.semFicha || !dados.colaborador || !dados.desempenho) {
     return (
@@ -83,7 +85,10 @@ export function PainelColaborador({ contador, dados, acoes }: { contador: Contad
           <p className="text-sm text-muted-foreground">Suas vendas, sua comissão e o que a loja tem a te pagar — {nomeDoMes(mes)}.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button className={BOTAO_PRIMARIO} onClick={() => setNovoPedido(true)}>
+          <button className={BOTAO_PRIMARIO} onClick={() => setLancando(true)}>
+            <ShoppingCart className="w-4 h-4" /> Lançar venda
+          </button>
+          <button className={BOTAO_SECUNDARIO} onClick={() => setNovoPedido(true)}>
             <Plus className="w-4 h-4" /> Novo pedido
           </button>
           {acoes}
@@ -235,6 +240,14 @@ export function PainelColaborador({ contador, dados, acoes }: { contador: Contad
       </GlassCard>
 
       {novoPedido && <ModalNovoPedido contador={contador} hoje={hoje} onClose={() => setNovoPedido(false)} />}
+      {lancando && (
+        <LancarVenda
+          vendedor={nomeNasVendas(c)}
+          comissao={{ percentual: d.percentualComissao, base: d.baseComissao }}
+          onClose={() => setLancando(false)}
+          onLancada={contador.recarregar}
+        />
+      )}
     </div>
   );
 }
