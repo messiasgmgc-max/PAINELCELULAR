@@ -13,6 +13,7 @@ import {
 import { estaNoEstoque } from '@/lib/estoque/ciclo';
 import { registrarEntradaEstoque } from '@/lib/estoque/movimentacoes';
 import { registrarVendaAtomica, ErroVenda } from '@/lib/vendas/vendaAtomica';
+import { categoriaDoItem, garantiasDaVenda } from '@/lib/vendas/vendaSimples';
 import { sanitizarTextoWhatsApp } from '@/lib/whatsappFormatting';
 import { ehMensagemDeEntradaEstoque, ehRelatorioOuConferencia, obterEmojiDaCor } from './entradaInteligente';
 import { custoEfetivo } from '@/lib/estoque/precificacao';
@@ -2245,6 +2246,23 @@ export async function emitirNotinhaVenda(
         ? Object.fromEntries(aparelhoIds.map((aid) => [aid, { cliente: proposta.clienteNome }]))
         : undefined;
 
+    // Categoria de cada item (celular x acessório), a mesma que o site grava: é por ela que o
+    // fechamento da loja separa as vendas. Sem cadastro no estoque, conta como celular.
+    const categoriaPorAparelho = new Map<string, string>();
+    if (aparelhoIds.length > 0) {
+      try {
+        const { data: categorias } = await supabase.from('aparelhos').select('id, categoria').in('id', aparelhoIds);
+        for (const a of (categorias || []) as Array<{ id: string; categoria?: string | null }>) {
+          categoriaPorAparelho.set(a.id, categoriaDoItem(a));
+        }
+      } catch (errCategoria) {
+        console.warn('[Notinha Automática] Não foi possível ler a categoria dos itens:', errCategoria);
+      }
+    }
+    for (const item of itensVendaPayload as Array<{ aparelhoId?: string; categoria?: string }>) {
+      item.categoria = (item.aparelhoId && categoriaPorAparelho.get(item.aparelhoId)) || 'aparelho';
+    }
+
     const listaTrocas: TrocaPropostaNotinha[] =
       Array.isArray(proposta.trocas) && proposta.trocas.length > 0
         ? proposta.trocas
@@ -2334,6 +2352,24 @@ export async function emitirNotinhaVenda(
     const vendaId = vendaUuid ? vendaUuid.slice(0, 8).toUpperCase() : 'OK';
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://painelcelular.com.br';
     const linkRecibo = vendaUuid ? `${baseUrl}/recibo/${vendaUuid}` : '';
+
+    // Garantia de cada celular vendido, como o "Lançar venda" do site faz. A venda já está
+    // gravada: se a garantia falhar, a notinha sai do mesmo jeito.
+    if (vendaUuid) {
+      try {
+        const garantias = garantiasDaVenda(
+          { id: vendaUuid, clienteId: clienteId || null, clienteNome: proposta.clienteNome, dataPagamento: dataPagamentoIso, loja_id: lojaIdFinal },
+          itensVendaPayload as Array<{ descricao: string; imei?: string; categoria?: string }>,
+          diasGarantiaLoja
+        );
+        if (garantias.length > 0) {
+          const { error: erroGarantia } = await supabase.from('garantias').insert(garantias);
+          if (erroGarantia) console.warn('[Notinha Automática] Garantia não criada:', erroGarantia.message);
+        }
+      } catch (errGarantia) {
+        console.warn('[Notinha Automática] Garantia não criada:', errGarantia);
+      }
+    }
 
     const resumoAparelhosMsg =
       itensProposta.length > 1
