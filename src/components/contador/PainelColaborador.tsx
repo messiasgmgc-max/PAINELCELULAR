@@ -8,6 +8,7 @@ import { formatarReais, numeroSeguro } from '@/lib/dashboard/resumo';
 import { DIAS_DA_SEMANA, nomeNasVendas, type Beneficio, type Dica, type Solicitacao } from '@/lib/contador/regras';
 import { LancarVenda } from '@/components/vendas/LancarVenda';
 import { MinhasVendasHoje } from '@/components/fechamento/MinhasVendasHoje';
+import { AcoesRapidas } from '@/components/minha-area/AcoesRapidas';
 import type { Contador, DadosColaborador } from '@/hooks/useContador';
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, Kpi, LinhaCobranca, ModalNovoPedido, Vazio, comAviso, dataBr, nomeDoMes } from './comum';
 
@@ -51,7 +52,7 @@ function GraficoDias({ porDia, mes, hoje }: { porDia: Array<{ dia: string; fatur
 }
 
 /** `acoes`: botões extras ao lado de "Novo pedido" (ex.: "Gerenciar loja" para o dono). */
-export function PainelColaborador({ contador, dados, acoes }: { contador: Contador; dados: DadosColaborador; acoes?: ReactNode }) {
+export function PainelColaborador({ contador, dados, acoes, gestor = false }: { contador: Contador; dados: DadosColaborador; acoes?: ReactNode; gestor?: boolean }) {
   const [novoPedido, setNovoPedido] = useState(false);
   const [verTodos, setVerTodos] = useState(false);
   const [lancando, setLancando] = useState(false);
@@ -108,6 +109,8 @@ export function PainelColaborador({ contador, dados, acoes }: { contador: Contad
         <Kpi titulo="A receber" valor={formatarReais(totalAReceber)} detalhe={aReceber[0] ? `Próximo: ${dataBr(aReceber[0].vencimento)}` : 'Nada agendado'} tom="ambar" />
         <Kpi titulo="Recebido no mês" valor={formatarReais(recebidoNoMes)} detalhe={aguardando.length > 0 ? `${aguardando.length} pedido(s) aguardando resposta` : 'Nenhum pedido pendente'} tom="violeta" />
       </div>
+
+      <AcoesRapidas colaboradorId={c.id} gestor={gestor} mes={mes} />
 
       <MinhasVendasHoje versao={vendasLancadas} />
 

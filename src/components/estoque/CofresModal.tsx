@@ -67,6 +67,10 @@ export function CofresModal({
   onFechar,
   onAtualizado,
   onConferir,
+  abaInicial,
+  somenteUso = false,
+  semConferir = false,
+  semTransferir = false,
 }: {
   aberto: boolean;
   aparelhos: Aparelho[];
@@ -74,6 +78,12 @@ export function CofresModal({
   onAtualizado: () => void | Promise<void>;
   /** `outras`: o resto do estoque, com o nome do cofre de cada unidade. */
   onConferir: (cofre: { id: string; nome: string }, unidades: Aparelho[], outras: Array<Aparelho & { cofreNome: string }>) => void;
+  /** Aba em que a tela abre (Minha Área abre direto em Transferir). */
+  abaInicial?: 'cofres' | 'transferir';
+  /** Vendedor: usa os cofres, mas não cria, edita nem desativa. */
+  somenteUso?: boolean;
+  semConferir?: boolean;
+  semTransferir?: boolean;
 }) {
   const { usuario } = useAuth();
   const lojaId = usuario?.lojaId || null;
@@ -130,6 +140,10 @@ export function CofresModal({
   useEffect(() => {
     if (aberto) carregarCofres();
   }, [aberto, carregarCofres]);
+
+  useEffect(() => {
+    if (aberto && abaInicial) setAba(abaInicial === 'transferir' && !semTransferir ? 'transferir' : 'cofres');
+  }, [aberto, abaInicial, semTransferir]);
 
   useEffect(() => {
     if (aberto && aba === 'historico') carregarHistorico();
@@ -309,7 +323,9 @@ export function CofresModal({
                   { id: 'transferir', rotulo: 'Transferir', icone: ArrowRightLeft },
                   { id: 'historico', rotulo: 'Quem mexeu', icone: History },
                 ] as const
-              ).map(({ id, rotulo, icone: Icone }) => (
+              )
+                .filter(({ id }) => !(id === 'transferir' && semTransferir))
+                .map(({ id, rotulo, icone: Icone }) => (
                 <button
                   key={id}
                   onClick={() => (id === 'transferir' ? abrirTransferencia() : setAba(id))}
@@ -374,13 +390,17 @@ export function CofresModal({
                             )}
                           </div>
                           <div className="flex flex-wrap gap-2">
-                            <button className={BOTAO_NEUTRO} disabled={l.itens === 0} onClick={() => conferir(l.id, l.nome)}>
-                              <ShieldCheck className="w-4 h-4 text-cyan-400" /> Conferir
-                            </button>
-                            <button className={BOTAO_NEUTRO} disabled={l.itens === 0} onClick={() => abrirTransferencia(l.id)}>
-                              <ArrowRightLeft className="w-4 h-4 text-cyan-400" /> Tirar daqui
-                            </button>
-                            {l.id !== SEM_COFRE && l.ativo && (
+                            {!semConferir && (
+                              <button className={BOTAO_NEUTRO} disabled={l.itens === 0} onClick={() => conferir(l.id, l.nome)}>
+                                <ShieldCheck className="w-4 h-4 text-cyan-400" /> Conferir
+                              </button>
+                            )}
+                            {!semTransferir && (
+                              <button className={BOTAO_NEUTRO} disabled={l.itens === 0} onClick={() => abrirTransferencia(l.id)}>
+                                <ArrowRightLeft className="w-4 h-4 text-cyan-400" /> Tirar daqui
+                              </button>
+                            )}
+                            {!somenteUso && l.id !== SEM_COFRE && l.ativo && (
                               <>
                                 <button className={cn(BOTAO_NEUTRO, 'px-2.5')} aria-label={`Editar ${l.nome}`}
                                   onClick={() => {
@@ -399,7 +419,7 @@ export function CofresModal({
                         </li>
                       ))}
                     </ul>
-                    <div className="flex gap-2 pt-1">
+                    <div className={cn('flex gap-2 pt-1', somenteUso && 'hidden')}>
                       <input className={CAMPO} placeholder="Nome do novo cofre (ex.: Sala 1202)" value={nomeNovo} onChange={(e) => setNomeNovo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && criarCofre()} />
                       <button className={BOTAO_PRIMARIO} onClick={criarCofre} disabled={gravando}>
                         <Plus className="w-4 h-4" /> Criar cofre

@@ -228,6 +228,7 @@ export function ContadorTab({ modo, onTrocar }: { modo: 'minha-area' | 'loja'; o
         <PainelColaborador
           contador={contador}
           dados={dados}
+          gestor={gestor}
           acoes={
             gestor ? (
               <button className={BOTAO_SECUNDARIO} onClick={() => onTrocar('contador')}>
