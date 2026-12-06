@@ -3,7 +3,6 @@
 import { useEffect, useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { guardarPreselecaoEtiquetas } from '@/lib/etiquetas/pendentes';
-import { urlDoContador } from '@/lib/contador/url';
 import { usePathname, useRouter } from 'next/navigation';
 import { cn, checkIsSuperAdmin, checkIsVendedor, formatarNomeLojaAbreviado } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -52,7 +51,7 @@ const CalculadoraUpgradeTab = dynamic(() => import('@/components/CalculadoraUpgr
 const EtiquetasTab = dynamic(() => import('@/components/EtiquetasTab').then((m) => m.EtiquetasTab), { loading: TabLoadingFallback });
 const AtacadoTab = dynamic(() => import('@/components/AtacadoTab').then((m) => m.AtacadoTab), { loading: TabLoadingFallback });
 const SuperAdminTab = dynamic(() => import('@/components/SuperAdminTab'), { loading: TabLoadingFallback });
-const FinanceiroTab = dynamic(() => import('@/components/FinanceiroTab').then((m) => m.FinanceiroTab), { loading: TabLoadingFallback });
+const ContadorTab = dynamic(() => import('@/components/ContadorTab').then((m) => m.ContadorTab), { loading: TabLoadingFallback });
 const ComprasTab = dynamic(() => import('@/components/ComprasTab').then((m) => m.ComprasTab), { loading: TabLoadingFallback });
 const CrediarioTab = dynamic(() => import('@/components/CrediarioTab').then((m) => m.CrediarioTab), { loading: TabLoadingFallback });
 const RelatoriosTab = dynamic(() => import('@/components/RelatoriosTab').then((m) => m.RelatoriosTab), { loading: TabLoadingFallback });
@@ -70,6 +69,8 @@ export default function Home() {
   const { planData, loading: planLoading } = useStorePlan();
   
   const [currentTab, setCurrentTab] = useState('dashboard');
+  // Contador já aberto em "Gerenciar loja" (link antigo /financeiro ou atalho do Dashboard).
+  const [contadorNaLoja, setContadorNaLoja] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const headerNomeLoja = config.nomeLoja || 'Phone Center';
@@ -100,12 +101,14 @@ export default function Home() {
     const segment = path.split('/').filter(Boolean)[0] || 'dashboard';
 
     if (segment === 'os') return 'orders';
+    // O Financeiro virou seção do Contador ("Gerenciar loja").
+    if (segment === 'financeiro') return 'contador';
 
     const allowedTabs = new Set([
       'dashboard',
       'vendas',
       'atacado',
-      'financeiro',
+      'contador',
       'compras',
       'relatorios',
       'crediario',
@@ -127,7 +130,7 @@ export default function Home() {
     let target = allowedTabs.has(segment) ? segment : 'dashboard';
 
     // Se o usuário for vendedor, bloqueia acesso a rotas de gestão administrativa
-    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro', 'compras', 'relatorios'].includes(target)) {
+    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'compras', 'relatorios'].includes(target)) {
       return 'dashboard';
     }
 
@@ -141,15 +144,12 @@ export default function Home() {
   };
 
   const handleTabChange = (tabId: string) => {
-    // O Contador é um painel à parte (contador.phonecenter.tech ou /contador).
-    if (tabId === 'contador') {
-      window.location.assign(urlDoContador());
-      return;
-    }
+    if (tabId === 'financeiro') tabId = 'contador';
     // Vendedor não pode alternar para abas administrativas
-    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro', 'compras', 'relatorios'].includes(tabId)) {
+    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'compras', 'relatorios'].includes(tabId)) {
       return;
     }
+    setContadorNaLoja(false);
     setCurrentTab(tabId);
     const nextPath = tabToPath(tabId);
     if (typeof window !== 'undefined' && nextPath !== window.location.pathname) {
@@ -170,8 +170,20 @@ export default function Home() {
   // de vendedor, e abrir /financeiro ou /relatorios direto caía no Dashboard.
   useEffect(() => {
     setCurrentTab(normalizeTabFromPath(pathname));
+    if (pathname.startsWith('/financeiro')) setContadorNaLoja(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, usuario?.id, usuario?.role]);
+
+  // Atalhos de dentro do painel (ex.: cartão "Pagamentos da equipe" do Dashboard).
+  useEffect(() => {
+    const abrirContador = () => {
+      setCurrentTab('contador');
+      setContadorNaLoja(true);
+      if (window.location.pathname !== '/contador') window.history.pushState(null, '', '/contador');
+    };
+    window.addEventListener('phonecenter:abrir-contador', abrirContador);
+    return () => window.removeEventListener('phonecenter:abrir-contador', abrirContador);
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -188,7 +200,8 @@ export default function Home() {
     const tabMap: Record<string, string> = {
       'vendas': 'vendas',
       'atacado': 'atacado',
-      'financeiro': 'financeiro',
+      'financeiro': 'contador',
+      'contador': 'contador',
       'compras': 'compras',
       'crediario': 'crediario',
       'relatorios': 'relatorios',
@@ -208,6 +221,10 @@ export default function Home() {
       'logs': 'logs',
     };
 
+    if (tabId === 'financeiro') {
+      window.dispatchEvent(new CustomEvent('phonecenter:abrir-contador'));
+      return;
+    }
     const targetTab = tabMap[tabId] || tabId;
     if (targetTab) {
       handleTabChange(targetTab);
@@ -241,7 +258,7 @@ export default function Home() {
   // Renderizar conteúdo da aba atual
   const renderCurrentTab = () => {
     // Se for vendedor, bloqueia renderização de abas restritas
-    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'financeiro', 'compras', 'relatorios'].includes(currentTab)) {
+    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'compras', 'relatorios'].includes(currentTab)) {
       return <DashboardTab />;
     }
 
@@ -261,8 +278,8 @@ export default function Home() {
         );
       case 'atacado':
         return <AtacadoTab />;
-      case 'financeiro':
-        return <FinanceiroTab />;
+      case 'contador':
+        return <ContadorTab abrirNaLoja={contadorNaLoja} />;
       case 'compras':
         return <ComprasTab />;
       case 'crediario':

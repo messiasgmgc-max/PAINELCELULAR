@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, CalendarClock, Lightbulb, Plus, ThumbsUp, Trophy, X } from 'lucide-react';
 import { GlassCard } from '@/components/GlassCard';
 import { cn } from '@/lib/utils';
@@ -48,7 +48,8 @@ function GraficoDias({ porDia, mes, hoje }: { porDia: Array<{ dia: string; fatur
   );
 }
 
-export function PainelColaborador({ contador, dados }: { contador: Contador; dados: DadosColaborador }) {
+/** `acoes`: botões extras ao lado de "Novo pedido" (ex.: "Gerenciar loja" para o dono). */
+export function PainelColaborador({ contador, dados, acoes }: { contador: Contador; dados: DadosColaborador; acoes?: ReactNode }) {
   const [novoPedido, setNovoPedido] = useState(false);
   const [verTodos, setVerTodos] = useState(false);
 
@@ -81,9 +82,12 @@ export function PainelColaborador({ contador, dados }: { contador: Contador; dad
           <h2 className="text-xl sm:text-2xl font-bold text-foreground">Olá, {c.nome.split(' ')[0]}</h2>
           <p className="text-sm text-muted-foreground">Suas vendas, sua comissão e o que a loja tem a te pagar — {nomeDoMes(mes)}.</p>
         </div>
-        <button className={BOTAO_PRIMARIO} onClick={() => setNovoPedido(true)}>
-          <Plus className="w-4 h-4" /> Novo pedido
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button className={BOTAO_PRIMARIO} onClick={() => setNovoPedido(true)}>
+            <Plus className="w-4 h-4" /> Novo pedido
+          </button>
+          {acoes}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">

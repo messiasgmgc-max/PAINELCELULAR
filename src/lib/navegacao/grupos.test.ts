@@ -18,13 +18,13 @@ describe('Grupos do menu', () => {
   });
 
   it('respeita a ordem da loja dentro do grupo e esconde grupo vazio', () => {
-    const grupos = agruparAbas(ids(['clientes', 'relatorios', 'vendas', 'dashboard', 'financeiro']));
+    const grupos = agruparAbas(ids(['clientes', 'relatorios', 'vendas', 'dashboard', 'contador']));
     assert.deepEqual(
       grupos.map((g) => [g.rotulo, g.abas.map((a) => a.id)]),
       [
         ['Início', ['dashboard']],
         ['Vendas', ['clientes', 'vendas']],
-        ['Financeiro', ['relatorios', 'financeiro']],
+        ['Financeiro', ['relatorios', 'contador']],
       ]
     );
   });

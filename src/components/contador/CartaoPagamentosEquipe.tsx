@@ -6,7 +6,6 @@ import { GlassCard } from '@/components/GlassCard';
 import { supabase } from '@/lib/supabaseClient';
 import { formatarReais, numeroSeguro } from '@/lib/dashboard/resumo';
 import { ROTULO_TIPO, type Solicitacao } from '@/lib/contador/regras';
-import { urlDoContador } from '@/lib/contador/url';
 
 type Aberta = Solicitacao & { colaborador_nome: string };
 
@@ -65,9 +64,13 @@ export function CartaoPagamentosEquipe() {
             </p>
           </div>
         </div>
-        <a href={urlDoContador()} className="inline-flex items-center gap-1 text-xs font-semibold text-cyan-500 hover:underline whitespace-nowrap shrink-0">
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('phonecenter:abrir-contador'))}
+          className="inline-flex items-center gap-1 text-xs font-semibold text-cyan-500 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+        >
           Abrir Contador <ArrowRight className="w-3.5 h-3.5" />
-        </a>
+        </button>
       </div>
       <ul className="mt-3 divide-y divide-border/60">
         {linhas.map((s) => (

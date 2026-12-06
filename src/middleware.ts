@@ -5,17 +5,9 @@ export function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname
   const cookie = request.cookies.get('sessao_usuario')
 
-  // contador.phonecenter.tech: o mesmo sistema, mas a página inicial é o Contador.
-  // Login, API e arquivos continuam nos mesmos caminhos; as abas do painel
-  // principal não existem neste endereço e voltam para o início.
-  if (/^contador\./i.test(request.headers.get('x-forwarded-host') || request.headers.get('host') || '')) {
-    const livre = ['/contador', '/login', '/api/', '/_next/', '/privacidade', '/termos'].some((r) => pathname.startsWith(r)) || /\.[a-z0-9]+$/i.test(pathname)
-    if (pathname === '/') {
-      return NextResponse.rewrite(new URL('/contador', request.url))
-    }
-    if (!livre) {
-      return NextResponse.redirect(new URL('/', request.url))
-    }
+  // contador.phonecenter.tech é o mesmo painel, só que abre direto na aba Contador.
+  if (pathname === '/' && /^contador\./i.test(request.headers.get('x-forwarded-host') || request.headers.get('host') || '')) {
+    return NextResponse.redirect(new URL('/contador', request.url))
   }
 
   // Rotas públicas (sem autenticação)
