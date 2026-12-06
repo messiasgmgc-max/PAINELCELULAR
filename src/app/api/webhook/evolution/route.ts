@@ -7572,11 +7572,10 @@ Digite: *!broadcast agora*`;
           Promise.resolve(
             supabase
               .from('garantias')
-              .select('clienteNome, aparelhoModelo, dataFim, status')
+              .select('"clienteNome", "aparelhoDescricao", "dataInicio", "diasGarantia"')
               .eq('loja_id', lojaId)
               .eq('ativo', true)
-              .eq('status', 'ativa')
-              .order('dataFim', { ascending: true })
+              .order('dataInicio', { ascending: false })
               .limit(10)
           ).catch((garErr) => {
             console.warn('[Copiloto IA] Erro ao carregar resumo de Garantias:', garErr);
@@ -7646,7 +7645,7 @@ Digite: *!broadcast agora*`;
 
         const garRows = resGar.data || [];
         if (garRows.length > 0) {
-          resumoGarantiasAtivas = garRows.map((g: any) => `• ${g.clienteNome || 'Cliente'} - ${g.aparelhoModelo || 'Aparelho'} (Válida até: ${g.dataFim || '-'})`).join('\n');
+          resumoGarantiasAtivas = garRows.map((g: any) => `• ${g.clienteNome || 'Cliente'} - ${g.aparelhoDescricao || 'Aparelho'} (${g.diasGarantia || 90} dias desde ${g.dataInicio || '-'})`).join('\n');
         }
       } else {
         historicoChat = await obterHistoricoConversaRecente(chaveSessao);
