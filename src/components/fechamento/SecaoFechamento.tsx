@@ -7,7 +7,7 @@ import { GlassCard } from '@/components/GlassCard';
 import { cn } from '@/lib/utils';
 import { formatarReais, rotuloFormaPagamento } from '@/lib/dashboard/resumo';
 import { somarDias } from '@/lib/financeiro/regras';
-import { ROTULO_PENDENCIA } from '@/lib/fechamento/regras';
+import { ROTULO_PENDENCIA, pedidoDeCancelamento } from '@/lib/fechamento/regras';
 import { ROTULO_CATEGORIA } from '@/lib/vendas/vendaSimples';
 import { vendaCancelada } from '@/lib/vendas/situacao';
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, Kpi, Vazio, dataBr, erroTexto, nomeDoMes } from '@/components/contador/comum';
@@ -38,7 +38,8 @@ function Quebra({ titulo, linhas }: { titulo: string; linhas: Array<{ nome: stri
 
 function LinhaVenda({ venda }: { venda: VendaComPendencias }) {
   const cancelada = vendaCancelada(venda);
-  const temFoto = Array.isArray(venda.anexos) && venda.anexos.length > 0;
+  const temFoto = Array.isArray(venda.anexos) && venda.anexos.some((a) => Boolean((a as { caminho?: string })?.caminho));
+  const pedido = pedidoDeCancelamento(venda);
   const verFotos = async () => {
     try {
       const abertas = await abrirFotos(venda.id);
@@ -65,6 +66,11 @@ function LinhaVenda({ venda }: { venda: VendaComPendencias }) {
               </span>
             ))}
           </div>
+        )}
+        {pedido && !cancelada && (
+          <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
+            {pedido.enviado_por} pediu para cancelar: {pedido.motivo}. Cancele pela aba Vendas.
+          </p>
         )}
       </div>
       <div className="flex items-center gap-3 sm:justify-end">

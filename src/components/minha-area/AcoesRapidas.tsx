@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { ArrowRightLeft, Search, Settings2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, Search, Settings2, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/hooks/useAuth';
 import { useAparelhos } from '@/hooks/useAparelhos';
@@ -57,6 +57,12 @@ export function AcoesRapidas({ colaboradorId, gestor, mes }: { colaboradorId: st
     void carregar();
   }, [carregar]);
 
+  const [versaoTransferencias, setVersaoTransferencias] = useState(0);
+  const fechar = () => {
+    setAberto(null);
+    setVersaoTransferencias((v) => v + 1);
+  };
+
   const liberadas = ACOES_MINHA_AREA.filter((a) => podeUsar(bloqueios, colaboradorId, a, gestor));
   if (liberadas.length === 0 && !gestor) return null;
 
@@ -91,7 +97,8 @@ export function AcoesRapidas({ colaboradorId, gestor, mes }: { colaboradorId: st
         })}
       </div>
 
-      {aberto && aberto !== 'permissoes' && <EstoqueAberto acao={aberto} gestor={gestor} podeConferir={podeUsar(bloqueios, colaboradorId, 'conferir', gestor)} podeTransferir={podeUsar(bloqueios, colaboradorId, 'transferir', gestor)} onFechar={() => setAberto(null)} />}
+      {aberto && aberto !== 'permissoes' && <EstoqueAberto acao={aberto} gestor={gestor} podeConferir={podeUsar(bloqueios, colaboradorId, 'conferir', gestor)} podeTransferir={podeUsar(bloqueios, colaboradorId, 'transferir', gestor)} onFechar={fechar} />}
+      <MinhasTransferenciasHoje versao={versaoTransferencias} />
       {aberto === 'permissoes' && lojaId && (
         <Permissoes
           lojaId={lojaId}
@@ -100,6 +107,95 @@ export function AcoesRapidas({ colaboradorId, gestor, mes }: { colaboradorId: st
           onMudou={setBloqueios}
           onFechar={() => setAberto(null)}
         />
+      )}
+    </div>
+  );
+}
+
+interface Levada {
+  id: string;
+  aparelho: string;
+  de: string;
+  para: string;
+  hora: string;
+}
+
+/** O que quem está logado levou de um cofre para outro hoje. Some quando não levou nada. */
+function MinhasTransferenciasHoje({ versao }: { versao: number }) {
+  const { usuario } = useAuth();
+  const lojaId = usuario?.lojaId || null;
+  const usuarioId = usuario?.id || null;
+  const [levadas, setLevadas] = useState<Levada[]>([]);
+  const [aberta, setAberta] = useState(false);
+
+  useEffect(() => {
+    if (!lojaId || !usuarioId) return;
+    let vivo = true;
+    (async () => {
+      const inicio = new Date();
+      inicio.setHours(0, 0, 0, 0);
+      const { data: movimentos } = await supabase
+        .from('movimentacoes_estoque')
+        .select('id, aparelho_id, created_at, valor_anterior, valor_novo')
+        .eq('loja_id', lojaId)
+        .eq('origem', 'transferencia_cofre')
+        .eq('usuario_id', usuarioId)
+        .gte('created_at', inicio.toISOString())
+        .order('created_at', { ascending: false })
+        .limit(200);
+      const lista = (movimentos || []) as Array<{ id: string; aparelho_id: string | null; created_at: string; valor_anterior: { cofre_id?: string | null } | null; valor_novo: { cofre_id?: string | null } | null }>;
+      if (lista.length === 0) {
+        if (vivo) setLevadas([]);
+        return;
+      }
+      const ids = [...new Set(lista.map((m) => m.aparelho_id).filter((id): id is string => Boolean(id)))];
+      const [{ data: aparelhos }, { data: cofres }] = await Promise.all([
+        supabase.from('aparelhos').select('id, modelo, capacidade, cor, imei').in('id', ids),
+        supabase.from('estoque_cofres').select('id, nome').eq('loja_id', lojaId),
+      ]);
+      const porId = new Map(((aparelhos || []) as UnidadeNoCofre[]).map((a) => [a.id, a]));
+      const listaCofres = (cofres || []) as Cofre[];
+      if (!vivo) return;
+      setLevadas(
+        lista.map((m) => {
+          const a = m.aparelho_id ? porId.get(m.aparelho_id) : undefined;
+          const imei = String(a?.imei || '').slice(-4);
+          return {
+            id: m.id,
+            aparelho: a ? `${descricaoDaUnidade(a)}${imei ? ` · final ${imei}` : ''}` : 'Aparelho',
+            de: nomeDoCofre(listaCofres, m.valor_anterior?.cofre_id),
+            para: nomeDoCofre(listaCofres, m.valor_novo?.cofre_id),
+            hora: new Date(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+          };
+        })
+      );
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [lojaId, usuarioId, versao]);
+
+  if (levadas.length === 0) return null;
+
+  return (
+    <div className="rounded-2xl border border-border bg-card/60 p-3">
+      <button className="w-full flex items-center justify-between gap-3 text-left cursor-pointer" onClick={() => setAberta(!aberta)}>
+        <span className="text-sm text-foreground">
+          Hoje você levou <b>{levadas.length}</b> {levadas.length === 1 ? 'item' : 'itens'} de um cofre para outro
+        </span>
+        <span className="text-xs font-semibold text-cyan-500">{aberta ? 'Esconder' : 'Ver'}</span>
+      </button>
+      {aberta && (
+        <ul className="mt-2 divide-y divide-border/60">
+          {levadas.map((l) => (
+            <li key={l.id} className="py-2 text-xs flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="font-semibold text-foreground">{l.aparelho}</span>
+              <span className="text-muted-foreground inline-flex items-center gap-1">
+                {l.de} <ArrowRight className="w-3 h-3" /> {l.para} · {l.hora}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

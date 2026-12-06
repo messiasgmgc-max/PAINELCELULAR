@@ -49,7 +49,9 @@ export async function GET(request: Request) {
     if (!venda) return erro('Venda não encontrada.', 404);
 
     const anexos = await Promise.all(
-      venda.anexos.map(async (a) => {
+      venda.anexos
+        .filter((a) => typeof a?.caminho === 'string' && a.caminho)
+        .map(async (a) => {
         const { data } = await supabaseAdmin.storage.from(BUCKET).createSignedUrl(a.caminho, 3600);
         return { ...a, url: data?.signedUrl || null };
       })
