@@ -238,7 +238,8 @@ export function LancarVenda({
       for (const { tipo, titulo } of FOTOS) {
         const arquivo = fotos[tipo];
         if (!arquivo) {
-          avisos.push(`Faltou a foto: ${titulo.toLowerCase()}.`);
+          // O termo só é cobrado quando há celular na venda (acessório não tem garantia assinada).
+          if (tipo !== 'termo' || itens.some((i) => i.categoria === 'aparelho')) avisos.push(`Faltou a foto: ${titulo.toLowerCase()}.`);
           continue;
         }
         const erro = await enviarFoto(salva.id, tipo, arquivo).catch(() => 'Não foi possível guardar a foto.');
