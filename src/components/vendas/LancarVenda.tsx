@@ -57,7 +57,7 @@ interface Resultado {
   avisos: string[];
 }
 
-async function enviarFoto(vendaId: string, tipo: TipoAnexo, arquivo: File): Promise<string | null> {
+export async function enviarFoto(vendaId: string, tipo: TipoAnexo, arquivo: File): Promise<string | null> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   const corpo = new FormData();
