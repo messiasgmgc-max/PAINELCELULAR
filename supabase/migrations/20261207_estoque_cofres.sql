@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS public.estoque_cofres (
 
 -- Regra do cofre: quais linhas de iPhone ele guarda (vazio = sem limite). Serve para a
 -- tela avisar quando um aparelho está, ou está indo, para o cofre errado.
+-- Quem define é o lojista, no lápis do cofre; cofre novo nasce sem regra e sem aviso.
 ALTER TABLE public.estoque_cofres
   ADD COLUMN IF NOT EXISTS iphone_de smallint,
   ADD COLUMN IF NOT EXISTS iphone_ate smallint;
@@ -59,7 +60,8 @@ CREATE POLICY "Cofres da propria loja" ON public.estoque_cofres
 -- Os celulares que estão no estoque e ainda sem cofre são distribuídos por essa
 -- regra. O que não é iPhone (MacBook etc.) e os acessórios ficam "Sem cofre".
 -- Só mexe em quem está sem cofre: rodar de novo não desfaz transferência.
--- Outras lojas não são tocadas.
+-- Outras lojas não são tocadas. É só um ponto de partida: a regra e os nomes
+-- continuam editáveis na tela.
 -- ====================================================================
 
 DO $$
