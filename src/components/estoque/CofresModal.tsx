@@ -15,6 +15,7 @@ import {
   cofreDaUnidade,
   cofreIdParaGravar,
   descricaoDaUnidade,
+  foraDoLugar,
   nomeDoCofre,
   planejarTransferencia,
   resumoPorCofre,
@@ -343,7 +344,11 @@ export function CofresModal({
                                 <p className="text-[11px] text-slate-400">
                                   {l.unidades} unidade(s){l.itens !== l.unidades ? ` em ${l.itens} item(ns)` : ''}
                                   {l.venda > 0 ? ` · ${formatarReais(l.venda)} em preço de venda` : ''}
+                                  {l.regra ? ` · guarda ${l.regra}` : ''}
                                 </p>
+                                {l.foraDoLugar > 0 && (
+                                  <p className="text-[11px] font-semibold text-amber-400">{l.foraDoLugar} aparelho(s) aqui deveriam estar em outro cofre</p>
+                                )}
                               </>
                             )}
                           </div>
@@ -457,6 +462,9 @@ export function CofresModal({
                             <p className={cn('text-[11px] truncate', parado ? 'text-amber-400' : 'text-slate-400')}>
                               {a.imei ? `IMEI ${a.imei} · ` : ''}
                               {parado ? 'já está nesse cofre' : `está em ${nomeDoCofre(cofres, cofreIdParaGravar(de))}`}
+                              {!parado && destino && foraDoLugar({ ...a, cofre_id: cofreIdParaGravar(destino) }, cofres) ? (
+                                <span className="text-amber-400"> · pela regra, esse modelo fica em {foraDoLugar({ ...a, cofre_id: cofreIdParaGravar(destino) }, cofres)?.nome}</span>
+                              ) : null}
                             </p>
                           </div>
                           <button aria-label="Tirar da lista" className="p-1.5 text-slate-400 hover:text-red-400 cursor-pointer" onClick={() => setSelecionados((atual) => atual.filter((id) => id !== a.id))}>

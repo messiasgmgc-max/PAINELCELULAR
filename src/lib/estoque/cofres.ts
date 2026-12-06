@@ -12,6 +12,9 @@ export interface Cofre {
   descricao?: string | null;
   ordem?: number | null;
   ativo?: boolean | null;
+  /** Regra do cofre: guarda iPhones da linha `iphone_de` até a `iphone_ate` (vazio = sem limite). */
+  iphone_de?: number | null;
+  iphone_ate?: number | null;
 }
 
 export interface UnidadeNoCofre extends EstadoCicloAparelho {
@@ -46,6 +49,53 @@ function digitos(valor: unknown): string {
   return String(valor ?? '').replace(/\D/g, '');
 }
 
+/**
+ * Linha (geração) de um iPhone: "iPhone 13 Pro Max" = 13. X, XR e XS contam como 10 e o SE
+ * como 8, a linha de que ele deriva. Não é iPhone = null.
+ */
+export function linhaDoIphone(modelo: unknown): number | null {
+  const texto = String(modelo || '').toLowerCase();
+  if (!texto.includes('iphone')) return null;
+  const numero = /iphone\s*(\d{1,2})\b/.exec(texto);
+  if (numero) return Number(numero[1]);
+  if (/iphone\s*x/.test(texto)) return 10;
+  return 8;
+}
+
+function temRegra(c: Cofre): boolean {
+  return c.iphone_de != null || c.iphone_ate != null;
+}
+
+function cabeNaRegra(c: Cofre, linha: number): boolean {
+  return (c.iphone_de == null || linha >= c.iphone_de) && (c.iphone_ate == null || linha <= c.iphone_ate);
+}
+
+/** Texto da regra de um cofre, para mostrar na tela; '' quando ele não tem regra. */
+export function regraDoCofre(c: Cofre): string {
+  if (c.iphone_de != null && c.iphone_ate != null) return `iPhone ${c.iphone_de} ao ${c.iphone_ate}`;
+  if (c.iphone_ate != null) return `iPhone até a linha ${c.iphone_ate}`;
+  if (c.iphone_de != null) return `iPhone da linha ${c.iphone_de} para cima`;
+  return '';
+}
+
+/**
+ * Cofre onde a unidade deveria estar pela regra das linhas de iPhone. null quando ela não é
+ * iPhone, é acessório, ou nenhum cofre ativo tem regra que a cubra.
+ */
+export function cofreEsperado(a: Pick<UnidadeNoCofre, 'modelo' | 'categoria'>, cofres: Cofre[]): Cofre | null {
+  if (a.categoria && a.categoria !== 'aparelho') return null;
+  const linha = linhaDoIphone(a.modelo);
+  if (linha === null) return null;
+  return cofres.find((c) => c.ativo !== false && temRegra(c) && cabeNaRegra(c, linha)) || null;
+}
+
+/** A unidade está guardada num cofre diferente do que a regra manda? Sem cofre não conta. */
+export function foraDoLugar(a: UnidadeNoCofre, cofres: Cofre[]): Cofre | null {
+  const esperado = cofreEsperado(a, cofres);
+  if (!esperado || !a.cofre_id || a.cofre_id === esperado.id) return null;
+  return esperado;
+}
+
 /** Cofre em que a unidade está. Cofre apagado ou desconhecido conta como "sem cofre". */
 export function cofreDaUnidade(a: Pick<UnidadeNoCofre, 'cofre_id'>, cofres: Cofre[]): string {
   return a.cofre_id && cofres.some((c) => c.id === a.cofre_id) ? a.cofre_id : SEM_COFRE;
@@ -65,6 +115,9 @@ export interface ResumoCofre {
   unidades: number;
   custo: number;
   venda: number;
+  /** iPhones que, pela regra, deveriam estar em outro cofre. */
+  foraDoLugar: number;
+  regra: string;
 }
 
 /**
@@ -76,8 +129,8 @@ export function resumoPorCofre(cofres: Cofre[], aparelhos: UnidadeNoCofre[]): Re
   const ordenados = [...cofres].sort(
     (a, b) => numero(a.ordem) - numero(b.ordem) || a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true, sensitivity: 'base' })
   );
-  for (const c of ordenados) linhas.set(c.id, { id: c.id, nome: c.nome, ativo: c.ativo !== false, itens: 0, unidades: 0, custo: 0, venda: 0 });
-  const semCofre: ResumoCofre = { id: SEM_COFRE, nome: 'Sem cofre', ativo: true, itens: 0, unidades: 0, custo: 0, venda: 0 };
+  for (const c of ordenados) linhas.set(c.id, { id: c.id, nome: c.nome, ativo: c.ativo !== false, itens: 0, unidades: 0, custo: 0, venda: 0, foraDoLugar: 0, regra: regraDoCofre(c) });
+  const semCofre: ResumoCofre = { id: SEM_COFRE, nome: 'Sem cofre', ativo: true, itens: 0, unidades: 0, custo: 0, venda: 0, foraDoLugar: 0, regra: '' };
 
   for (const a of aparelhos) {
     if (!estaNoEstoque(a)) continue;
@@ -87,6 +140,7 @@ export function resumoPorCofre(cofres: Cofre[], aparelhos: UnidadeNoCofre[]): Re
     linha.unidades += qtd;
     linha.custo += numero(a.custo) * qtd;
     linha.venda += numero(a.preco) * qtd;
+    if (foraDoLugar(a, cofres)) linha.foraDoLugar += 1;
   }
 
   const lista = [...linhas.values()].filter((l) => l.ativo || l.itens > 0);
