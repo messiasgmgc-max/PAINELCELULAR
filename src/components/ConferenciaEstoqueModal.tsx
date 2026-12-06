@@ -287,6 +287,7 @@ export function ConferenciaEstoqueModal({
         codigoLido: clean,
         timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
         aparelhoEncontrado: undefined,
+        aviso: deOutroCofre ? `${deOutroCofre.modelo || 'Aparelho'}: está registrado em "${deOutroCofre.cofreNome || 'outro cofre'}"` : undefined,
       },
       ...prev,
     ]);
@@ -827,7 +828,7 @@ export function ConferenciaEstoqueModal({
                             </p>
                           ) : (
                             <p className="text-[11px] text-amber-400 font-medium truncate mt-0.5">
-                              ⚠️ Não consta no estoque ativo
+                              ⚠️ {item.aviso || 'Não consta no estoque ativo'}
                             </p>
                           )}
                         </div>

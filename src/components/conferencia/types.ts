@@ -4,6 +4,8 @@ export interface ItemEscaneado {
   codigoLido: string;
   timestamp: string;
   aparelhoEncontrado?: any;
+  /** Por que a leitura não contou (ex.: a unidade é de outro cofre). */
+  aviso?: string;
 }
 
 export interface RascunhoConferencia {
