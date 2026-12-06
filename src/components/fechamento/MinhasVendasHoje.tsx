@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Ban, Camera, Check, FileText, Send, Undo2 } from 'lucide-react';
+import { Ban, Camera, Check, FileText, Pencil, Send, Undo2 } from 'lucide-react';
 import { GlassCard } from '@/components/GlassCard';
 import { formatarReais } from '@/lib/dashboard/resumo';
 import { ROTULO_PENDENCIA, pedidoDeCancelamento, type Pendencia } from '@/lib/fechamento/regras';
@@ -10,6 +10,7 @@ import type { TipoAnexo } from '@/lib/vendas/vendaSimples';
 import { vendaCancelada } from '@/lib/vendas/situacao';
 import { Vazio } from '@/components/contador/comum';
 import { enviarFoto, enviarRecibo } from '@/components/vendas/LancarVenda';
+import { EditarVenda } from '@/components/vendas/EditarVenda';
 import { horaDaVenda, numeroDaVenda, pedir, type VendaComPendencias } from './comum';
 
 const FOTO_DA_PENDENCIA: Partial<Record<Pendencia, TipoAnexo>> = { sem_termo: 'termo', sem_comprovante: 'comprovante' };
@@ -19,7 +20,8 @@ const ACAO = 'text-[11px] font-semibold px-2 py-1 rounded-lg border border-borde
  * As vendas de hoje de quem está logado: o que falta em cada uma (com atalho para mandar a foto),
  * o recibo e o pedido de cancelamento para o gestor.
  */
-export function MinhasVendasHoje({ versao }: { versao?: number }) {
+export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; gestor?: boolean }) {
+  const [editando, setEditando] = useState<string | null>(null);
   const [vendas, setVendas] = useState<VendaComPendencias[] | null>(null);
   const [cancelando, setCancelando] = useState<{ id: string; motivo: string } | null>(null);
   const [ocupada, setOcupada] = useState<string | null>(null);
@@ -130,6 +132,9 @@ export function MinhasVendasHoje({ versao }: { versao?: number }) {
                 )}
 
                 <div className="flex flex-wrap gap-1.5">
+                  <button className={ACAO} onClick={() => setEditando(v.id)}>
+                    <Pencil className="w-3 h-3" /> Editar
+                  </button>
                   <a className={ACAO} href={`/recibo/${v.id}`} target="_blank" rel="noreferrer">
                     <FileText className="w-3 h-3" /> Abrir recibo
                   </a>
@@ -171,6 +176,7 @@ export function MinhasVendasHoje({ versao }: { versao?: number }) {
           })}
         </ul>
       )}
+      {editando && <EditarVenda vendaId={editando} gestor={gestor} onFechar={() => setEditando(null)} onSalva={carregar} />}
     </GlassCard>
   );
 }

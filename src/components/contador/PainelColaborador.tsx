@@ -119,7 +119,7 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
 
       <AcoesRapidas colaboradorId={c.id} gestor={gestor} mes={mes} />
 
-      <MinhasVendasHoje versao={vendasLancadas} />
+      <MinhasVendasHoje versao={vendasLancadas} gestor={gestor} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <GlassCard className="rounded-2xl p-4 sm:p-6 lg:col-span-2">
