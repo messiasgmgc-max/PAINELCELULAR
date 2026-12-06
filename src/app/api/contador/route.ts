@@ -7,6 +7,7 @@ import {
   calcularDesempenho,
   chaveComissao,
   comissoesParaFechar,
+  fichaEhDaPessoa,
   gerarDicas,
   nomeNasVendas,
   podeMudarStatus,
@@ -18,10 +19,12 @@ import {
   type TipoSolicitacao,
 } from '@/lib/contador/regras';
 import {
+  colaboradoresComEquipe,
   fichaDoUsuario,
   gerarCobrancasAutomaticas,
   listarBeneficios,
   listarColaboradores,
+  listarEquipe,
   listarRegrasComissao,
   listarSolicitacoes,
   sincronizarComFinanceiro,
@@ -91,7 +94,7 @@ export async function GET(request: Request) {
     // Resumo para o Dashboard do painel principal: só o que está em aberto, sem vendas nem comissões.
     if (searchParams.get('resumo') === '1') {
       if (!gestao) return erro('Só o dono e os gerentes da loja podem ver isso.', 403);
-      const [colaboradores, beneficios] = await Promise.all([listarColaboradores(lojaId), listarBeneficios(lojaId)]);
+      const [{ colaboradores }, beneficios] = await Promise.all([colaboradoresComEquipe(lojaId), listarBeneficios(lojaId)]);
       await gerarCobrancasAutomaticas(lojaId, colaboradores, beneficios, mesAtual);
       const { data, error } = await supabaseAdmin
         .from('equipe_solicitacoes')
@@ -110,18 +113,17 @@ export async function GET(request: Request) {
     }
 
     if (gestao && searchParams.get('visao') !== 'meu') {
-      const [colaboradores, beneficios] = await Promise.all([listarColaboradores(lojaId), listarBeneficios(lojaId)]);
+      const [{ colaboradores, equipe }, beneficios] = await Promise.all([colaboradoresComEquipe(lojaId), listarBeneficios(lojaId)]);
       await gerarCobrancasAutomaticas(lojaId, colaboradores, beneficios, mesAtual);
       let solicitacoes = await listarSolicitacoes(lojaId);
       if (await sincronizarComFinanceiro(lojaId, solicitacoes, colaboradores, quem)) {
         solicitacoes = await listarSolicitacoes(lojaId);
       }
 
-      const [vendas, regras, perfis, tecnicos] = await Promise.all([
+      const [vendas, regras, perfis] = await Promise.all([
         vendasDoMes(lojaId, mes),
         listarRegrasComissao(lojaId),
         supabaseAdmin.from('perfis').select('email, nome, role').eq('loja_id', lojaId).order('nome'),
-        supabaseAdmin.from('tecnicos').select('id, nome, cargo, telefone, email').eq('loja_id', lojaId).order('nome'),
       ]);
       const { inicio, fim } = limitesDoMes(mes, hoje);
       const email = usuario.email.toLowerCase();
@@ -136,7 +138,7 @@ export async function GET(request: Request) {
         solicitacoes,
         comissoes: calcularComissoes(vendas, regras, inicio, fim),
         logins: perfis.data || [],
-        equipe: tecnicos.data || [],
+        equipe,
         meuColaboradorId: colaboradores.find((c) => (c.email || '').toLowerCase() === email)?.id || null,
       });
     }
@@ -288,7 +290,9 @@ export async function POST(request: Request) {
           .eq('colaborador_id', colaborador.id);
         if (error) throw error;
         // Com histórico de pagamentos a ficha só é desligada, para o histórico não sumir.
-        if ((count || 0) > 0) {
+        // Quem continua na aba Equipe também: apagar faria a ficha voltar sozinha na próxima abertura.
+        const naEquipe = (await listarEquipe(lojaId)).some((p) => fichaEhDaPessoa(colaborador, p));
+        if ((count || 0) > 0 || naEquipe) {
           const { error: e } = await supabaseAdmin.from('equipe_colaboradores').update({ ativo: false }).eq('id', colaborador.id).eq('loja_id', lojaId);
           if (e) throw e;
           return NextResponse.json({ ok: true, desligado: true });
