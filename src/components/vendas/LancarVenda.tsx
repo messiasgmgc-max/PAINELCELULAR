@@ -1,0 +1,585 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { AlertTriangle, Camera, Check, ChevronLeft, ChevronRight, Minus, Plus, Search, Trash2, UserPlus } from 'lucide-react';
+import { supabase } from '@/lib/supabaseClient';
+import { useAuth } from '@/hooks/useAuth';
+import { useAparelhos } from '@/hooks/useAparelhos';
+import { useClientes } from '@/hooks/useClientes';
+import type { Aparelho, Cliente } from '@/lib/db/types';
+import { cn, getAparelhoCodigo } from '@/lib/utils';
+import { filtrarESortearAparelhos } from '@/lib/buscaEstoque';
+import { estaNoEstoque, type EstadoCicloAparelho } from '@/lib/estoque/ciclo';
+import { formatarReais } from '@/lib/dashboard/resumo';
+import { lerValorDigitado, type BaseComissao } from '@/lib/financeiro/regras';
+import { restante, somaPagamentos, type PagamentoPdv } from '@/lib/pdv/pagamentos';
+import { ErroVenda, registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
+import {
+  ROTULO_CATEGORIA,
+  ajustarItem,
+  comissaoDaVenda,
+  garantiasDaVenda,
+  itemAvulso,
+  itemDoEstoque,
+  montarVendaSimples,
+  totalDosItens,
+  unidadesDisponiveis,
+  validarVendaSimples,
+  type CategoriaItem,
+  type ItemVendaSimples,
+  type TipoAnexo,
+} from '@/lib/vendas/vendaSimples';
+import { AREA, BOTAO_PRIMARIO, BOTAO_SECUNDARIO, CAMPO, Modal, ROTULO_CAMPO } from '@/components/contador/comum';
+
+const PASSOS = ['O que vendeu', 'Cliente', 'Pagamento', 'Fotos'] as const;
+
+const FORMAS: Array<{ id: string; rotulo: string }> = [
+  { id: 'pix', rotulo: 'PIX' },
+  { id: 'dinheiro', rotulo: 'Dinheiro' },
+  { id: 'cartao_credito', rotulo: 'Cartão de crédito' },
+  { id: 'cartao_debito', rotulo: 'Cartão de débito' },
+  { id: 'boleto', rotulo: 'Boleto' },
+];
+
+const FOTOS: Array<{ tipo: TipoAnexo; titulo: string; detalhe: string }> = [
+  { tipo: 'termo', titulo: 'Termo de garantia assinado', detalhe: 'A folha que o cliente preencheu e assinou.' },
+  { tipo: 'comprovante', titulo: 'Comprovante de pagamento', detalhe: 'Pix, maquininha ou recibo.' },
+];
+
+let contador = 0;
+const novoId = () => `${Date.now()}-${++contador}`;
+
+interface Resultado {
+  numero: string;
+  valor: number;
+  comissao: number;
+  avisos: string[];
+}
+
+async function enviarFoto(vendaId: string, tipo: TipoAnexo, arquivo: File): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  const corpo = new FormData();
+  corpo.append('vendaId', vendaId);
+  corpo.append('tipo', tipo);
+  corpo.append('arquivo', arquivo);
+  const res = await fetch('/api/vendas/anexos', { method: 'POST', body: corpo, credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : undefined });
+  const json = await res.json().catch(() => ({}));
+  return res.ok && json?.ok ? null : json?.error || 'Não foi possível guardar a foto.';
+}
+
+/**
+ * Lançamento curto de venda, feito pelo próprio vendedor no lugar do formulário do WhatsApp:
+ * o que vendeu, cliente, pagamento e as fotos do termo e do comprovante.
+ */
+export function LancarVenda({
+  vendedor,
+  comissao,
+  onClose,
+  onLancada,
+}: {
+  vendedor: string;
+  comissao?: { percentual: number; base: BaseComissao };
+  onClose: () => void;
+  onLancada?: () => void;
+}) {
+  const { usuario } = useAuth();
+  const { aparelhos, fetchAparelhos } = useAparelhos();
+  const { clientes, criarCliente } = useClientes();
+  const [passo, setPasso] = useState(0);
+  const [itens, setItens] = useState<ItemVendaSimples[]>([]);
+  const [busca, setBusca] = useState('');
+  const [avulso, setAvulso] = useState<{ descricao: string; valor: string; categoria: CategoriaItem } | null>(null);
+  const [cliente, setCliente] = useState<Pick<Cliente, 'id' | 'nome'> | null>(null);
+  const [buscaCliente, setBuscaCliente] = useState('');
+  const [novoCliente, setNovoCliente] = useState<{ nome: string; telefone: string; cpf: string } | null>(null);
+  const [pagamentos, setPagamentos] = useState<Array<PagamentoPdv & { texto: string }>>([]);
+  const [fotos, setFotos] = useState<Partial<Record<TipoAnexo, File>>>({});
+  const [garantiaDias, setGarantiaDias] = useState<number | undefined>();
+  const [salvando, setSalvando] = useState(false);
+  const [resultado, setResultado] = useState<Resultado | null>(null);
+  const totalAnterior = useRef(0);
+
+  const lojaId = usuario?.lojaId || null;
+  const total = totalDosItens(itens);
+
+  useEffect(() => {
+    if (!lojaId) return;
+    supabase
+      .from('lojas')
+      .select('garantia_dias')
+      .eq('id', lojaId)
+      .maybeSingle()
+      .then(({ data }) => setGarantiaDias(Number(data?.garantia_dias) || undefined));
+  }, [lojaId]);
+
+  // Uma forma só acompanha o total; com duas ou mais, ninguém mexe no que foi digitado.
+  useEffect(() => {
+    if (total === totalAnterior.current) return;
+    totalAnterior.current = total;
+    setPagamentos((atual) => {
+      if (atual.length === 0) return [{ id: novoId(), metodo: 'pix', valor: total, parcelas: 1, texto: total ? String(total).replace('.', ',') : '' }];
+      if (atual.length === 1) return [{ ...atual[0], valor: total, texto: total ? String(total).replace('.', ',') : '' }];
+      return atual;
+    });
+  }, [total]);
+
+  const noCarrinho = useMemo(() => new Set(itens.map((i) => i.aparelhoId).filter(Boolean)), [itens]);
+  const achados = useMemo(() => {
+    if (busca.trim().length < 2) return [];
+    const emEstoque = aparelhos.filter((a) => estaNoEstoque(a as unknown as EstadoCicloAparelho) && !noCarrinho.has(a.id));
+    return filtrarESortearAparelhos(emEstoque, busca).slice(0, 8);
+  }, [aparelhos, busca, noCarrinho]);
+
+  const clientesAchados = useMemo(() => {
+    const termo = buscaCliente.trim().toLowerCase();
+    if (termo.length < 2) return [];
+    const digitos = termo.replace(/\D/g, '');
+    return clientes
+      .filter((c) => c.ativo !== false)
+      .filter(
+        (c) =>
+          String(c.nome || '').toLowerCase().includes(termo) ||
+          (digitos.length >= 3 && (String(c.telefone || '').replace(/\D/g, '').includes(digitos) || String(c.cpf || '').replace(/\D/g, '').includes(digitos)))
+      )
+      .slice(0, 8);
+  }, [clientes, buscaCliente]);
+
+  const maximoDe = (item: ItemVendaSimples) => {
+    const a = item.aparelhoId ? aparelhos.find((x) => x.id === item.aparelhoId) : null;
+    return a ? unidadesDisponiveis(a) : undefined;
+  };
+
+  const adicionar = (a: Aparelho) => {
+    setItens((atual) => [...atual, itemDoEstoque(a, novoId())]);
+    setBusca('');
+  };
+
+  const mudarItem = (id: string, mudanca: { valorExibir?: number; quantidade?: number }) =>
+    setItens((atual) => atual.map((i) => (i.id === id ? ajustarItem(i, mudanca, maximoDe(i)) : i)));
+
+  const adicionarAvulso = () => {
+    if (!avulso) return;
+    const valor = lerValorDigitado(avulso.valor) || 0;
+    if (!avulso.descricao.trim() || !(valor > 0)) {
+      toast.error('Diga o que é e o valor.');
+      return;
+    }
+    setItens((atual) => [...atual, itemAvulso(novoId(), avulso.descricao, valor, avulso.categoria)]);
+    setAvulso(null);
+  };
+
+  const cadastrarCliente = async () => {
+    if (!novoCliente?.nome.trim()) {
+      toast.error('Digite o nome do cliente.');
+      return;
+    }
+    const criado = await criarCliente({
+      nome: novoCliente.nome.trim(),
+      email: 'sem@email.com',
+      telefone: novoCliente.telefone.trim(),
+      cpf: novoCliente.cpf.trim(),
+      ativo: true,
+    });
+    if (!criado) {
+      toast.error('Não foi possível cadastrar o cliente.');
+      return;
+    }
+    setCliente({ id: criado.id, nome: criado.nome });
+    setNovoCliente(null);
+    setBuscaCliente('');
+  };
+
+  const mudarPagamento = (id: string, mudanca: Partial<PagamentoPdv & { texto: string }>) =>
+    setPagamentos((atual) => atual.map((p) => (p.id === id ? { ...p, ...mudanca, ...(mudanca.texto !== undefined ? { valor: lerValorDigitado(mudanca.texto) || 0 } : {}) } : p)));
+
+  const outraForma = () =>
+    setPagamentos((atual) => {
+      const falta = restante(atual, total);
+      return [...atual, { id: novoId(), metodo: 'dinheiro', valor: falta, parcelas: 1, texto: falta ? String(falta).replace('.', ',') : '' }];
+    });
+
+  const entrada = {
+    itens,
+    clienteId: cliente?.id || null,
+    clienteNome: cliente?.nome || '',
+    vendedor,
+    pagamentos,
+    lojaId,
+    garantiaDias,
+  };
+  const pago = somaPagamentos(pagamentos);
+  const falta = restante(pagamentos, total);
+
+  const podeAvancar = passo === 0 ? itens.length > 0 && total > 0 : passo === 1 ? Boolean(cliente) : passo === 2 ? pago <= total + 0.009 : true;
+
+  const finalizar = async () => {
+    const problema = validarVendaSimples(entrada);
+    if (problema) {
+      toast.error(problema);
+      return;
+    }
+    setSalvando(true);
+    try {
+      const { venda, aparelhoIds } = montarVendaSimples(entrada);
+      const r = await registrarVendaAtomica(supabase, {
+        venda,
+        aparelhoIds,
+        origem: 'venda',
+        usuarioId: usuario?.id || null,
+        usuarioNome: usuario?.nome || null,
+        observacao: 'Venda lançada pelo vendedor',
+      });
+      const salva = r.venda as { id: string; valor?: number; lucro?: number; clienteId?: string | null; clienteNome?: string | null; dataPagamento?: string | null };
+      const avisos: string[] = [];
+
+      // A venda já está gravada: fotos e garantia que falharem viram aviso, não erro.
+      for (const { tipo, titulo } of FOTOS) {
+        const arquivo = fotos[tipo];
+        if (!arquivo) {
+          avisos.push(`Faltou a foto: ${titulo.toLowerCase()}.`);
+          continue;
+        }
+        const erro = await enviarFoto(salva.id, tipo, arquivo).catch(() => 'Não foi possível guardar a foto.');
+        if (erro) avisos.push(`${titulo}: ${erro}`);
+      }
+
+      const garantias = garantiasDaVenda({ ...salva, loja_id: lojaId as string }, itens, garantiaDias);
+      if (garantias.length > 0) {
+        const { error } = await supabase.from('garantias').insert(garantias);
+        if (error) avisos.push('A garantia não foi criada sozinha; emita na aba Garantias.');
+      }
+
+      if (aparelhoIds.length > 0) void fetchAparelhos();
+      setResultado({
+        numero: salva.id.replace(/-/g, '').slice(-6).toUpperCase(),
+        valor: Number(salva.valor) || total,
+        comissao: comissao ? comissaoDaVenda({ valor: Number(salva.valor) || total, lucro: Number(salva.lucro) || 0 }, comissao.percentual, comissao.base) : 0,
+        avisos,
+      });
+      onLancada?.();
+    } catch (err) {
+      toast.error(err instanceof ErroVenda || err instanceof Error ? err.message : 'Não foi possível lançar a venda.');
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  if (resultado) {
+    return (
+      <Modal titulo="Venda lançada" onClose={onClose}>
+        <div className="text-center space-y-1">
+          <div className="mx-auto w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+            <Check className="w-6 h-6" />
+          </div>
+          <p className="text-2xl font-bold tabular-nums">{formatarReais(resultado.valor)}</p>
+          <p className="text-sm text-slate-400">
+            Venda #{resultado.numero} · {cliente?.nome}
+          </p>
+        </div>
+        {comissao && comissao.percentual > 0 && (
+          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-center">
+            <p className="text-xs text-slate-300">Sua comissão nesta venda</p>
+            <p className="text-xl font-bold text-emerald-400 tabular-nums">{formatarReais(resultado.comissao)}</p>
+          </div>
+        )}
+        {resultado.avisos.length > 0 && (
+          <ul className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-1 text-xs text-amber-200">
+            {resultado.avisos.map((a) => (
+              <li key={a} className="flex gap-2">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" /> {a}
+              </li>
+            ))}
+          </ul>
+        )}
+        <button className={cn(BOTAO_PRIMARIO, 'w-full')} onClick={onClose}>
+          Fechar
+        </button>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal titulo="Lançar venda" onClose={onClose}>
+      <ol className="grid grid-cols-4 gap-1.5">
+        {PASSOS.map((nome, i) => (
+          <li key={nome} className="space-y-1">
+            <div className={cn('h-1.5 rounded-full', i <= passo ? 'bg-cyan-500' : 'bg-slate-700')} />
+            <p className={cn('text-[10px] sm:text-xs font-semibold truncate', i === passo ? 'text-white' : 'text-slate-500')}>
+              {i + 1}. {nome}
+            </p>
+          </li>
+        ))}
+      </ol>
+
+      {passo === 0 && (
+        <div className="space-y-3">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+            <input className={cn(CAMPO, 'pl-9')} placeholder="Buscar no estoque: modelo, IMEI ou código" value={busca} onChange={(e) => setBusca(e.target.value)} autoFocus />
+          </div>
+          {achados.length > 0 && (
+            <ul className="rounded-2xl border border-slate-700 divide-y divide-slate-800 overflow-hidden">
+              {achados.map((a) => (
+                <li key={a.id}>
+                  <button className="w-full text-left px-3 py-2 hover:bg-slate-800 cursor-pointer flex items-center justify-between gap-3" onClick={() => adicionar(a)}>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold truncate">{[a.modelo, a.capacidade, a.cor].filter(Boolean).join(' ')}</span>
+                      <span className="block text-[11px] text-slate-400 truncate">
+                        {ROTULO_CATEGORIA[itemDoEstoque(a, '').categoria]} · {a.imei ? `IMEI ${a.imei}` : `Cód. ${getAparelhoCodigo(a)}`}
+                        {unidadesDisponiveis(a) > 1 ? ` · ${unidadesDisponiveis(a)} un.` : ''}
+                      </span>
+                    </span>
+                    <span className="text-sm font-bold tabular-nums whitespace-nowrap">{formatarReais(Number(a.preco) || 0)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {busca.trim().length >= 2 && achados.length === 0 && <p className="text-xs text-slate-400">Nada no estoque com esse nome. Adicione como item avulso.</p>}
+
+          {avulso ? (
+            <div className="rounded-2xl border border-slate-700 p-3 space-y-2">
+              <input className={CAMPO} placeholder="O que é? Ex.: Película 3D" value={avulso.descricao} onChange={(e) => setAvulso({ ...avulso, descricao: e.target.value })} />
+              <div className="grid grid-cols-2 gap-2">
+                <input className={CAMPO} inputMode="decimal" placeholder="Valor (R$)" value={avulso.valor} onChange={(e) => setAvulso({ ...avulso, valor: e.target.value })} />
+                <select className={CAMPO} value={avulso.categoria} onChange={(e) => setAvulso({ ...avulso, categoria: e.target.value as CategoriaItem })}>
+                  {(Object.keys(ROTULO_CATEGORIA) as CategoriaItem[]).map((c) => (
+                    <option key={c} value={c}>
+                      {ROTULO_CATEGORIA[c]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex gap-2">
+                <button className={cn(BOTAO_SECUNDARIO, 'flex-1 bg-transparent text-white border-slate-700 hover:bg-slate-800')} onClick={() => setAvulso(null)}>
+                  Cancelar
+                </button>
+                <button className={cn(BOTAO_PRIMARIO, 'flex-1')} onClick={adicionarAvulso}>
+                  Adicionar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button className="text-xs font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer inline-flex items-center gap-1" onClick={() => setAvulso({ descricao: busca.trim(), valor: '', categoria: 'acessorio' })}>
+              <Plus className="w-3.5 h-3.5" /> Item avulso (não está no estoque)
+            </button>
+          )}
+
+          {itens.length > 0 && (
+            <ul className="space-y-2">
+              {itens.map((i) => {
+                const maximo = maximoDe(i);
+                return (
+                  <li key={i.id} className="rounded-2xl border border-slate-700 bg-slate-800/50 p-3 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold truncate">{i.descricao}</p>
+                        <p className="text-[11px] text-slate-400">
+                          {ROTULO_CATEGORIA[i.categoria]}
+                          {i.imei ? ` · IMEI ${i.imei}` : ''}
+                        </p>
+                      </div>
+                      <button aria-label={`Tirar ${i.descricao}`} className="p-1.5 text-slate-400 hover:text-red-400 cursor-pointer" onClick={() => setItens((atual) => atual.filter((x) => x.id !== i.id))}>
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {(maximo === undefined || maximo > 1) && (
+                        <div className="flex items-center rounded-xl border border-slate-700">
+                          <button aria-label="Menos um" className="p-2 cursor-pointer disabled:opacity-40" disabled={i.quantidade <= 1} onClick={() => mudarItem(i.id, { quantidade: i.quantidade - 1 })}>
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="w-7 text-center text-sm font-bold tabular-nums">{i.quantidade}</span>
+                          <button aria-label="Mais um" className="p-2 cursor-pointer disabled:opacity-40" disabled={maximo !== undefined && i.quantidade >= maximo} onClick={() => mudarItem(i.id, { quantidade: i.quantidade + 1 })}>
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                      <label className="flex-1 flex items-center gap-2 text-xs text-slate-400">
+                        Preço
+                        <input
+                          className={cn(CAMPO, 'h-9')}
+                          inputMode="decimal"
+                          defaultValue={String(i.valorExibir).replace('.', ',')}
+                          onBlur={(e) => mudarItem(i.id, { valorExibir: lerValorDigitado(e.target.value) || 0 })}
+                        />
+                      </label>
+                      <span className="text-sm font-bold tabular-nums whitespace-nowrap">{formatarReais(i.total)}</span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {passo === 1 && (
+        <div className="space-y-3">
+          {cliente ? (
+            <div className="rounded-2xl border border-cyan-500/40 bg-cyan-500/10 p-3 flex items-center justify-between gap-3">
+              <p className="text-sm font-semibold truncate">{cliente.nome}</p>
+              <button className="text-xs font-semibold text-cyan-400 cursor-pointer" onClick={() => setCliente(null)}>
+                Trocar
+              </button>
+            </div>
+          ) : novoCliente ? (
+            <div className="space-y-2">
+              <div>
+                <label className={ROTULO_CAMPO}>Nome completo</label>
+                <input className={CAMPO} value={novoCliente.nome} onChange={(e) => setNovoCliente({ ...novoCliente, nome: e.target.value })} autoFocus />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className={ROTULO_CAMPO}>Telefone</label>
+                  <input className={CAMPO} inputMode="tel" value={novoCliente.telefone} onChange={(e) => setNovoCliente({ ...novoCliente, telefone: e.target.value })} />
+                </div>
+                <div>
+                  <label className={ROTULO_CAMPO}>CPF</label>
+                  <input className={CAMPO} inputMode="numeric" value={novoCliente.cpf} onChange={(e) => setNovoCliente({ ...novoCliente, cpf: e.target.value })} />
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button className={cn(BOTAO_SECUNDARIO, 'flex-1 bg-transparent text-white border-slate-700 hover:bg-slate-800')} onClick={() => setNovoCliente(null)}>
+                  Voltar à busca
+                </button>
+                <button className={cn(BOTAO_PRIMARIO, 'flex-1')} onClick={cadastrarCliente}>
+                  Cadastrar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                <input className={cn(CAMPO, 'pl-9')} placeholder="Nome, telefone ou CPF do cliente" value={buscaCliente} onChange={(e) => setBuscaCliente(e.target.value)} autoFocus />
+              </div>
+              {clientesAchados.length > 0 && (
+                <ul className="rounded-2xl border border-slate-700 divide-y divide-slate-800 overflow-hidden">
+                  {clientesAchados.map((c) => (
+                    <li key={c.id}>
+                      <button className="w-full text-left px-3 py-2 hover:bg-slate-800 cursor-pointer" onClick={() => setCliente({ id: c.id, nome: c.nome })}>
+                        <span className="block text-sm font-semibold truncate">{c.nome}</span>
+                        <span className="block text-[11px] text-slate-400 truncate">{[c.telefone, c.cpf].filter(Boolean).join(' · ') || 'Sem telefone'}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <button
+                className="text-xs font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer inline-flex items-center gap-1"
+                onClick={() => setNovoCliente({ nome: /\d/.test(buscaCliente) ? '' : buscaCliente.trim(), telefone: '', cpf: '' })}
+              >
+                <UserPlus className="w-3.5 h-3.5" /> Cliente novo
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {passo === 2 && (
+        <div className="space-y-3">
+          {pagamentos.map((p) => (
+            <div key={p.id} className="rounded-2xl border border-slate-700 p-3 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <select aria-label="Forma de pagamento" className={CAMPO} value={p.metodo} onChange={(e) => mudarPagamento(p.id, { metodo: e.target.value, parcelas: 1 })}>
+                  {FORMAS.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.rotulo}
+                    </option>
+                  ))}
+                </select>
+                <input aria-label="Valor" className={CAMPO} inputMode="decimal" placeholder="Valor (R$)" value={p.texto} onChange={(e) => mudarPagamento(p.id, { texto: e.target.value })} />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                {p.metodo === 'cartao_credito' ? (
+                  <label className="flex items-center gap-2 text-xs text-slate-400">
+                    Parcelas
+                    <select className={cn(CAMPO, 'h-9 w-20')} value={p.parcelas} onChange={(e) => mudarPagamento(p.id, { parcelas: Number(e.target.value) })}>
+                      {Array.from({ length: 18 }, (_, n) => n + 1).map((n) => (
+                        <option key={n} value={n}>
+                          {n}x
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <span />
+                )}
+                {pagamentos.length > 1 && (
+                  <button className="text-xs font-semibold text-red-400 cursor-pointer" onClick={() => setPagamentos((atual) => atual.filter((x) => x.id !== p.id))}>
+                    Tirar
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+          <button className="text-xs font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer inline-flex items-center gap-1" onClick={outraForma}>
+            <Plus className="w-3.5 h-3.5" /> Outra forma de pagamento
+          </button>
+          {pago > total + 0.009 ? (
+            <p className="text-xs text-red-400">O valor recebido passa do total em {formatarReais(pago - total)}.</p>
+          ) : falta > 0 ? (
+            <p className="text-xs text-amber-300">Faltam {formatarReais(falta)}: a venda fica como pendente até receber o resto.</p>
+          ) : (
+            <p className="text-xs text-emerald-400">Pagamento fecha o total.</p>
+          )}
+          <p className="text-[11px] text-slate-500">Aparelho na troca ou crediário: use a aba Vendas.</p>
+        </div>
+      )}
+
+      {passo === 3 && (
+        <div className="space-y-3">
+          {FOTOS.map(({ tipo, titulo, detalhe }) => (
+            <label key={tipo} className={cn('flex items-center gap-3 rounded-2xl border p-3 cursor-pointer', fotos[tipo] ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-dashed border-slate-600 hover:bg-slate-800')}>
+              <span className={cn('w-10 h-10 rounded-xl flex items-center justify-center shrink-0', fotos[tipo] ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-400')}>
+                {fotos[tipo] ? <Check className="w-5 h-5" /> : <Camera className="w-5 h-5" />}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">{titulo}</span>
+                <span className="block text-[11px] text-slate-400 truncate">{fotos[tipo]?.name || detalhe}</span>
+              </span>
+              <input
+                type="file"
+                accept="image/*,application/pdf"
+                capture="environment"
+                className="sr-only"
+                onChange={(e) => {
+                  const arquivo = e.target.files?.[0];
+                  if (arquivo) setFotos((atual) => ({ ...atual, [tipo]: arquivo }));
+                }}
+              />
+            </label>
+          ))}
+          <p className="text-[11px] text-slate-500">Sem as fotos a venda é lançada do mesmo jeito, mas fica como pendência no fechamento do dia.</p>
+        </div>
+      )}
+
+      <div className="rounded-2xl bg-slate-800/60 px-3 py-2 flex items-center justify-between text-sm">
+        <span className="text-slate-400 truncate">
+          {itens.length} {itens.length === 1 ? 'item' : 'itens'} · vendedor {vendedor || '—'}
+        </span>
+        <span className="font-bold tabular-nums">{formatarReais(total)}</span>
+      </div>
+
+      <div className="flex gap-2">
+        {passo > 0 && (
+          <button className={cn(BOTAO_SECUNDARIO, 'bg-transparent text-white border-slate-700 hover:bg-slate-800')} onClick={() => setPasso(passo - 1)} disabled={salvando}>
+            <ChevronLeft className="w-4 h-4" /> Voltar
+          </button>
+        )}
+        {passo < PASSOS.length - 1 ? (
+          <button className={cn(BOTAO_PRIMARIO, 'flex-1')} onClick={() => setPasso(passo + 1)} disabled={!podeAvancar}>
+            Continuar <ChevronRight className="w-4 h-4" />
+          </button>
+        ) : (
+          <button className={cn(BOTAO_PRIMARIO, 'flex-1')} onClick={finalizar} disabled={salvando}>
+            <Check className="w-4 h-4" /> {salvando ? 'Lançando...' : 'Lançar venda'}
+          </button>
+        )}
+      </div>
+    </Modal>
+  );
+}

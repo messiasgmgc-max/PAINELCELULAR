@@ -1,0 +1,232 @@
+import type { Aparelho, VendaItem } from '@/lib/db/types';
+import { somaPagamentos, type PagamentoPdv } from '@/lib/pdv/pagamentos';
+import { totalDoItem } from './itemVenda';
+import { GARANTIA_DIAS_PADRAO, textoGarantiaPadrao } from './garantia';
+
+/**
+ * Regras do "Lançar venda": o lançamento curto que o vendedor faz pelo site no
+ * lugar do formulário do WhatsApp. Nada aqui fala com o banco.
+ */
+
+export type CategoriaItem = 'aparelho' | 'acessorio' | 'perfume' | 'servico' | 'outro';
+
+export const ROTULO_CATEGORIA: Record<CategoriaItem, string> = {
+  aparelho: 'Celular',
+  acessorio: 'Acessório',
+  perfume: 'Perfume',
+  servico: 'Serviço',
+  outro: 'Outro',
+};
+
+const CATEGORIAS = Object.keys(ROTULO_CATEGORIA) as CategoriaItem[];
+
+export type ItemVendaSimples = VendaItem & { categoria: CategoriaItem };
+
+export type TipoAnexo = 'termo' | 'comprovante';
+
+export interface AnexoVenda {
+  tipo: TipoAnexo;
+  caminho: string;
+  enviado_por?: string | null;
+  em: string;
+}
+
+function dinheiro(valor: unknown): number {
+  const n = Number(valor);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+}
+
+/** Categoria de um item de venda. Venda antiga, sem categoria gravada, conta como celular. */
+export function categoriaDoItem(item: { categoria?: unknown } | null | undefined): CategoriaItem {
+  const c = String(item?.categoria || '').toLowerCase();
+  return (CATEGORIAS as string[]).includes(c) ? (c as CategoriaItem) : 'aparelho';
+}
+
+/** Quantas unidades de um produto do estoque ainda dá para vender. */
+export function unidadesDisponiveis(aparelho: Pick<Aparelho, 'quantidade'>): number {
+  return Math.max(1, Math.floor(Number(aparelho.quantidade) || 1));
+}
+
+export function descricaoDoAparelho(a: Pick<Aparelho, 'marca' | 'modelo' | 'capacidade' | 'cor'>): string {
+  const modelo = String(a.modelo || '').trim();
+  const marca = String(a.marca || '').trim();
+  const comMarca = marca && !modelo.toLowerCase().includes(marca.toLowerCase()) ? `${marca} ${modelo}` : modelo;
+  return [comMarca, a.capacidade, a.cor].map((p) => String(p || '').trim()).filter(Boolean).join(' ') || 'Produto';
+}
+
+/** Item da venda a partir de um produto do estoque, já com a categoria dele. */
+export function itemDoEstoque(aparelho: Aparelho, id: string, quantidade = 1): ItemVendaSimples {
+  const item: ItemVendaSimples = {
+    id,
+    aparelhoId: aparelho.id,
+    descricao: descricaoDoAparelho(aparelho),
+    quantidade: Math.min(Math.max(1, Math.floor(quantidade) || 1), unidadesDisponiveis(aparelho)),
+    valorInterno: dinheiro(aparelho.custo),
+    valorExibir: dinheiro(aparelho.preco),
+    desconto: 0,
+    tipoDesconto: 'R$',
+    total: 0,
+    observacao: '',
+    imei: aparelho.imei || aparelho.numeroSerie || undefined,
+    categoria: categoriaDoItem(aparelho),
+  };
+  item.total = totalDoItem(item);
+  return item;
+}
+
+/** Item digitado na hora (serviço, acessório que não está cadastrado). */
+export function itemAvulso(id: string, descricao: string, valor: number, categoria: CategoriaItem, quantidade = 1): ItemVendaSimples {
+  const item: ItemVendaSimples = {
+    id,
+    descricao: descricao.trim() || 'Item avulso',
+    quantidade: Math.max(1, Math.floor(quantidade) || 1),
+    valorInterno: 0,
+    valorExibir: Math.max(0, dinheiro(valor)),
+    desconto: 0,
+    tipoDesconto: 'R$',
+    total: 0,
+    observacao: '',
+    categoria,
+  };
+  item.total = totalDoItem(item);
+  return item;
+}
+
+/** Mesmo item com outro preço ou quantidade; o total é refeito. */
+export function ajustarItem(item: ItemVendaSimples, mudanca: { valorExibir?: number; quantidade?: number }, maximo?: number): ItemVendaSimples {
+  const quantidade = Math.max(1, Math.floor(mudanca.quantidade ?? item.quantidade) || 1);
+  const novo = {
+    ...item,
+    valorExibir: Math.max(0, dinheiro(mudanca.valorExibir ?? item.valorExibir)),
+    quantidade: maximo ? Math.min(quantidade, maximo) : quantidade,
+  };
+  novo.total = totalDoItem(novo);
+  return novo;
+}
+
+export function totalDosItens(itens: Array<Pick<VendaItem, 'total'>>): number {
+  return dinheiro(itens.reduce((t, i) => t + (Number(i.total) || 0), 0));
+}
+
+export interface EntradaVendaSimples {
+  itens: ItemVendaSimples[];
+  clienteId: string | null;
+  clienteNome: string;
+  vendedor: string;
+  pagamentos: PagamentoPdv[];
+  lojaId: string | null;
+  garantiaDias?: number;
+  agora?: Date;
+}
+
+/** O que impede a venda de ser gravada, em palavras do vendedor; null se está tudo certo. */
+export function validarVendaSimples(e: EntradaVendaSimples): string | null {
+  if (!e.lojaId) return 'Não identifiquei a sua loja. Entre de novo e tente outra vez.';
+  if (e.itens.length === 0) return 'Adicione o que foi vendido.';
+  if (!e.vendedor.trim()) return 'Diga quem vendeu.';
+  if (!e.clienteNome.trim()) return 'Escolha ou cadastre o cliente.';
+  const total = totalDosItens(e.itens);
+  if (total <= 0) return 'A venda está com valor zerado. Confira os preços.';
+  const pago = somaPagamentos(e.pagamentos);
+  if (pago > total + 0.009) return 'O valor recebido passa do total da venda. Ajuste as formas de pagamento.';
+  return null;
+}
+
+/** Registro da venda no mesmo formato que o PDV grava, mais a categoria em cada item. */
+export function montarVendaSimples(e: EntradaVendaSimples): { venda: Record<string, unknown>; aparelhoIds: string[] } {
+  const valor = totalDosItens(e.itens);
+  const custo = dinheiro(e.itens.reduce((t, i) => t + (Number(i.valorInterno) || 0) * i.quantidade, 0));
+  const lucro = dinheiro(valor - custo);
+  const pagamentos = e.pagamentos
+    .filter((p) => Number(p.valor) > 0)
+    .map((p) => ({ id: p.id, metodo: p.metodo, valor: dinheiro(p.valor), parcelas: Math.max(1, Number(p.parcelas) || 1) }));
+  const pago = somaPagamentos(pagamentos);
+  const aparelhoIds = [...new Set(e.itens.map((i) => i.aparelhoId).filter((id): id is string => Boolean(id)))];
+
+  return {
+    venda: {
+      clienteId: e.clienteId || null,
+      clienteNome: e.clienteNome.trim(),
+      vendedor: e.vendedor.trim(),
+      tipoEntrega: 'Varejo',
+      itens: e.itens,
+      valor,
+      custo,
+      lucro,
+      percentualLucro: valor > 0 ? (lucro / valor) * 100 : 0,
+      dataPagamento: (e.agora || new Date()).toISOString(),
+      status: pago + 0.009 >= valor ? 'pago' : 'pendente',
+      metodo: pagamentos[0]?.metodo || 'dinheiro',
+      descricao: `Venda lançada pelo vendedor - ${e.itens.length} ${e.itens.length === 1 ? 'item' : 'itens'}`,
+      garantia: textoGarantiaPadrao(e.garantiaDias),
+      descontoTotal: 0,
+      pagamentos,
+      loja_id: e.lojaId,
+    },
+    aparelhoIds,
+  };
+}
+
+export interface GarantiaNova {
+  osId: string;
+  osNumero: number;
+  clienteId: string | null;
+  clienteNome: string;
+  aparelhoDescricao: string;
+  dataInicio: string;
+  diasGarantia: number;
+  descricao: string;
+  historico: never[];
+  ativo: boolean;
+  loja_id: string;
+}
+
+/** Uma garantia por celular vendido. Acessório, perfume e serviço não geram termo. */
+export function garantiasDaVenda(
+  venda: { id: string; clienteId?: string | null; clienteNome?: string | null; dataPagamento?: string | null; loja_id: string },
+  itens: Array<Pick<VendaItem, 'descricao' | 'imei'> & { categoria?: unknown }>,
+  garantiaDias?: number
+): GarantiaNova[] {
+  const dias = Math.round(Number(garantiaDias));
+  const numero = venda.id.replace(/-/g, '').slice(-6).toUpperCase();
+  return itens
+    .filter((i) => categoriaDoItem(i) === 'aparelho')
+    .map((i) => ({
+      osId: venda.id,
+      osNumero: 0,
+      clienteId: venda.clienteId || null,
+      clienteNome: String(venda.clienteNome || '').trim() || 'Cliente',
+      aparelhoDescricao: [i.descricao, i.imei ? `IMEI ${i.imei}` : ''].filter(Boolean).join(' - '),
+      dataInicio: String(venda.dataPagamento || new Date().toISOString()).slice(0, 10),
+      diasGarantia: Number.isFinite(dias) && dias > 0 ? dias : GARANTIA_DIAS_PADRAO,
+      descricao: `Garantia da venda #${numero}`,
+      historico: [],
+      ativo: true,
+      loja_id: venda.loja_id,
+    }));
+}
+
+/** Quanto o vendedor ganha nesta venda, pela regra de comissão dele. */
+export function comissaoDaVenda(venda: { valor: number; lucro: number }, percentual: number, base: 'faturamento' | 'lucro'): number {
+  const sobre = base === 'lucro' ? Math.max(0, venda.lucro) : venda.valor;
+  return dinheiro(sobre * (Math.max(0, Number(percentual) || 0) / 100));
+}
+
+/** O que ainda falta de foto numa venda. */
+export function anexosFaltando(anexos: unknown): TipoAnexo[] {
+  const lista = Array.isArray(anexos) ? (anexos as Array<{ tipo?: unknown }>) : [];
+  return (['termo', 'comprovante'] as TipoAnexo[]).filter((t) => !lista.some((a) => a?.tipo === t));
+}
+
+const EXTENSAO: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'application/pdf': 'pdf' };
+
+export const TAMANHO_MAXIMO_ANEXO = 8 * 1024 * 1024;
+
+/** Extensão aceita para um anexo, ou null se o tipo de arquivo não serve. */
+export function extensaoDoAnexo(mime: string): string | null {
+  return EXTENSAO[String(mime || '').toLowerCase()] || null;
+}
+
+export function caminhoDoAnexo(lojaId: string, vendaId: string, tipo: TipoAnexo, extensao: string, agora: Date): string {
+  return `${lojaId}/${vendaId}/${tipo}-${agora.getTime()}.${extensao}`;
+}
