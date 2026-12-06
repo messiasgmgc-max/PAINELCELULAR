@@ -22,13 +22,14 @@ export interface VendaFechamento {
   anexos?: unknown;
 }
 
-export type Pendencia = 'sem_vendedor' | 'sem_termo' | 'sem_comprovante' | 'pagamento_incompleto';
+export type Pendencia = 'sem_vendedor' | 'sem_termo' | 'sem_comprovante' | 'pagamento_incompleto' | 'cancelamento_pedido';
 
 export const ROTULO_PENDENCIA: Record<Pendencia, string> = {
   sem_vendedor: 'Sem vendedor',
   sem_termo: 'Falta o termo de garantia',
   sem_comprovante: 'Falta o comprovante',
   pagamento_incompleto: 'Pagamento incompleto',
+  cancelamento_pedido: 'Cancelamento pedido',
 };
 
 interface Item {
@@ -60,6 +61,30 @@ function temAnexo(venda: VendaFechamento, tipo: 'termo' | 'comprovante'): boolea
   return lista<{ tipo?: unknown }>(venda.anexos).some((a) => a?.tipo === tipo);
 }
 
+/**
+ * Pedido de cancelamento feito pelo vendedor. Fica junto dos anexos da venda (vendas.anexos),
+ * como uma anotação sem arquivo: assim não precisa de coluna nova e some junto com a venda.
+ */
+export const TIPO_PEDIDO_CANCELAMENTO = 'pedido_cancelamento';
+
+export interface PedidoCancelamento {
+  tipo: typeof TIPO_PEDIDO_CANCELAMENTO;
+  motivo: string;
+  enviado_por: string;
+  em: string;
+}
+
+export function pedidoDeCancelamento(venda: Pick<VendaFechamento, 'anexos'>): PedidoCancelamento | null {
+  const achado = lista<{ tipo?: unknown }>(venda.anexos).find((a) => a?.tipo === TIPO_PEDIDO_CANCELAMENTO);
+  return (achado as PedidoCancelamento | undefined) || null;
+}
+
+/** Anexos da venda com o pedido novo (um só por venda) ou sem pedido nenhum. */
+export function anexosComPedido(anexos: unknown, pedido: Omit<PedidoCancelamento, 'tipo'> | null): unknown[] {
+  const semPedido = lista<{ tipo?: unknown }>(anexos).filter((a) => a?.tipo !== TIPO_PEDIDO_CANCELAMENTO);
+  return pedido ? [...semPedido, { tipo: TIPO_PEDIDO_CANCELAMENTO, ...pedido }] : semPedido;
+}
+
 /** Formas de pagamento da venda com valor; venda antiga sem `pagamentos` usa o método único. */
 export function formasDaVenda(venda: VendaFechamento): Array<{ forma: string; valor: number }> {
   const pagamentos = lista<Pagamento>(venda.pagamentos).filter((p) => numero(p?.valor) > 0);
@@ -86,6 +111,7 @@ export function pendenciasDaVenda(venda: VendaFechamento): Pendencia[] {
   if (status === 'pendente' || status === 'parcial' || (lista(venda.pagamentos).length > 0 && recebido + 0.009 < numero(venda.valor))) {
     pendencias.push('pagamento_incompleto');
   }
+  if (pedidoDeCancelamento(venda)) pendencias.push('cancelamento_pedido');
   return pendencias;
 }
 

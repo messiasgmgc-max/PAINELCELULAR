@@ -12,6 +12,9 @@ import { cn, getAparelhoCodigo } from '@/lib/utils';
 import { filtrarESortearAparelhos } from '@/lib/buscaEstoque';
 import { estaNoEstoque, type EstadoCicloAparelho } from '@/lib/estoque/ciclo';
 import { formatarReais } from '@/lib/dashboard/resumo';
+import { acharUnidadePorCodigo, type UnidadeNoCofre } from '@/lib/estoque/cofres';
+import { ConferenciaScannerView } from '@/components/conferencia/ConferenciaScannerView';
+import type { FlashColor } from '@/components/conferencia/types';
 import { reduzirImagemParaEnvio } from '@/lib/imagens/reduzirImagem';
 import { lerValorDigitado, type BaseComissao } from '@/lib/financeiro/regras';
 import { restante, somaPagamentos, type PagamentoPdv } from '@/lib/pdv/pagamentos';
@@ -144,6 +147,8 @@ export function LancarVenda({
   const [passo, setPasso] = useState(0);
   const [itens, setItens] = useState<ItemVendaSimples[]>([]);
   const [busca, setBusca] = useState('');
+  const [comCamera, setComCamera] = useState(false);
+  const [flash, setFlash] = useState<FlashColor>('none');
   const [avulso, setAvulso] = useState<{ descricao: string; valor: string; categoria: CategoriaItem } | null>(null);
   const [cliente, setCliente] = useState<Pick<Cliente, 'id' | 'nome'> | null>(null);
   const [buscaCliente, setBuscaCliente] = useState('');
@@ -211,6 +216,28 @@ export function LancarVenda({
   const adicionar = (a: Aparelho) => {
     setItens((atual) => [...atual, itemDoEstoque(a, novoId())]);
     setBusca('');
+  };
+
+  /** Código lido pela câmera (IMEI ou etiqueta): um só no estoque entra direto na venda. */
+  const lerCodigo = (codigo: string) => {
+    const piscar = (cor: FlashColor) => {
+      setFlash(cor);
+      setTimeout(() => setFlash('none'), 450);
+    };
+    const livres = aparelhos.filter((a) => !noCarrinho.has(a.id)) as unknown as Array<UnidadeNoCofre & Aparelho>;
+    const leitura = acharUnidadePorCodigo(livres, codigo);
+    if (leitura.tipo === 'achou') {
+      adicionar(leitura.unidade);
+      setComCamera(false);
+      piscar('green');
+      toast.success(`${[leitura.unidade.modelo, leitura.unidade.capacidade].filter(Boolean).join(' ')} adicionado.`);
+    } else {
+      // Vários com o mesmo final, ou nada: mostra na busca para o vendedor escolher ou conferir.
+      setBusca(codigo);
+      setComCamera(false);
+      piscar(leitura.tipo === 'varios' ? 'yellow' : 'red');
+      if (leitura.tipo === 'nao_achou') toast.error(`Nada no estoque com "${codigo}".`);
+    }
   };
 
   const mudarItem = (id: string, mudanca: { valorExibir?: number; quantidade?: number }) =>
@@ -419,10 +446,16 @@ export function LancarVenda({
 
       {passo === 0 && (
         <div className="space-y-3">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
-            <input className={cn(CAMPO, 'pl-9')} placeholder="Buscar no estoque: modelo, IMEI ou código" value={busca} onChange={(e) => setBusca(e.target.value)} autoFocus />
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+              <input className={cn(CAMPO, 'pl-9')} placeholder="Buscar no estoque: modelo, IMEI ou código" value={busca} onChange={(e) => setBusca(e.target.value)} autoFocus />
+            </div>
+            <button className={cn(BOTAO_SECUNDARIO, 'px-3', comCamera && 'border-cyan-500 text-cyan-400')} aria-label="Ler o IMEI ou a etiqueta com a câmera" onClick={() => setComCamera(!comCamera)}>
+              <Camera className="w-4 h-4" /> <span className="hidden sm:inline">Ler código</span>
+            </button>
           </div>
+          {comCamera && <ConferenciaScannerView onScan={lerCodigo} flashColor={flash} />}
           {achados.length > 0 && (
             <ul className="rounded-2xl border border-slate-700 divide-y divide-slate-800 overflow-hidden">
               {achados.map((a) => (

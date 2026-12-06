@@ -2,25 +2,33 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Camera, Check } from 'lucide-react';
+import { Ban, Camera, Check, FileText, Send, Undo2 } from 'lucide-react';
 import { GlassCard } from '@/components/GlassCard';
 import { formatarReais } from '@/lib/dashboard/resumo';
-import { ROTULO_PENDENCIA, type Pendencia } from '@/lib/fechamento/regras';
+import { ROTULO_PENDENCIA, pedidoDeCancelamento, type Pendencia } from '@/lib/fechamento/regras';
 import type { TipoAnexo } from '@/lib/vendas/vendaSimples';
+import { vendaCancelada } from '@/lib/vendas/situacao';
 import { Vazio } from '@/components/contador/comum';
-import { enviarFoto } from '@/components/vendas/LancarVenda';
+import { enviarFoto, enviarRecibo } from '@/components/vendas/LancarVenda';
 import { horaDaVenda, numeroDaVenda, pedir, type VendaComPendencias } from './comum';
 
 const FOTO_DA_PENDENCIA: Partial<Record<Pendencia, TipoAnexo>> = { sem_termo: 'termo', sem_comprovante: 'comprovante' };
+const ACAO = 'text-[11px] font-semibold px-2 py-1 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:border-cyan-500/50 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50';
 
-/** As vendas de hoje de quem está logado, com o que falta em cada uma e o atalho para mandar a foto. */
+/**
+ * As vendas de hoje de quem está logado: o que falta em cada uma (com atalho para mandar a foto),
+ * o recibo e o pedido de cancelamento para o gestor.
+ */
 export function MinhasVendasHoje({ versao }: { versao?: number }) {
   const [vendas, setVendas] = useState<VendaComPendencias[] | null>(null);
+  const [cancelando, setCancelando] = useState<{ id: string; motivo: string } | null>(null);
+  const [ocupada, setOcupada] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     try {
       const r = await pedir<{ vendas: VendaComPendencias[] }>('/api/fechamento?meu=1');
-      setVendas(r.vendas);
+      // Venda cancelada não entra: não é mais venda do dia nem soma no total.
+      setVendas(r.vendas.filter((v) => !vendaCancelada(v)));
     } catch {
       setVendas([]);
     }
@@ -37,6 +45,30 @@ export function MinhasVendasHoje({ versao }: { versao?: number }) {
     else {
       toast.success('Foto guardada.');
       carregar();
+    }
+  };
+
+  const reenviarRecibo = async (vendaId: string) => {
+    setOcupada(vendaId);
+    const r = await enviarRecibo(vendaId);
+    setOcupada(null);
+    if (r.fase !== 'pronto') return toast.error('Não foi possível gerar o recibo agora.');
+    const enviados = [r.whatsapp === 'enviado' ? 'WhatsApp' : '', r.email === 'enviado' ? 'e-mail' : ''].filter(Boolean);
+    if (enviados.length > 0) toast.success(`Recibo enviado por ${enviados.join(' e ')}.`);
+    else toast.warning('O cliente não tem telefone nem e-mail válidos no cadastro. Abra o recibo e entregue.');
+  };
+
+  const pedirCancelamento = async (vendaId: string, corpo: { motivo: string } | { desistir: true }) => {
+    setOcupada(vendaId);
+    try {
+      await pedir('/api/vendas/cancelamento', { vendaId, ...corpo });
+      toast.success('desistir' in corpo ? 'Pedido retirado.' : 'Pedido enviado. O gestor vê no Fechamento.');
+      setCancelando(null);
+      await carregar();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Não foi possível registrar o pedido.');
+    } finally {
+      setOcupada(null);
     }
   };
 
@@ -57,38 +89,86 @@ export function MinhasVendasHoje({ versao }: { versao?: number }) {
         <Vazio>Você ainda não lançou venda hoje.</Vazio>
       ) : (
         <ul className="mt-2 divide-y divide-border/60">
-          {vendas.map((v) => (
-            <li key={v.id} className="py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-foreground truncate">
-                  {v.clienteNome || 'Cliente'} <span className="font-normal text-muted-foreground">· #{numeroDaVenda(v.id)} · {horaDaVenda(v.dataPagamento)}</span>
-                </p>
-                {v.pendencias.length === 0 ? (
-                  <p className="text-[11px] text-emerald-500 inline-flex items-center gap-1">
-                    <Check className="w-3 h-3" /> Tudo certo
-                  </p>
-                ) : (
-                  <div className="mt-1 flex flex-wrap gap-1.5">
-                    {v.pendencias.map((p) => {
-                      const tipo = FOTO_DA_PENDENCIA[p];
-                      const classe = 'text-[10px] font-semibold px-2 py-1 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400';
-                      return tipo ? (
-                        <label key={p} className={`${classe} inline-flex items-center gap-1 cursor-pointer hover:bg-amber-500/20`}>
-                          <Camera className="w-3 h-3" /> {ROTULO_PENDENCIA[p]}: enviar
-                          <input type="file" accept="image/*,application/pdf" capture="environment" className="sr-only" onChange={(e) => mandar(v.id, tipo, e.target.files?.[0])} />
-                        </label>
-                      ) : (
-                        <span key={p} className={classe}>
-                          {ROTULO_PENDENCIA[p]}
-                        </span>
-                      );
-                    })}
+          {vendas.map((v) => {
+            const pedido = pedidoDeCancelamento(v);
+            const pendencias = v.pendencias.filter((p) => p !== 'cancelamento_pedido');
+            return (
+              <li key={v.id} className="py-3 space-y-2">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-foreground truncate">
+                      {v.clienteNome || 'Cliente'} <span className="font-normal text-muted-foreground">· #{numeroDaVenda(v.id)} · {horaDaVenda(v.dataPagamento)}</span>
+                    </p>
+                    {pendencias.length === 0 ? (
+                      <p className="text-[11px] text-emerald-500 inline-flex items-center gap-1">
+                        <Check className="w-3 h-3" /> Tudo certo
+                      </p>
+                    ) : (
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {pendencias.map((p) => {
+                          const tipo = FOTO_DA_PENDENCIA[p];
+                          const classe = 'text-[10px] font-semibold px-2 py-1 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400';
+                          return tipo ? (
+                            <label key={p} className={`${classe} inline-flex items-center gap-1 cursor-pointer hover:bg-amber-500/20`}>
+                              <Camera className="w-3 h-3" /> {ROTULO_PENDENCIA[p]}: enviar
+                              <input type="file" accept="image/*,application/pdf" capture="environment" className="sr-only" onChange={(e) => mandar(v.id, tipo, e.target.files?.[0])} />
+                            </label>
+                          ) : (
+                            <span key={p} className={classe}>
+                              {ROTULO_PENDENCIA[p]}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <span className="text-sm font-bold tabular-nums text-foreground whitespace-nowrap">{formatarReais(Number(v.valor) || 0)}</span>
+                </div>
+
+                {pedido && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400">Você pediu o cancelamento: {pedido.motivo}. Aguardando o gestor.</p>
+                )}
+
+                <div className="flex flex-wrap gap-1.5">
+                  <a className={ACAO} href={`/recibo/${v.id}`} target="_blank" rel="noreferrer">
+                    <FileText className="w-3 h-3" /> Abrir recibo
+                  </a>
+                  <button className={ACAO} disabled={ocupada === v.id} onClick={() => reenviarRecibo(v.id)}>
+                    <Send className="w-3 h-3" /> Reenviar recibo
+                  </button>
+                  {pedido ? (
+                    <button className={ACAO} disabled={ocupada === v.id} onClick={() => pedirCancelamento(v.id, { desistir: true })}>
+                      <Undo2 className="w-3 h-3" /> Desistir do cancelamento
+                    </button>
+                  ) : (
+                    <button className={ACAO} onClick={() => setCancelando({ id: v.id, motivo: '' })}>
+                      <Ban className="w-3 h-3" /> Pedir cancelamento
+                    </button>
+                  )}
+                </div>
+
+                {cancelando?.id === v.id && (
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      className="flex-1 h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-cyan-500"
+                      placeholder="Por que cancelar? (ex.: cliente desistiu, lancei errado)"
+                      value={cancelando.motivo}
+                      onChange={(e) => setCancelando({ id: v.id, motivo: e.target.value })}
+                      autoFocus
+                    />
+                    <div className="flex gap-2">
+                      <button className={ACAO} disabled={ocupada === v.id || cancelando.motivo.trim().length < 3} onClick={() => pedirCancelamento(v.id, { motivo: cancelando.motivo })}>
+                        Enviar pedido
+                      </button>
+                      <button className={ACAO} onClick={() => setCancelando(null)}>
+                        Voltar
+                      </button>
+                    </div>
                   </div>
                 )}
-              </div>
-              <span className="text-sm font-bold tabular-nums text-foreground whitespace-nowrap">{formatarReais(Number(v.valor) || 0)}</span>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
     </GlassCard>

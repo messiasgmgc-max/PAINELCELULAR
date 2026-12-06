@@ -91,3 +91,19 @@ describe('diaDoFechamento', () => {
     assert.equal(diaDoFechamento('ontem', '2026-12-06'), '2026-12-06');
   });
 });
+
+describe('pedido de cancelamento', () => {
+  const base = { id: 'v1', valor: 100, status: 'pago', vendedor: 'Lucas', pagamentos: [{ metodo: 'dinheiro', valor: 100 }], itens: [{ descricao: 'Película', categoria: 'acessorio' }] };
+  it('entra e sai dos anexos sem mexer nas fotos', async () => {
+    const { anexosComPedido, pedidoDeCancelamento, pendenciasDaVenda } = await import('./regras');
+    const foto = { tipo: 'comprovante', caminho: 'x.jpg' };
+    const com = anexosComPedido([foto], { motivo: 'cliente desistiu', enviado_por: 'Lucas', em: '2026-12-06T10:00:00Z' });
+    assert.equal(com.length, 2);
+    assert.equal(pedidoDeCancelamento({ anexos: com })?.motivo, 'cliente desistiu');
+    assert.deepEqual(pendenciasDaVenda({ ...base, anexos: com }), ['cancelamento_pedido']);
+    const de_novo = anexosComPedido(com, { motivo: 'outro', enviado_por: 'Lucas', em: '2026-12-06T11:00:00Z' });
+    assert.equal(de_novo.length, 2);
+    assert.deepEqual(anexosComPedido(de_novo, null), [foto]);
+    assert.deepEqual(pendenciasDaVenda({ ...base, anexos: [foto] }), []);
+  });
+});
