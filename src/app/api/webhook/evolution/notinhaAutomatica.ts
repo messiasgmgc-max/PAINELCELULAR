@@ -1,5 +1,6 @@
 import { gerarReciboPdfBuffer } from '@/lib/recibo/gerarReciboPdf';
 import { sanitizarVendedorPublico } from '@/lib/recibo/publico';
+import { vendedorDaVendaBot } from '@/lib/whatsapp/vendedorBot';
 import { SupabaseClient } from '@supabase/supabase-js';
 import {
   sanitizarECompletarVendaParsed,
@@ -103,6 +104,8 @@ export interface PropostaNotinha {
   valorTroca?: number;
   trocas?: TrocaPropostaNotinha[];
   vendedor?: string;
+  /** Vendedor escrito no formulário (vazio quando o formulário não trouxe). */
+  vendedorFormulario?: string;
   dataVenda?: string;
   dataVendaInformada?: boolean;
   observacoes?: string;
@@ -1109,6 +1112,7 @@ export function construirPropostaNotinha(params: {
     valorTroca: valorTrocaTotal,
     trocas: trocasLista.length > 0 ? trocasLista : undefined,
     vendedor: sanitizarVendedorPublico(vendaDetectada.vendedor || pushName) || 'Atendimento',
+    vendedorFormulario: sanitizarVendedorPublico(vendaDetectada.vendedor) || undefined,
     dataVenda: vendaDetectada.dataVenda || undefined,
     dataVendaInformada: Boolean(vendaDetectada.dataVendaInformada),
     observacoes: vendaDetectada.observacoes || undefined,
@@ -2038,7 +2042,7 @@ export async function emitirNotinhaVenda(
     const agora = new Date().toISOString();
     const dataVendaResolvida = resolverDataPagamentoProposta(proposta.dataVenda);
     const dataPagamentoIso = dataVendaResolvida.dataPagamentoIso;
-    const vendedorLimpo =
+    const remetenteLimpo =
       sanitizarVendedorPublico(usuarioNome) ||
       sanitizarVendedorPublico(proposta.vendedor) ||
       'Atendimento';
@@ -2076,6 +2080,11 @@ export async function emitirNotinhaVenda(
     }
 
     const lojaIdFinal = dadosLoja?.id || lojaIdCandidata;
+    // Vendedor: o do formulário (buscado na Equipe), senão o padrão das Configurações, senão quem mandou.
+    const vendedorLimpo = await vendedorDaVendaBot(supabase, lojaIdFinal, {
+      formulario: proposta.vendedorFormulario,
+      remetente: remetenteLimpo,
+    });
     const diasGarantiaLoja = Number(dadosLoja?.garantia_dias || dadosLoja?.dias_garantia || 90);
     const nomeLojaResolvido = (dadosLoja?.nome || 'Lucas Imports').trim();
 
@@ -3762,7 +3771,9 @@ export async function emitirVendaAtacadoComFoto(params: {
       valorTotalNum > 0 && custoTotal > 0 ? Number(((lucro / custoTotal) * 100).toFixed(2)) : 0;
 
     const resumoModelos = itensVendaPayload.map((it) => it.descricao).join(' + ');
-    const vendedorLimpo = sanitizarVendedorPublico(usuarioNome) || 'Atendimento';
+    const vendedorLimpo = await vendedorDaVendaBot(supabase, lojaIdFinal, {
+      remetente: sanitizarVendedorPublico(usuarioNome) || 'Atendimento',
+    });
     const registroVenda = {
       loja_id: lojaIdFinal,
       clienteNome: vendaAtacado.clienteNome,
