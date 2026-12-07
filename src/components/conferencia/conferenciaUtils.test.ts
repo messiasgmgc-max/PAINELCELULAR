@@ -89,5 +89,13 @@ describe('gerarTextoWhatsAppFaltantes', () => {
   it('retorna mensagem de 100% conferido quando não há faltantes', () => {
     const texto = gerarTextoWhatsAppFaltantes('Lucas Imports', 30, 30, []);
     assert.ok(texto.includes('ESTOQUE 100% CONFERIDO! NENHUM FALTANTE!'));
+    assert.ok(!texto.includes('Cofre'));
+  });
+
+  it('conferência de um cofre leva o nome dele no título, no resumo e no fecho', () => {
+    const texto = gerarTextoWhatsAppFaltantes('Lucas Imports', 56, 56, [], undefined, '1406');
+    assert.ok(texto.includes('CONFERÊNCIA DE ESTOQUE - COFRE 1406 - LUCAS IMPORTS'));
+    assert.ok(texto.includes('56 de 56 encontrados no cofre 1406'));
+    assert.ok(texto.includes('COFRE 1406 100% CONFERIDO'));
   });
 });
