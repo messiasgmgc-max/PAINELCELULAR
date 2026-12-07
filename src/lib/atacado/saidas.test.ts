@@ -1,0 +1,127 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  aplicarPrecos,
+  devolverItens,
+  itemDaSaida,
+  montarVendaDaSaida,
+  pendenciasDaSaida,
+  quandoBr,
+  resumoDaSaida,
+  textoDaSaidaParaGrupo,
+  validarFechamento,
+  validarNovaSaida,
+  type SaidaAtacado,
+} from './saidas';
+
+const iphone13 = { id: 'a1', marca: 'Apple', modelo: 'iPhone 13', capacidade: '128GB', cor: 'Preto', imei: '356789012345678', custo: 2000 };
+const iphone15 = { id: 'a2', modelo: 'iPhone 15 Pro', capacidade: '256GB', imei: '356789012340001', custo: 4500 };
+
+function saida(parcial: Partial<SaidaAtacado> = {}): SaidaAtacado {
+  return {
+    id: '11111111-2222-3333-4444-555555abc123',
+    loja_id: 'loja',
+    lojista_nome: 'Junior',
+    itens: [itemDaSaida(iphone13), itemDaSaida(iphone15, 5000)],
+    fotos: [],
+    eventos: [],
+    situacao: 'aberta',
+    criado_por_nome: 'Ivan',
+    created_at: '2026-12-07T17:32:00.000Z',
+    ...parcial,
+  };
+}
+
+describe('validarNovaSaida', () => {
+  it('exige lojista e pelo menos um aparelho', () => {
+    assert.ok(validarNovaSaida({ lojista: ' ', aparelhos: [iphone13] }));
+    assert.ok(validarNovaSaida({ lojista: 'Junior', aparelhos: [] }));
+    assert.equal(validarNovaSaida({ lojista: 'Junior', aparelhos: [iphone13, iphone15] }), null);
+  });
+  it('recusa repetido e lote', () => {
+    assert.ok(validarNovaSaida({ lojista: 'Junior', aparelhos: [iphone13, iphone13] }));
+    assert.match(validarNovaSaida({ lojista: 'Junior', aparelhos: [{ id: 'p', modelo: 'Película', quantidade: 50 }] }) || '', /lote/);
+  });
+});
+
+describe('itemDaSaida e resumoDaSaida', () => {
+  it('sem preço fica aguardando; com preço soma no total', () => {
+    const s = saida();
+    assert.equal(s.itens[0].preco, null);
+    assert.equal(s.itens[0].descricao, 'Apple iPhone 13 128GB Preto');
+    assert.deepEqual(resumoDaSaida(s), { fora: 2, devolvidos: 0, semPreco: 1, total: 5000, custo: 6500 });
+  });
+});
+
+describe('pendenciasDaSaida', () => {
+  it('aponta sem foto, sem preço e parada há dias', () => {
+    assert.deepEqual(pendenciasDaSaida(saida(), new Date('2026-12-07T18:00:00Z')), ['sem_foto', 'sem_preco']);
+    assert.deepEqual(pendenciasDaSaida(saida(), new Date('2026-12-11T18:00:00Z')), ['sem_foto', 'sem_preco', 'parada']);
+  });
+  it('saída fechada ou devolvida não tem pendência', () => {
+    assert.deepEqual(pendenciasDaSaida(saida({ situacao: 'fechada' })), []);
+  });
+});
+
+describe('devolverItens', () => {
+  it('devolver um mantém a saída aberta; devolver todos encerra como devolvida', () => {
+    const um = devolverItens(saida(), ['a1'], 'Ivan', '2026-12-08T12:00:00Z');
+    assert.equal(um.situacao, 'aberta');
+    assert.equal(um.devolvidos.length, 1);
+    assert.equal(um.itens[0].devolvido_por, 'Ivan');
+    const todos = devolverItens({ itens: um.itens, situacao: 'aberta' }, ['a1', 'a2'], 'Ivan', '2026-12-08T13:00:00Z');
+    assert.equal(todos.situacao, 'devolvida');
+    assert.equal(todos.devolvidos.length, 1, 'quem já tinha voltado não volta de novo');
+  });
+});
+
+describe('fechamento', () => {
+  it('não fecha com aparelho sem preço', () => {
+    assert.match(validarFechamento(saida()) || '', /Falta o preço de 1/);
+  });
+  it('preço digitado fecha; devolvido não precisa de preço', () => {
+    const comPreco = saida({ itens: aplicarPrecos(saida().itens, { a1: '2600' }) });
+    assert.equal(validarFechamento(comPreco), null);
+    const devolvido = devolverItens(saida(), ['a1'], 'Ivan', '2026-12-08T12:00:00Z');
+    assert.equal(validarFechamento({ itens: devolvido.itens, situacao: 'aberta' }), null);
+  });
+  it('fiado vira venda pendente com saldo devedor, na data da saída', () => {
+    const s = saida({ itens: aplicarPrecos(saida().itens, { a1: 2600 }) });
+    const { venda, aparelhoIds } = montarVendaDaSaida(s, { metodo: 'fiado', vencimento: '2026-12-20' }, 'Ivan');
+    assert.deepEqual(aparelhoIds, ['a1', 'a2']);
+    assert.equal(venda.valor, 7600);
+    assert.equal(venda.custo, 6500);
+    assert.equal(venda.lucro, 1100);
+    assert.equal(venda.status, 'pendente');
+    assert.equal(venda.saldoDevedor, 7600);
+    assert.equal(venda.dataPagamento, '2026-12-07T17:32:00.000Z');
+    assert.equal(venda.tipoEntrega, 'Atacado / Lojista');
+    assert.equal((venda.itens as unknown[]).length, 2);
+  });
+  it('pago na hora não deixa saldo; devolvido fica fora da venda', () => {
+    const base = saida({ itens: aplicarPrecos(saida().itens, { a1: 2600 }) });
+    const d = devolverItens(base, ['a2'], 'Ivan', '2026-12-08T12:00:00Z');
+    const { venda, aparelhoIds } = montarVendaDaSaida({ ...base, itens: d.itens }, { metodo: 'pix' }, 'Ivan');
+    assert.deepEqual(aparelhoIds, ['a1']);
+    assert.equal(venda.valor, 2600);
+    assert.equal(venda.status, 'pago');
+    assert.equal(venda.saldoDevedor, 0);
+  });
+});
+
+describe('textos', () => {
+  it('data com dia, hora e minuto no horário da loja', () => {
+    assert.equal(quandoBr('2026-12-07T17:32:00.000Z'), '07/12/2026 14:32');
+    assert.equal(quandoBr('2026-12-08T01:05:00.000Z'), '07/12/2026 22:05');
+  });
+  it('aviso do grupo diz lojista, hora, aparelhos e o que falta', () => {
+    const texto = textoDaSaidaParaGrupo(saida(), 'Lucas Imports');
+    assert.ok(texto.includes('SAÍDA DE ATACADO #ABC123 - LUCAS IMPORTS'));
+    assert.ok(texto.includes('Lojista: *Junior*'));
+    assert.ok(texto.includes('07/12/2026 14:32 · entregue por Ivan'));
+    assert.ok(texto.includes('IMEI 356789012345678 · _preço a definir_'));
+    assert.ok(texto.includes('R$ 5.000,00'));
+    assert.ok(texto.includes('1 aparelho(s) aguardando preço'));
+    assert.ok(texto.includes('Sem foto anexada'));
+  });
+});

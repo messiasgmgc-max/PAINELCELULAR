@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { ArrowRight, ArrowRightLeft, PackagePlus, Search, Settings2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, PackageOpen, PackagePlus, Search, Settings2, ShieldCheck } from 'lucide-react';
 import { EntradaAparelho } from './EntradaAparelho';
+import { NovaSaidaAtacado, SaidasAtacado } from '@/components/atacado/SaidaAtacado';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/hooks/useAuth';
 import { useAparelhos } from '@/hooks/useAparelhos';
@@ -29,12 +30,13 @@ import {
   type Bloqueios,
 } from '@/lib/minhaArea/permissoes';
 
-const ICONE: Record<AcaoMinhaArea, typeof Search> = { transferir: ArrowRightLeft, conferir: ShieldCheck, consultar: Search, entrada: PackagePlus };
+const ICONE: Record<AcaoMinhaArea, typeof Search> = { transferir: ArrowRightLeft, conferir: ShieldCheck, consultar: Search, entrada: PackagePlus, atacado: PackageOpen };
 const DETALHE: Record<AcaoMinhaArea, string> = {
   transferir: 'Bipe os aparelhos e diga para onde vão',
   conferir: 'Conte o que está em um cofre',
   consultar: 'Preço, bateria e onde está',
   entrada: 'Cadastre o celular que chegou',
+  atacado: 'Lojista levou: bipe, diga quem e tire a foto',
 };
 
 type Aberto = AcaoMinhaArea | 'permissoes' | 'guardar' | null;
@@ -100,8 +102,10 @@ export function AcoesRapidas({ colaboradorId, gestor, mes }: { colaboradorId: st
       </div>
 
       {aberto === 'entrada' && <EntradaAparelho onFechar={fechar} />}
+      {aberto === 'atacado' && <NovaSaidaAtacado onFechar={fechar} />}
+      <SaidasAtacado gestor={gestor} versao={versaoTransferencias} />
       {podeUsar(bloqueios, colaboradorId, 'transferir', gestor) && <SemCofre versao={versaoTransferencias} onGuardar={() => setAberto('guardar')} />}
-      {aberto && aberto !== 'permissoes' && aberto !== 'entrada' && <EstoqueAberto acao={aberto === 'guardar' ? 'transferir' : aberto} origem={aberto === 'guardar' ? SEM_COFRE : undefined} gestor={gestor} podeConferir={podeUsar(bloqueios, colaboradorId, 'conferir', gestor)} podeTransferir={podeUsar(bloqueios, colaboradorId, 'transferir', gestor)} onFechar={fechar} />}
+      {aberto && aberto !== 'permissoes' && aberto !== 'entrada' && aberto !== 'atacado' && <EstoqueAberto acao={aberto === 'guardar' ? 'transferir' : aberto} origem={aberto === 'guardar' ? SEM_COFRE : undefined} gestor={gestor} podeConferir={podeUsar(bloqueios, colaboradorId, 'conferir', gestor)} podeTransferir={podeUsar(bloqueios, colaboradorId, 'transferir', gestor)} onFechar={fechar} />}
       <MinhasTransferenciasHoje versao={versaoTransferencias} />
       {aberto === 'permissoes' && lojaId && (
         <Permissoes
@@ -247,7 +251,7 @@ function MinhasTransferenciasHoje({ versao }: { versao: number }) {
 }
 
 /** Só carrega o estoque quando o vendedor abre uma das ações. */
-function EstoqueAberto({ acao, origem, gestor, podeConferir, podeTransferir, onFechar }: { acao: Exclude<AcaoMinhaArea, 'entrada'>; origem?: string; gestor: boolean; podeConferir: boolean; podeTransferir: boolean; onFechar: () => void }) {
+function EstoqueAberto({ acao, origem, gestor, podeConferir, podeTransferir, onFechar }: { acao: Exclude<AcaoMinhaArea, 'entrada' | 'atacado'>; origem?: string; gestor: boolean; podeConferir: boolean; podeTransferir: boolean; onFechar: () => void }) {
   const { usuario } = useAuth();
   const { aparelhos, loading, fetchAparelhos } = useAparelhos();
   const [conferencia, setConferencia] = useState<{ id: string; nome: string; unidades: Aparelho[]; outras: Aparelho[] } | null>(null);
