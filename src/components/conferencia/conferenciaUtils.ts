@@ -165,17 +165,22 @@ export function gerarTextoWhatsAppFaltantes(
   totalEstoque: number,
   totalEncontrados: number,
   faltantes: any[],
-  acoesFaltantes?: Record<string, AcaoFaltante>
+  acoesFaltantes?: Record<string, AcaoFaltante>,
+  /** Conferência de um cofre só: o relatório leva o nome dele, para ninguém ler como o estoque inteiro. */
+  nomeCofre?: string
 ): string {
+  const cofre = String(nomeCofre || '').trim();
   const dataHoje = new Date().toLocaleDateString('pt-BR');
   const horaHoje = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-  let txt = `📦 *CONFERÊNCIA DE ESTOQUE - ${nomeLoja.toUpperCase()}*\n`;
+  // "CONFERÊNCIA DE ESTOQUE" fica no título: é por ele que o bot reconhece o relatório e não o lê como entrada.
+  let txt = `📦 *CONFERÊNCIA DE ESTOQUE - ${cofre ? `COFRE ${cofre.toUpperCase()} - ` : ''}${nomeLoja.toUpperCase()}*\n`;
+  if (cofre) txt += `🔐 Cofre: *${cofre}* (só os aparelhos deste cofre)\n`;
   txt += `📅 Data: ${dataHoje} às ${horaHoje}\n`;
-  txt += `📊 Resumo: ${totalEncontrados} de ${totalEstoque} encontrados (${faltantes.length} faltantes)\n`;
+  txt += `📊 Resumo: ${totalEncontrados} de ${totalEstoque} encontrados${cofre ? ` no cofre ${cofre}` : ''} (${faltantes.length} faltantes)\n`;
 
   if (faltantes.length === 0) {
-    txt += `\n✅ *ESTOQUE 100% CONFERIDO! NENHUM FALTANTE!*\n`;
+    txt += `\n✅ *${cofre ? `COFRE ${cofre.toUpperCase()}` : 'ESTOQUE'} 100% CONFERIDO! NENHUM FALTANTE!*\n`;
     txt += `\n_Relatório gerado pelo Painel Phone Center_`;
     return txt;
   }

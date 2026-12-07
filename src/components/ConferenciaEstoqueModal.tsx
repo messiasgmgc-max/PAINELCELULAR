@@ -461,7 +461,8 @@ export function ConferenciaEstoqueModal({
       aparelhosAlvo.length,
       aparelhosConfirmados.length,
       aparelhosFaltantes,
-      acoesFaltantes
+      acoesFaltantes,
+      escopo?.nome
     );
   };
 
