@@ -72,6 +72,8 @@ import { devolverAparelhoAoEstoque } from '@/lib/devolucaoEstoque';
 import { EditarValoresAtacadoModal } from '@/components/EditarValoresAtacadoModal';
 import { MarcarVendidoModal } from '@/components/MarcarVendidoModal';
 import { VendaLoteAtacadoModal } from '@/components/VendaLoteAtacadoModal';
+import { SaidasAtacado } from '@/components/atacado/SaidaAtacado';
+import { checkIsStoreAdmin } from '@/lib/utils';
 import { EditarVendaRegistroModal } from '@/components/EditarVendaRegistroModal';
 import { BaixaFiadoModal } from '@/components/BaixaFiadoModal';
 import { ExtratoFiadoLojistaModal } from '@/components/ExtratoFiadoLojistaModal';
@@ -1140,7 +1142,8 @@ export function AtacadoTab() {
 
   return (
     <div className="panel-shell space-y-5">
-      
+      <SaidasAtacado gestor={checkIsStoreAdmin(usuario)} comBotao />
+
       {/* CABEÇALHO PRINCIPAL DO ATACADO - PALETA DARK PADRÃO (AZUL / ÍNDIGO / SLATE) */}
       <GlassCard className="rounded-3xl p-4 sm:p-6 border border-slate-800/80">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-white/10">
