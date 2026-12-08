@@ -59,11 +59,21 @@ export async function GET(request: Request) {
   }
 }
 
+const MIGRATION_SEGUNDO_NUMERO =
+  'Falta rodar supabase/migrations/20261208_equipe_segundo_whatsapp.sql no Supabase para guardar o segundo WhatsApp.';
+
+function faltaColunaSegundoNumero(err: unknown): boolean {
+  return /whatsapp_2/i.test(String((err as { message?: string })?.message || err || ''));
+}
+
 // ── POST: Cadastrar ou Atualizar Colaborador com WhatsApp ──
+// `telefone2` é o segundo WhatsApp (ex.: o número da loja que o vendedor também usa).
+// Só é gravado quando vem no corpo: quem não manda o campo não apaga o que já existe.
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { id, loja_id, nome, telefone, email, cargo = 'vendedor', ativo = true } = body;
+    const { id, loja_id, nome, telefone, telefone2, email, cargo = 'vendedor', ativo = true } = body;
+    const mexeNoSegundoNumero = Object.prototype.hasOwnProperty.call(body || {}, 'telefone2');
 
     const acesso = await exigirAcesso(request, { lojaId: loja_id || null, papeis: PAPEIS_GESTAO });
     if (!acesso.ok) return acesso.resposta;
@@ -80,44 +90,56 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Número de WhatsApp com DDD é obrigatório para identificação no bot.' }, { status: 400 });
     }
 
+    const rawTelefone2 = String(telefone2 || '').trim();
+    const cleanTelefone2 = rawTelefone2 ? normalizarTelefone(rawTelefone2) : '';
+    if (rawTelefone2 && cleanTelefone2.length < 10) {
+      return NextResponse.json({ error: 'O segundo WhatsApp precisa ter DDD (ex: 31 99999-8888).' }, { status: 400 });
+    }
+    if (cleanTelefone2 && cleanTelefone2 === cleanTelefone) {
+      return NextResponse.json({ error: 'O segundo WhatsApp é igual ao primeiro.' }, { status: 400 });
+    }
+
     const cleanEmail = email ? String(email).trim().toLowerCase() : null;
     const cleanCargo = String(cargo).toLowerCase().trim();
 
+    const dados: Record<string, unknown> = {
+      nome: cleanNome,
+      telefone: rawTelefone,
+      whatsapp: cleanTelefone,
+      email: cleanEmail,
+      cargo: cleanCargo,
+      tipo: cleanCargo,
+      ativo: ativo !== false,
+    };
+    if (mexeNoSegundoNumero) dados.whatsapp_2 = cleanTelefone2 || null;
+
     // 1. Salvar na tabela tecnicos
     let tecnicoId = id;
+    let numerosAntigos: string[] = [];
     if (id) {
-      const { error: errUpdate } = await supabaseAdmin
-        .from('tecnicos')
-        .update({
-          nome: cleanNome,
-          telefone: rawTelefone,
-          whatsapp: cleanTelefone,
-          email: cleanEmail,
-          cargo: cleanCargo,
-          tipo: cleanCargo,
-          ativo: ativo !== false,
-        })
-        .eq('id', id)
-        .eq('loja_id', loja_id);
+      const { data: anterior } = await supabaseAdmin.from('tecnicos').select('*').eq('id', id).eq('loja_id', loja_id).maybeSingle();
+      numerosAntigos = [anterior?.whatsapp, anterior?.telefone, anterior?.whatsapp_2].map((t) => normalizarTelefone(String(t || ''))).filter((t) => t.length >= 10);
 
-      if (errUpdate) throw errUpdate;
+      const { error: errUpdate } = await supabaseAdmin.from('tecnicos').update(dados).eq('id', id).eq('loja_id', loja_id);
+      if (errUpdate) {
+        if (mexeNoSegundoNumero && faltaColunaSegundoNumero(errUpdate)) {
+          return NextResponse.json({ error: MIGRATION_SEGUNDO_NUMERO, migrationPendente: true }, { status: 503 });
+        }
+        throw errUpdate;
+      }
     } else {
       const { data: novo, error: errInsert } = await supabaseAdmin
         .from('tecnicos')
-        .insert({
-          loja_id,
-          nome: cleanNome,
-          telefone: rawTelefone,
-          whatsapp: cleanTelefone,
-          email: cleanEmail,
-          cargo: cleanCargo,
-          tipo: cleanCargo,
-          ativo: ativo !== false,
-        })
+        .insert({ loja_id, ...dados })
         .select()
         .single();
 
-      if (errInsert) throw errInsert;
+      if (errInsert) {
+        if (mexeNoSegundoNumero && faltaColunaSegundoNumero(errInsert)) {
+          return NextResponse.json({ error: MIGRATION_SEGUNDO_NUMERO, migrationPendente: true }, { status: 503 });
+        }
+        throw errInsert;
+      }
       tecnicoId = novo.id;
     }
 
@@ -130,19 +152,27 @@ export async function POST(request: Request) {
     }
 
     // 3. Sincronizar em whatsapp_permissoes para identificação instantânea pelo Bot
-    const { error: errPerm } = await supabaseAdmin
-      .from('whatsapp_permissoes')
-      .upsert({
-        loja_id,
-        telefone: cleanTelefone,
-        nome: cleanNome,
-        papel: papelWhatsApp,
-        ativo: ativo !== false,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'loja_id,telefone' });
+    //    (os dois números da pessoa; o número que saiu do cadastro perde o acesso).
+    const numerosAtuais = [cleanTelefone, cleanTelefone2].filter(Boolean);
+    for (const numero of numerosAtuais) {
+      const { error: errPerm } = await supabaseAdmin
+        .from('whatsapp_permissoes')
+        .upsert({
+          loja_id,
+          telefone: numero,
+          nome: cleanNome,
+          papel: papelWhatsApp,
+          ativo: ativo !== false,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'loja_id,telefone' });
 
-    if (errPerm) {
-      console.warn('Aviso ao sincronizar whatsapp_permissoes:', errPerm);
+      if (errPerm) {
+        console.warn('Aviso ao sincronizar whatsapp_permissoes:', errPerm);
+      }
+    }
+    const numerosQueSairam = numerosAntigos.filter((n) => !numerosAtuais.includes(n));
+    if (numerosQueSairam.length > 0) {
+      await supabaseAdmin.from('whatsapp_permissoes').delete().eq('loja_id', loja_id).in('telefone', numerosQueSairam);
     }
 
     // Se for o dono, sincroniza também em lojas.dono_whatsapp
@@ -181,7 +211,7 @@ export async function DELETE(request: Request) {
     // 1. Busca dados do colaborador antes de excluir
     const { data: tec } = await supabaseAdmin
       .from('tecnicos')
-      .select('whatsapp, telefone, nome')
+      .select('*')
       .eq('id', id)
       .eq('loja_id', lojaId)
       .maybeSingle();
@@ -197,9 +227,9 @@ export async function DELETE(request: Request) {
 
     // 3. Revoga permissão no WhatsApp
     if (tec) {
-      const tel1 = normalizarTelefone(tec.whatsapp || '');
-      const tel2 = normalizarTelefone(tec.telefone || '');
-      const telefones = [tel1, tel2].filter(Boolean);
+      const telefones = [tec.whatsapp, tec.telefone, tec.whatsapp_2]
+        .map((t) => normalizarTelefone(String(t || '')))
+        .filter(Boolean);
 
       if (telefones.length > 0) {
         await supabaseAdmin

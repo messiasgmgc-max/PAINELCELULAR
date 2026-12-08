@@ -22,6 +22,12 @@ export interface ItemSaida {
   situacao: 'fora' | 'devolvido';
   devolvido_em?: string | null;
   devolvido_por?: string | null;
+  /**
+   * Item anotado sem vínculo com o estoque (acessório da foto do grupo, aparelho que o bot
+   * não achou). Nesse caso `aparelhoId` é só a chave do item: nada sai nem volta ao estoque.
+   */
+  semEstoque?: boolean;
+  categoria?: 'aparelho' | 'acessorio';
 }
 
 export interface FotoSaida {
@@ -106,13 +112,38 @@ export function itemDaSaida(a: AparelhoParaSaida, preco?: number | null): ItemSa
   };
 }
 
+/** Item anotado na saída sem mexer no estoque: o gestor dá a baixa do acessório à parte. */
+export function itemAvulsoDaSaida(e: {
+  descricao: string;
+  preco?: number | null;
+  imei?: string | null;
+  categoria?: 'aparelho' | 'acessorio';
+}): ItemSaida {
+  const combinado = dinheiro(e.preco);
+  return {
+    aparelhoId: `avulso-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    descricao: String(e.descricao || '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Item da foto',
+    imei: String(e.imei || '').replace(/\D/g, ''),
+    custo: 0,
+    preco: combinado > 0 ? combinado : null,
+    situacao: 'fora',
+    semEstoque: true,
+    categoria: e.categoria || 'acessorio',
+  };
+}
+
+/** O item saiu do estoque de verdade (e volta para ele numa devolução). */
+export function mexeNoEstoque(i: Pick<ItemSaida, 'semEstoque'>): boolean {
+  return !i.semEstoque;
+}
+
 export function nomeDoLojista(nome: unknown): string {
   return String(nome ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
 }
 
-export function validarNovaSaida(e: { lojista: string; aparelhos: AparelhoParaSaida[] }): string | null {
+export function validarNovaSaida(e: { lojista: string; aparelhos: AparelhoParaSaida[]; avulsos?: number }): string | null {
   if (nomeDoLojista(e.lojista).length < 2) return 'Diga para qual lojista os aparelhos saíram.';
-  if (e.aparelhos.length === 0) return 'Bipe ou escolha pelo menos um aparelho.';
+  if (e.aparelhos.length === 0 && !((e.avulsos || 0) > 0)) return 'Bipe ou escolha pelo menos um aparelho.';
   if (new Set(e.aparelhos.map((a) => a.id)).size !== e.aparelhos.length) return 'Tem aparelho repetido na lista.';
   const lote = e.aparelhos.find(ehLote);
   if (lote) return `${descricaoDoAparelho(lote)} é um lote com várias unidades. Lote sai pela venda em lote da aba Atacado.`;
@@ -220,7 +251,7 @@ export function montarVendaDaSaida(
   const numeroSaida = numeroDaSaida(s.id);
 
   return {
-    aparelhoIds: fora.map((i) => i.aparelhoId),
+    aparelhoIds: fora.filter(mexeNoEstoque).map((i) => i.aparelhoId),
     venda: {
       loja_id: s.loja_id,
       clienteNome: s.lojista_nome,
@@ -244,10 +275,10 @@ export function montarVendaDaSaida(
       taxa_cartao: 0,
       itens: fora.map((i, n) => ({
         id: `saida-${numeroSaida}-${n + 1}`,
-        aparelhoId: i.aparelhoId,
+        aparelhoId: mexeNoEstoque(i) ? i.aparelhoId : undefined,
         descricao: i.descricao,
         imei: i.imei || undefined,
-        categoria: 'aparelho',
+        categoria: i.categoria || 'aparelho',
         quantidade: 1,
         valorInterno: dinheiro(i.custo),
         valorExibir: dinheiro(i.preco),

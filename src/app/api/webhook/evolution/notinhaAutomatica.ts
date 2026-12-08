@@ -2615,6 +2615,9 @@ export interface FotoRecenteCache {
   pushName?: string;
   timestamp: number;
   historicoFotos?: FotoRecenteCache[];
+  /** Só nas fotos do grupo de atacado: 'aparelho' | 'acessorio' | 'outro' e o que aparece nela. */
+  categoriaItem?: string | null;
+  descricaoItem?: string | null;
 }
 
 function extrairMarcaAparelho(str?: string | null): string | null {
@@ -2751,6 +2754,8 @@ export async function salvarFotoRecente(
     cor: dados.cor,
     pushName: dados.pushName,
     timestamp: agora,
+    ...(dados.categoriaItem ? { categoriaItem: dados.categoriaItem } : {}),
+    ...(dados.descricaoItem ? { descricaoItem: dados.descricaoItem } : {}),
   };
   dados.timestamp = agora;
 
@@ -3191,6 +3196,20 @@ function parseValorMonetarioToken(bruto: string, exigirMinimo: boolean): number 
   return parsed;
 }
 
+/**
+ * Preço falado em milhar: "7k" -> "7000", "7,5k" -> "7500", "6.5 mil" -> "6500".
+ * Só número seguido de "k"/"mil" (nome como "Camila" ou "Erik" não muda).
+ */
+export function expandirValorEmMilhar(texto: string): string {
+  return String(texto || '').replace(
+    /(?<![\d.,])(\d{1,3}(?:[.,]\d{1,3})?)\s*(?:k|mil)(?![a-zà-öø-ÿ0-9])/gi,
+    (trecho, numero: string) => {
+      const valor = Number(numero.replace(',', '.'));
+      return Number.isFinite(valor) && valor > 0 ? String(Math.round(valor * 1000)) : trecho;
+    }
+  );
+}
+
 function prepararTextoVendaAtacado(
   texto: string
 ): { trabalho: string; formaPagamento?: string } | null {
@@ -3258,7 +3277,8 @@ function prepararTextoVendaAtacado(
     return null;
   }
 
-  let trabalho = limpo;
+  // Preço em milhar, como se escreve no grupo de atacado: "CL 7k" -> "CL 7000".
+  let trabalho = expandirValorEmMilhar(limpo);
 
   // Extrai forma de pagamento opcional sem poluir o nome
   let formaPagamento: string | undefined;

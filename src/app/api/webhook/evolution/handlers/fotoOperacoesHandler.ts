@@ -6,6 +6,7 @@ import { gerarLoteId, registrarEntradaEstoque } from '@/lib/estoque/movimentacoe
 import { notificarEntradaGrupoEntradas } from '@/lib/whatsapp/notificarEntradaEstoque';
 import { obterDataAtualBrasiliaIso } from '@/lib/vendas/parseVendaTexto';
 import { extrairDataEntradaEstoque } from '../entradaInteligente';
+import type { LeituraFotoSaida } from '@/lib/atacado/saidaPeloGrupo';
 import {
   avaliarEstoqueVendaAtacadoComFoto,
   type AparelhoEstoqueConsulta,
@@ -25,6 +26,16 @@ export interface DadosVendaAtacadoPendente {
   criadoEm: number;
   messageId?: string;
   mensagensVinculadas?: string[];
+  /**
+   * 'saida': veio de uma foto no grupo de atacado e, quando resolvida, vira saída de atacado
+   * (aguardando preço) em vez de venda. Ver handlers/saidaAtacadoGrupoHandler.ts.
+   */
+  destino?: 'saida';
+  leituraSaida?: LeituraFotoSaida;
+  /** Foto do post já guardada no bucket (pasta de espera). */
+  fotoCaminho?: string | null;
+  /** O post com a foto no grupo, para reagir ✅ quando a saída for registrada. */
+  origemFoto?: { remoteJid: string; messageId: string; participant?: string };
 }
 
 export interface DadosEntradaFotoPendente {

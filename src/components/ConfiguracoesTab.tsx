@@ -55,6 +55,9 @@ export function ConfiguracoesTab() {
   const { tecnicos, fetchTecnicos } = useTecnicos();
   const [novoTecnicoNome, setNovoTecnicoNome] = useState('');
   const [novoTecnicoWhatsapp, setNovoTecnicoWhatsapp] = useState('');
+  // Segundo WhatsApp: o vendedor pode chamar o bot pelo número pessoal ou pelo da loja.
+  const [novoTecnicoWhatsapp2, setNovoTecnicoWhatsapp2] = useState('');
+  const [editandoTecnico, setEditandoTecnico] = useState<{ id: string; ativo?: boolean | null } | null>(null);
   const [novoTecnicoEmail, setNovoTecnicoEmail] = useState('');
   const [novoTecnicoCargo, setNovoTecnicoCargo] = useState('vendedor');
   const [salvandoEquipe, setSalvandoEquipe] = useState(false);
@@ -622,11 +625,11 @@ export function ConfiguracoesTab() {
                 
                 <div className="space-y-4">
                   {/* Formulário de Cadastro */}
-                  <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3">
+                  <div id="form-equipe-bot" className={`p-4 rounded-2xl border space-y-3 ${editandoTecnico ? 'bg-amber-500/10 border-amber-500/40' : 'bg-white/5 border-white/10'}`}>
                     <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                      Cadastrar Novo Colaborador / Habilitar Acesso ao Bot
+                      {editandoTecnico ? `Editando ${novoTecnicoNome || 'colaborador'}` : 'Cadastrar Novo Colaborador / Habilitar Acesso ao Bot'}
                     </h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                       <div>
                         <label className="text-xs text-muted-foreground block mb-1 font-medium">Nome *</label>
                         <input
@@ -646,6 +649,20 @@ export function ConfiguracoesTab() {
                           placeholder="Ex: 31 99999-8888"
                           className="input-glass w-full text-sm"
                         />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground block mb-1 font-medium">2º WhatsApp (opcional)</label>
+                        <input
+                          type="text"
+                          value={novoTecnicoWhatsapp2}
+                          onChange={(e) => setNovoTecnicoWhatsapp2(e.target.value)}
+                          placeholder="Ex: número da loja"
+                          aria-describedby="dica-segundo-whatsapp"
+                          className="input-glass w-full text-sm"
+                        />
+                        <p id="dica-segundo-whatsapp" className="text-[10px] text-slate-400 mt-1">
+                          Se ele também usa o WhatsApp da loja, ponha aqui.
+                        </p>
                       </div>
                       <div>
                         <label className="text-xs text-muted-foreground block mb-1 font-medium">Função / Cargo</label>
@@ -673,7 +690,24 @@ export function ConfiguracoesTab() {
                       </div>
                     </div>
 
-                    <div className="flex justify-end pt-2">
+                    <div className="flex justify-end gap-2 pt-2">
+                      {editandoTecnico && (
+                        <Button
+                          variant="ghost"
+                          disabled={salvandoEquipe}
+                          onClick={() => {
+                            setEditandoTecnico(null);
+                            setNovoTecnicoNome('');
+                            setNovoTecnicoWhatsapp('');
+                            setNovoTecnicoWhatsapp2('');
+                            setNovoTecnicoEmail('');
+                            setNovoTecnicoCargo('vendedor');
+                          }}
+                          className="text-xs font-semibold px-4 py-2 text-slate-300"
+                        >
+                          Cancelar
+                        </Button>
+                      )}
                       <Button
                         disabled={salvandoEquipe}
                         onClick={async () => {
@@ -686,6 +720,11 @@ export function ConfiguracoesTab() {
                             toast.error('Informe um WhatsApp válido com DDD (ex: 31 99999-8888).');
                             return;
                           }
+                          const digits2 = novoTecnicoWhatsapp2.replace(/\D/g, '');
+                          if (digits2 && digits2.length < 10) {
+                            toast.error('O 2º WhatsApp precisa ter DDD (ex: 31 99999-8888).');
+                            return;
+                          }
 
                           setSalvandoEquipe(true);
                           try {
@@ -693,11 +732,14 @@ export function ConfiguracoesTab() {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify({
+                                id: editandoTecnico?.id,
                                 loja_id: usuario?.lojaId,
                                 nome: novoTecnicoNome.trim(),
                                 telefone: novoTecnicoWhatsapp.trim(),
+                                telefone2: novoTecnicoWhatsapp2.trim(),
                                 email: novoTecnicoEmail.trim() || undefined,
                                 cargo: novoTecnicoCargo,
+                                ativo: editandoTecnico ? editandoTecnico.ativo !== false : true,
                               }),
                             });
                             const data = await res.json();
@@ -705,23 +747,29 @@ export function ConfiguracoesTab() {
                               throw new Error(data.error || 'Erro ao cadastrar.');
                             }
 
-                            toast.success(data.mensagem || 'Colaborador e WhatsApp vinculados com sucesso!');
+                            toast.success(
+                              editandoTecnico
+                                ? `${novoTecnicoNome.trim()} atualizado. O bot já reconhece ${digits2 ? 'os dois números' : 'o número'}.`
+                                : data.mensagem || 'Colaborador e WhatsApp vinculados com sucesso!'
+                            );
+                            setEditandoTecnico(null);
                             setNovoTecnicoNome('');
                             setNovoTecnicoWhatsapp('');
+                            setNovoTecnicoWhatsapp2('');
                             setNovoTecnicoEmail('');
                             setNovoTecnicoCargo('vendedor');
                             fetchTecnicos();
                           } catch (err: any) {
                             console.error('Erro ao cadastrar membro da equipe:', err);
-                            toast.error(err.message || 'Erro ao cadastrar.');
+                            toast.error(err.message || 'Erro ao cadastrar.', { duration: 9000 });
                           } finally {
                             setSalvandoEquipe(false);
                           }
                         }}
                         className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2"
                       >
-                        <Plus className="w-4 h-4 mr-1.5" />
-                        {salvandoEquipe ? 'Salvando...' : 'Adicionar & Vincular ao Bot'}
+                        {editandoTecnico ? <Check className="w-4 h-4 mr-1.5" /> : <Plus className="w-4 h-4 mr-1.5" />}
+                        {salvandoEquipe ? 'Salvando...' : editandoTecnico ? 'Salvar alterações' : 'Adicionar & Vincular ao Bot'}
                       </Button>
                     </div>
                   </div>
@@ -740,6 +788,7 @@ export function ConfiguracoesTab() {
                           : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
 
                       const phoneDisplay = tec.whatsapp || tec.telefone || 'Sem WhatsApp';
+                      const segundoNumero = String(tec.whatsapp_2 || '').trim();
 
                       return (
                         <div
@@ -755,6 +804,24 @@ export function ConfiguracoesTab() {
                                 {cargoNome}
                               </Badge>
                             </div>
+                            <div className="flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-[11px] text-blue-300 hover:bg-blue-500/20 hover:text-blue-200"
+                              title="Editar nome, números e cargo"
+                              onClick={() => {
+                                setEditandoTecnico({ id: tec.id, ativo: tec.ativo });
+                                setNovoTecnicoNome(tec.nome || '');
+                                setNovoTecnicoWhatsapp(tec.whatsapp || tec.telefone || '');
+                                setNovoTecnicoWhatsapp2(tec.whatsapp_2 || '');
+                                setNovoTecnicoEmail(tec.email || '');
+                                setNovoTecnicoCargo(String(tec.cargo || tec.tipo || 'vendedor').toLowerCase());
+                                document.getElementById('form-equipe-bot')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                              }}
+                            >
+                              Editar
+                            </Button>
                             <Button
                               variant="ghost"
                               size="icon"
@@ -778,6 +845,7 @@ export function ConfiguracoesTab() {
                             >
                               <X className="w-4 h-4" />
                             </Button>
+                            </div>
                           </div>
 
                           <div className="space-y-1 text-xs text-slate-300 border-t border-white/5 pt-2 mt-1">
@@ -790,6 +858,13 @@ export function ConfiguracoesTab() {
                                 </span>
                               )}
                             </div>
+                            {segundoNumero && (
+                              <div className="flex items-center gap-1.5 text-emerald-400/90 font-mono">
+                                <Smartphone className="w-3.5 h-3.5" />
+                                <span>{segundoNumero}</span>
+                                <span className="ml-auto text-[10px] text-slate-400 font-sans">2º número</span>
+                              </div>
+                            )}
                             {tec.email && (
                               <div className="text-[11px] text-slate-400 truncate">
                                 ✉️ {tec.email}

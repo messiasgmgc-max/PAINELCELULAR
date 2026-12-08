@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   aplicarPrecos,
   devolverItens,
+  itemAvulsoDaSaida,
   itemDaSaida,
   montarVendaDaSaida,
   pendenciasDaSaida,
@@ -37,6 +38,9 @@ describe('validarNovaSaida', () => {
     assert.ok(validarNovaSaida({ lojista: ' ', aparelhos: [iphone13] }));
     assert.ok(validarNovaSaida({ lojista: 'Junior', aparelhos: [] }));
     assert.equal(validarNovaSaida({ lojista: 'Junior', aparelhos: [iphone13, iphone15] }), null);
+  });
+  it('aceita saída só com item anotado (acessório da foto do grupo)', () => {
+    assert.equal(validarNovaSaida({ lojista: 'CL', aparelhos: [], avulsos: 1 }), null);
   });
   it('recusa repetido e lote', () => {
     assert.ok(validarNovaSaida({ lojista: 'Junior', aparelhos: [iphone13, iphone13] }));
@@ -97,6 +101,24 @@ describe('fechamento', () => {
     assert.equal(venda.dataPagamento, '2026-12-07T17:32:00.000Z');
     assert.equal(venda.tipoEntrega, 'Atacado / Lojista');
     assert.equal((venda.itens as unknown[]).length, 2);
+  });
+  it('acessório anotado entra na venda sem mexer no estoque', () => {
+    const capa = itemAvulsoDaSaida({ descricao: 'Capa iPhone 14 Pro', preco: 50 });
+    assert.equal(capa.semEstoque, true);
+    assert.equal(capa.categoria, 'acessorio');
+    assert.equal(capa.custo, 0);
+    const s = saida({ itens: [...aplicarPrecos(saida().itens, { a1: 2600 }), capa] });
+    const { venda, aparelhoIds } = montarVendaDaSaida(s, { metodo: 'pix' }, 'Ivan');
+    assert.deepEqual(aparelhoIds, ['a1', 'a2']);
+    assert.equal(venda.valor, 7650);
+    const itens = venda.itens as Array<{ aparelhoId?: string; categoria: string }>;
+    assert.equal(itens[2].aparelhoId, undefined);
+    assert.equal(itens[2].categoria, 'acessorio');
+    assert.equal(itens[0].categoria, 'aparelho');
+  });
+  it('item anotado sem preço fica aguardando', () => {
+    assert.equal(itemAvulsoDaSaida({ descricao: '' }).preco, null);
+    assert.equal(itemAvulsoDaSaida({ descricao: '' }).descricao, 'Item da foto');
   });
   it('pago na hora não deixa saldo; devolvido fica fora da venda', () => {
     const base = saida({ itens: aplicarPrecos(saida().itens, { a1: 2600 }) });

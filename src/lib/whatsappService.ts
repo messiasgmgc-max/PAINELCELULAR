@@ -388,6 +388,21 @@ export async function buscarGrupoWhatsAppPorNomes(
 }
 
 /**
+ * Nome (assunto) de um grupo pelo JID, usando a lista de grupos da instância (guardada por 5 min).
+ * null quando o grupo não aparece ou a Evolution não respondeu.
+ */
+export async function buscarNomeDoGrupoWhatsApp(
+  lojaId: string | null | undefined,
+  grupoJid: string
+): Promise<string | null> {
+  if (!grupoJid || !grupoJid.endsWith('@g.us')) return null;
+  const { grupos } = await listarGruposWhatsAppInstancia(lojaId);
+  const grupo = grupos.find((g) => g?.id === grupoJid);
+  const nome = String(grupo?.subject || grupo?.name || '').trim();
+  return nome || null;
+}
+
+/**
  * Busca o JID (`...@g.us`) de um grupo do WhatsApp pelo nome (case-insensitive, sem acento,
  * tolerando emojis/pontuação ao redor do nome) usando `/group/fetchAllGroups/{instance}`.
  */

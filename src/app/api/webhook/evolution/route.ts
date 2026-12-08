@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { buildWhatsAppText, parseGeminiPlan, gerarPlanoComGemini, responderConversaNaturalComGemini, MensagemHistorico, GeminiCommandAction, parseRespostaSimples } from './commandExecutor';
 import { buscarFiadoConsolidadoLoja, buscarExtratoLojista } from './fiadoHelper';
 import { buscarResumoVendasLoja, ResumoVendasAgregado } from './vendasAnalyticsHelper';
-import { processImageVision, VisionEtiquetaResult } from '../../../../lib/image-vision-ocr';
+import { processImageVision, PROMPT_VISION_SAIDA_ATACADO, VisionEtiquetaResult } from '../../../../lib/image-vision-ocr';
 import { transcreverAudioWhatsApp } from '@/lib/audio-transcription';
 import { verificarPermissaoRecursoPlano, obterPlanoPorTipo, TipoPlano, WHATSAPP_SUPORTE_URL } from '@/lib/planos-config';
 import { sanitizarTextoWhatsApp } from '@/lib/whatsappFormatting';
@@ -36,7 +36,7 @@ import { ErroVenda, registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
 import { vendedorDaVendaBot } from '@/lib/whatsapp/vendedorBot';
 import { notificarSaidaVendaGrupoEstoque } from '@/lib/whatsapp/notificarSaidaEstoque';
 import { ehMensagemDeEntradaEstoque, ehRelatorioOuConferencia } from './entradaInteligente';
-import { formatarTelefoneWhatsApp } from '@/lib/whatsappService';
+import { buscarNomeDoGrupoWhatsApp, formatarTelefoneWhatsApp } from '@/lib/whatsappService';
 import { espelharWebhookEvolutionParaCrm } from '@/lib/crm-bridge/lojaConfig';
 import { gerarRelatorioFechamentoDia } from './handlers/fechamentoDiaHandler';
 import {
@@ -112,8 +112,18 @@ import {
   type OrigemReacaoNotinha,
   type PropostaNotinha,
   type FotoRecenteCache,
+  type VendaAtacadoDetectada,
 } from './notinhaAutomatica';
 import { custoEfetivo } from '@/lib/estoque/precificacao';
+import { numeroDaSaida } from '@/lib/atacado/saidas';
+import { BUCKET_FOTOS_SAIDA } from '@/lib/atacado/saidasServidor';
+import {
+  ehNomeDeGrupoDeAtacado,
+  lerFotoDaSaida,
+  mensagemSaidaResolvida,
+  type LeituraFotoSaida,
+} from '@/lib/atacado/saidaPeloGrupo';
+import { registrarSaidaPelaFotoDoGrupo, type ResultadoSaidaPeloGrupo } from './handlers/saidaAtacadoGrupoHandler';
 
 export const maxDuration = 300; // Permite até 5 minutos para ciclo de vida do PIX no Vercel
 
@@ -811,6 +821,28 @@ function telefonesConferem(telA?: string | null, telB?: string | null): boolean 
   return false;
 }
 
+/**
+ * Primeiro JID de telefone ("...@s.whatsapp.net") da lista; sem nenhum, o primeiro não vazio
+ * (pode ser um LID, que só é convertido pelo MAPA_LID_PARA_TELEFONE).
+ */
+function escolherJidDeTelefone(candidatos: unknown[]): string {
+  const lista = candidatos.map((c) => String(c ?? '').trim()).filter(Boolean);
+  return lista.find((j) => j.endsWith('@s.whatsapp.net') || j.endsWith('@c.us')) || lista[0] || '';
+}
+
+// ── AUXILIAR: Números de WhatsApp de um colaborador da equipe ──
+// O vendedor pode chamar o bot pelo número pessoal ou pelo da loja (whatsapp_2).
+function numerosDoColaborador(t: { whatsapp?: unknown; telefone?: unknown; whatsapp_2?: unknown }): string[] {
+  return [t.whatsapp, t.telefone, t.whatsapp_2].map((n) => String(n ?? '').trim()).filter(Boolean);
+}
+
+function colaboradorTemNumero(
+  t: { whatsapp?: unknown; telefone?: unknown; whatsapp_2?: unknown },
+  telefone: string
+): boolean {
+  return numerosDoColaborador(t).some((n) => telefonesConferem(n, telefone));
+}
+
 // ── CACHE E PERSISTÊNCIA DE MODO DO CHAT (Vendas / Estoque / Múltiplo / Teste / Completo / Padrão / Off) ──
 export type ModoChat = 'teste' | 'padrao' | 'off' | 'vendas' | 'estoque' | 'completo' | 'multiplo';
 const cacheModosChat = new Map<string, { modo: ModoChat; exp: number }>();
@@ -962,7 +994,9 @@ async function resolverLojaEUsuarioPorTelefone(
 
   // 1-3. Busca em paralelo nas tabelas tecnicos, whatsapp_permissoes e perfis (filtrando pela loja da instância primeiro quando disponível)
   try {
-    const qTecs = supabase.from('tecnicos').select('id, nome, telefone, whatsapp, cargo, tipo, loja_id, ativo');
+    // '*' e não a lista de colunas: whatsapp_2 só existe depois da migration, e a lista
+    // fixa derrubaria a busca inteira da equipe antes dela.
+    const qTecs = supabase.from('tecnicos').select('*');
     const qPerms = supabase.from('whatsapp_permissoes').select('loja_id, telefone, nome, papel, ativo').eq('ativo', true);
     const qPerfis = supabase.from('perfis').select('id, nome, telefone, loja_id, role');
 
@@ -979,7 +1013,7 @@ async function resolverLojaEUsuarioPorTelefone(
     const acharTec = (lista: typeof tecs) => {
       const matchingTecs = lista.filter((t) => {
         if (t.ativo === false) return false;
-        return telefonesConferem(t.whatsapp, normPhone) || telefonesConferem(t.telefone, normPhone);
+        return colaboradorTemNumero(t, normPhone);
       });
       return (lojaIdInstancia ? matchingTecs.find((t) => t.loja_id === lojaIdInstancia) : null) || matchingTecs[0];
     };
@@ -996,7 +1030,7 @@ async function resolverLojaEUsuarioPorTelefone(
     // Se estava filtrado por lojaIdInstancia e não achou no privado (ex.: multi-loja), faz fallback global em paralelo
     if (lojaIdInstancia && !isGroup && !matchTec && !matchPerm && !matchPerfil) {
       const [gTecs, gPerms, gPerfis] = await Promise.all([
-        supabase.from('tecnicos').select('id, nome, telefone, whatsapp, cargo, tipo, loja_id, ativo'),
+        supabase.from('tecnicos').select('*'),
         supabase.from('whatsapp_permissoes').select('loja_id, telefone, nome, papel, ativo').eq('ativo', true),
         supabase.from('perfis').select('id, nome, telefone, loja_id, role'),
       ]);
@@ -1257,13 +1291,13 @@ async function verificarPermissaoWhatsApp(
     // 3. Verifica na tabela 'tecnicos' (Vendedores, Gerentes e Equipe cadastrados no sistema para esta loja)
     const { data: tecnicos } = await supabase
       .from('tecnicos')
-      .select('id, nome, telefone, whatsapp, cargo, tipo, ativo')
+      .select('*')
       .eq('loja_id', lojaId);
 
     if (tecnicos && tecnicos.length > 0) {
       const tecEncontrado = tecnicos.find((t) => {
         if (t.ativo === false) return false;
-        return telefonesConferem(t.whatsapp, cleanPhone) || telefonesConferem(t.telefone, cleanPhone);
+        return colaboradorTemNumero(t, cleanPhone);
       });
 
       if (tecEncontrado) {
@@ -1322,7 +1356,7 @@ async function verificarPermissaoWhatsApp(
 
     // 6. Rollout seguro: se não há equipe ou permissões configuradas na loja
     const temEquipeCadastrada =
-      (tecnicos && tecnicos.some((t) => t.ativo !== false && (t.whatsapp || t.telefone))) ||
+      (tecnicos && tecnicos.some((t) => t.ativo !== false && numerosDoColaborador(t).length > 0)) ||
       (perfis && perfis.some((p) => p.telefone)) ||
       (permissoes && permissoes.length > 0);
 
@@ -1511,6 +1545,341 @@ async function enviarReacaoWhatsApp(
     console.warn('⚠️ [Reação] Exceção ao enviar reação via Evolution API:', err?.message || err);
     return false;
   }
+}
+
+// ── GRUPO DE ATACADO: FOTO + NOME DO LOJISTA VIRA SAÍDA DE ATACADO ──
+// Regras em src/lib/atacado/saidaPeloGrupo.ts; banco em handlers/saidaAtacadoGrupoHandler.ts.
+// Combinado com o dono: no grupo o bot só reage ✅ e escreve quando algo não bate.
+
+interface PostComFoto {
+  remoteJid: string;
+  messageId: string;
+  participant?: string;
+}
+
+/** Responde no grupo citando o post da foto (cai no envio simples se a Evolution recusar a citação). */
+async function responderCitandoWhatsApp(
+  instanceName: string,
+  destination: string,
+  text: string,
+  citada?: PostComFoto | null
+): Promise<{ ok: boolean; messageId?: string }> {
+  if (citada?.messageId && destination.endsWith('@g.us') && EVOLUTION_URL && EVOLUTION_API_KEY) {
+    try {
+      const res = await fetch(`${EVOLUTION_URL}/message/sendText/${instanceName || DEFAULT_INSTANCE}`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(15000),
+        headers: { 'Content-Type': 'application/json', apikey: EVOLUTION_API_KEY },
+        body: JSON.stringify({
+          number: destination,
+          text: sanitizarTextoWhatsApp(text),
+          quoted: {
+            key: {
+              id: citada.messageId,
+              remoteJid: citada.remoteJid,
+              fromMe: false,
+              ...(citada.participant ? { participant: citada.participant } : {}),
+            },
+            message: { conversation: '' },
+          },
+        }),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => ({}));
+        return { ok: true, messageId: json?.key?.id || json?.id || undefined };
+      }
+    } catch {
+      // envio simples abaixo
+    }
+  }
+  return despacharMensagemWhatsAppComRetorno(instanceName, destination, text);
+}
+
+const cacheGrupoAtacado = new Map<string, { atacado: boolean; exp: number }>();
+
+/**
+ * O grupo é o de atacado da loja (nome com "atacado", ex.: "ATACADO - Saídas")? O resultado fica
+ * guardado no banco para quando a Evolution não devolver a lista de grupos.
+ */
+async function ehGrupoDeAtacado(lojaId: string | null, grupoJid: string): Promise<boolean> {
+  if (!grupoJid.endsWith('@g.us')) return false;
+  const agora = Date.now();
+  const cached = cacheGrupoAtacado.get(grupoJid);
+  if (cached && agora < cached.exp) return cached.atacado;
+
+  const chave = `grupo_atacado:${grupoJid}`;
+  const nome = await buscarNomeDoGrupoWhatsApp(lojaId, grupoJid).catch(() => null);
+  let atacado = false;
+  if (nome) {
+    atacado = ehNomeDeGrupoDeAtacado(nome);
+    try {
+      if (atacado) await supabase.from('whatsapp_antiflood_cache').upsert({ chave, timestamp: agora });
+      else await supabase.from('whatsapp_antiflood_cache').delete().eq('chave', chave);
+    } catch {
+      // só memória
+    }
+  } else {
+    const { data } = await supabase.from('whatsapp_antiflood_cache').select('chave').eq('chave', chave).maybeSingle();
+    atacado = Boolean(data);
+  }
+  cacheGrupoAtacado.set(grupoJid, { atacado, exp: agora + (nome ? 10 * 60_000 : 60_000) });
+  return atacado;
+}
+
+/** true na primeira vez dentro da janela; evita repetir o mesmo aviso a cada foto. */
+async function avisarSoUmaVez(chave: string, janelaMs: number): Promise<boolean> {
+  try {
+    const { data } = await supabase.from('whatsapp_antiflood_cache').select('timestamp').eq('chave', chave).maybeSingle();
+    if (data && Date.now() - Number(data.timestamp || 0) < janelaMs) return false;
+    await supabase.from('whatsapp_antiflood_cache').upsert({ chave, timestamp: Date.now() });
+  } catch {
+    // na dúvida, avisa
+  }
+  return true;
+}
+
+function reagirNoPost(instanceName: string, post: PostComFoto | undefined, emoji: string) {
+  if (!post?.messageId) return Promise.resolve(false);
+  return enviarReacaoWhatsApp(
+    instanceName,
+    { remoteJid: post.remoteJid, messageId: post.messageId, fromMe: false, ...(post.participant ? { participant: post.participant } : {}) },
+    emoji
+  );
+}
+
+/** Primeira leitura do post: reage ✅, ou explica o problema e deixa a pendência esperando resposta. */
+async function responderSaidaDoGrupo(p: {
+  instanceName: string;
+  grupo: string;
+  lojaId: string;
+  post: PostComFoto;
+  resultado: ResultadoSaidaPeloGrupo;
+  vendaAtacado: VendaAtacadoDetectada;
+  leitura: LeituraFotoSaida;
+  quem: string;
+  jids: string[];
+}): Promise<string> {
+  const r = p.resultado;
+  if (r.tipo === 'registrada' || r.tipo === 'foto_na_saida') {
+    await reagirNoPost(p.instanceName, p.post, '✅');
+    if (r.tipo === 'foto_na_saida' && r.aviso) await responderCitandoWhatsApp(p.instanceName, p.grupo, r.aviso, p.post);
+    return r.tipo === 'registrada' ? `Saída #${numeroDaSaida(r.saida.id)} registrada.` : `Foto juntada à saída #${numeroDaSaida(r.saida.id)}.`;
+  }
+
+  const envio = await responderCitandoWhatsApp(p.instanceName, p.grupo, r.mensagem, p.post);
+  if (r.tipo === 'pendente') {
+    const dados: DadosVendaAtacadoPendente = {
+      id: `saida-pend-${Date.now()}`,
+      lojaId: p.lojaId,
+      vendaAtacado: p.vendaAtacado,
+      fotos: [
+        {
+          imei: p.leitura.imei,
+          modelo: p.leitura.modelo,
+          capacidade: p.leitura.capacidade,
+          cor: p.leitura.cor,
+          pushName: p.quem,
+          timestamp: Date.now(),
+        },
+      ],
+      usuarioNome: p.quem,
+      motivoEstoque: r.motivo,
+      criadoEm: Date.now(),
+      destino: 'saida',
+      leituraSaida: p.leitura,
+      fotoCaminho: r.fotoCaminho,
+      origemFoto: p.post,
+    };
+    await salvarVendaAtacadoPendente(supabase, p.lojaId, p.jids, envio.messageId || dados.id, dados);
+    return 'Saída do grupo aguardando IMEI ou confirmação.';
+  }
+  return 'Saída do grupo recusada.';
+}
+
+/** Quem postou no grupo de atacado não está na equipe: explica, no máximo uma vez a cada 6 horas por pessoa. */
+async function avisarAutorForaDaEquipe(p: {
+  instanceName: string;
+  grupo: string;
+  post: PostComFoto;
+  lojista: string;
+  nome: string;
+  telefone: string;
+}): Promise<void> {
+  if (!(await avisarSoUmaVez(`aviso_sem_cadastro:${p.post.remoteJid}:${p.telefone}`, 6 * 60 * 60 * 1000))) return;
+  const ehTelefone = /^55\d{10,11}$/.test(p.telefone);
+  await responderCitandoWhatsApp(
+    p.instanceName,
+    p.grupo,
+    `⚠️ *Não registrei a saída para ${p.lojista}*: o número de *${p.nome}*${ehTelefone ? ` (${p.telefone})` : ''} não está na equipe da loja.\n` +
+      `Cadastre em Configurações → Equipe. Se a pessoa usa o WhatsApp pessoal e o da loja, ponha o outro no campo *2º WhatsApp*. Depois é só mandar de novo.`,
+    p.post
+  );
+}
+
+/**
+ * Grupo de atacado sem a foto na mesma mensagem: a foto veio antes e o nome do lojista agora
+ * (3.3b), ou o aparelho e o IMEI vieram escritos junto com o lojista (3.3b-2). Cada item vira
+ * uma saída; o ✅ (ou o aviso de problema) vai na mensagem do nome.
+ */
+async function registrarSaidasDoGrupoPorTexto(p: {
+  instanceName: string;
+  grupo: string;
+  lojaId: string;
+  post: PostComFoto;
+  itens: FotoRecenteCache[];
+  vendaAtacado: VendaAtacadoDetectada;
+  quem: string;
+  /** Nome que aparece no WhatsApp de quem postou, para o aviso de número fora da equipe. */
+  nomeNoWhatsApp: string;
+  telefone: string;
+  jids: string[];
+  contato: string;
+  rotulo: string;
+}): Promise<NextResponse> {
+  const perm = await verificarPermissaoWhatsApp(p.lojaId, p.telefone, ['owner', 'staff']);
+  if (!perm.autorizado) {
+    await avisarAutorForaDaEquipe({
+      instanceName: p.instanceName,
+      grupo: p.grupo,
+      post: p.post,
+      lojista: p.vendaAtacado.clienteNome,
+      nome: p.nomeNoWhatsApp,
+      telefone: p.telefone,
+    });
+    return NextResponse.json({ status: 'error', message: 'Autor fora da equipe no grupo de atacado.' }, { status: 200 });
+  }
+  const resumos: string[] = [];
+  for (const item of p.itens) {
+    const leitura = lerFotoDaSaida({
+      imei: item.imei,
+      modelo: item.modelo,
+      capacidade: item.capacidade,
+      cor: item.cor,
+      categoria_item: item.categoriaItem,
+      descricao_item: item.descricaoItem,
+    });
+    const resultado = await registrarSaidaPelaFotoDoGrupo({
+      supabase,
+      lojaId: p.lojaId,
+      lojista: p.vendaAtacado.clienteNome,
+      // Um valor só para vários itens não dá para dividir: fica para acertar no painel.
+      preco: p.itens.length === 1 ? p.vendaAtacado.valor : 0,
+      leitura,
+      quem: p.quem,
+    });
+    resumos.push(
+      await responderSaidaDoGrupo({
+        instanceName: p.instanceName,
+        grupo: p.grupo,
+        lojaId: p.lojaId,
+        post: p.post,
+        resultado,
+        vendaAtacado: p.vendaAtacado,
+        leitura,
+        quem: p.quem,
+        jids: p.jids,
+      })
+    );
+  }
+  await supabase.from('whatsapp_logs').insert({
+    loja_id: p.lojaId,
+    contato: p.contato,
+    mensagem: `[${p.rotulo}] ${p.vendaAtacado.clienteNome} (${p.itens.length} item(ns)): ${resumos.join(' | ')}`,
+    created_at: new Date().toISOString(),
+  });
+  return NextResponse.json({ status: 'ok', message: resumos.join(' | ') }, { status: 200 });
+}
+
+/**
+ * Pendência de saída do grupo resolvida: alguém respondeu com o IMEI, reagiu ✅ (anota sem
+ * mexer no estoque) ou ❌ (descarta). Só a equipe resolve.
+ */
+async function resolverSaidaAtacadoPendente(p: {
+  instanceName: string;
+  grupo: string;
+  lojaId: string;
+  pendente: DadosVendaAtacadoPendente;
+  jids: string[];
+  acao: 'imei' | 'anotar' | 'descartar';
+  imei?: string | null;
+  porQuem: string;
+  telefone: string;
+  /** Mensagem do bot reagida (é editada com o resultado); sem ela, responde no grupo. */
+  mensagemDoBot?: string | null;
+}): Promise<NextResponse> {
+  const perm = await verificarPermissaoWhatsApp(p.lojaId, p.telefone, ['owner', 'staff']);
+  if (!perm.autorizado || perm.papel === 'nao_configurado') {
+    return NextResponse.json({ status: 'ignored', message: 'Só a equipe resolve a saída pendente.' }, { status: 200 });
+  }
+
+  const pend = p.pendente;
+  const lojista = pend.vendaAtacado.clienteNome;
+  const responder = (texto: string) =>
+    p.mensagemDoBot
+      ? editarOuResponderMensagemWhatsApp(p.instanceName, p.grupo, p.mensagemDoBot, texto)
+      : despacharMensagemWhatsApp(p.instanceName, p.grupo, texto);
+
+  if (p.acao === 'descartar') {
+    await limparVendaAtacadoPendente(supabase, pend, p.jids);
+    if (pend.fotoCaminho) await supabase.storage.from(BUCKET_FOTOS_SAIDA).remove([pend.fotoCaminho]).catch(() => null);
+    await responder(`❌ *Saída para ${lojista} descartada por ${p.porQuem}.*`);
+    return NextResponse.json({ status: 'ok', message: 'Saída pendente do grupo descartada.' }, { status: 200 });
+  }
+
+  const base = pend.leituraSaida || {
+    categoria: 'aparelho' as const,
+    descricao: [pend.fotos[0]?.modelo, pend.fotos[0]?.capacidade, pend.fotos[0]?.cor].filter(Boolean).join(' '),
+    imei: pend.fotos[0]?.imei || null,
+    modelo: pend.fotos[0]?.modelo || null,
+    capacidade: pend.fotos[0]?.capacidade || null,
+    cor: pend.fotos[0]?.cor || null,
+  };
+  const leitura: LeituraFotoSaida = p.acao === 'imei' ? { ...base, categoria: 'aparelho', imei: p.imei || null } : base;
+
+  const resultado = await registrarSaidaPelaFotoDoGrupo({
+    supabase,
+    lojaId: p.lojaId,
+    lojista,
+    preco: pend.vendaAtacado.valor,
+    leitura,
+    fotoCaminho: pend.fotoCaminho || null,
+    quem: pend.usuarioNome || p.porQuem,
+    anotarSemEstoque: p.acao === 'anotar',
+  });
+
+  if (resultado.tipo === 'pendente') {
+    await limparVendaAtacadoPendente(supabase, pend, p.jids);
+    const envio = await responderCitandoWhatsApp(p.instanceName, p.grupo, resultado.mensagem, pend.origemFoto);
+    await salvarVendaAtacadoPendente(supabase, p.lojaId, p.jids, envio.messageId || pend.id, {
+      ...pend,
+      leituraSaida: leitura,
+      fotos: [{ ...(pend.fotos[0] || { pushName: pend.usuarioNome, timestamp: Date.now() }), imei: leitura.imei }],
+      motivoEstoque: resultado.motivo,
+      mensagensVinculadas: [],
+    });
+    return NextResponse.json({ status: 'pending', message: 'Saída do grupo ainda pendente.' }, { status: 200 });
+  }
+
+  await limparVendaAtacadoPendente(supabase, pend, p.jids);
+  if (resultado.tipo === 'recusada') {
+    await responder(resultado.mensagem);
+    return NextResponse.json({ status: 'ok', message: 'Saída do grupo recusada.' }, { status: 200 });
+  }
+
+  await reagirNoPost(p.instanceName, pend.origemFoto, '✅');
+  const numero = numeroDaSaida(resultado.saida.id);
+  await responder(
+    resultado.tipo === 'registrada'
+      ? mensagemSaidaResolvida({
+          numero,
+          lojista: resultado.saida.lojista_nome,
+          descricao: resultado.descricao,
+          preco: pend.vendaAtacado.valor,
+          semEstoque: resultado.semEstoque,
+        })
+      : resultado.aviso || `✅ *Foto juntada à saída #${numero} de ${resultado.saida.lojista_nome}.*`
+  );
+  return NextResponse.json({ status: 'ok', message: `Saída #${numero} do grupo resolvida.` }, { status: 200 });
 }
 
 interface MensagemHistoricoEvolution {
@@ -2972,15 +3341,19 @@ export async function POST(request: Request) {
     const botSenderPhone = String(payload.sender || (msgData as any)?.me?.id || '')
       .replace(/@.*$/, '')
       .replace(/\D/g, '');
-    const participantJid = String(
-      (key as any).participantPn ||
-      (msgData as any).participantPn ||
-      (payload.data as any)?.participantPn ||
-      key.participant ||
-      msgData.participant ||
-      key.remoteJid ||
-      ''
-    );
+    // Em grupos o WhatsApp pode mandar o autor como LID (código interno "...@lid") e o
+    // telefone em outro campo (participantPn / participantAlt, conforme a versão). O
+    // telefone é o que bate com a equipe cadastrada, então ele tem preferência.
+    const participantJid = escolherJidDeTelefone([
+      (key as any).participantPn,
+      (msgData as any).participantPn,
+      (payload.data as any)?.participantPn,
+      (key as any).participantAlt,
+      (msgData as any).participantAlt,
+      key.participant,
+      msgData.participant,
+      key.remoteJid,
+    ]);
     const participantPhoneRaw = participantJid.replace(/@.*$/, '').replace(/\D/g, '');
     const participantPhone = normalizarTelefoneOuLid(participantPhoneRaw);
 
@@ -3315,6 +3688,19 @@ export async function POST(request: Request) {
         // ── REAÇÃO ✅ / ❌ EM VENDA ATACADO PENDENTE (OPÇÃO A) ──
         if (emojiReacao !== '🧾') {
           const atacadoPendenteReac = await buscarVendaAtacadoPendente(supabase, jidsReacao, idMensagemReagida);
+          if (atacadoPendenteReac?.destino === 'saida') {
+            return resolverSaidaAtacadoPendente({
+              instanceName,
+              grupo: targetDestination,
+              lojaId: atacadoPendenteReac.lojaId || lojaReacaoId || '',
+              pendente: atacadoPendenteReac,
+              jids: jidsReacao,
+              acao: acaoReacao === 'confirmar' || acaoReacao === 'confirmar_sem_troca' ? 'anotar' : 'descartar',
+              porQuem: nomeUsuario || pushName,
+              telefone: authorPhone,
+              mensagemDoBot: idMensagemReagida,
+            });
+          }
           if (atacadoPendenteReac) {
             const lojaEfetivaAtac = atacadoPendenteReac.lojaId || lojaReacaoId || '';
             if (acaoReacao === 'confirmar' || acaoReacao === 'confirmar_sem_troca') {
@@ -3732,9 +4118,27 @@ export async function POST(request: Request) {
         Boolean(vendaAtacadoNaFoto) ||
         ehEntradaNaFoto;
 
+      // Grupo de atacado: foto + nome do lojista na legenda vira SAÍDA de atacado (sai do
+      // estoque e fica aguardando preço no painel), não venda direta.
+      const ehFotoNoGrupoAtacado = Boolean(isGroup && lojaId && hasDirectImage && (await ehGrupoDeAtacado(lojaId, remoteJid)));
+      const ehSaidaGrupoAtacado = ehFotoNoGrupoAtacado && Boolean(vendaAtacadoNaFoto);
+
       if (lojaId) {
         const perm = await verificarPermissaoWhatsApp(lojaId, authorPhone, ['owner', 'staff']);
         if (!perm.autorizado) {
+          if (ehSaidaGrupoAtacado && vendaAtacadoNaFoto) {
+            // Diz o que fazer, uma vez a cada 6 horas por pessoa, em vez do "Acesso Restrito" a cada foto.
+            console.warn(`[Saída atacado] Autor não reconhecido no grupo de atacado: ${participantJid || authorPhone} (${pushName})`);
+            await avisarAutorForaDaEquipe({
+              instanceName,
+              grupo: targetDestination,
+              post: { remoteJid, messageId: String(key.id || ''), ...(key.participant ? { participant: String(key.participant) } : {}) },
+              lojista: vendaAtacadoNaFoto.clienteNome,
+              nome: pushName,
+              telefone: authorPhone,
+            });
+            return NextResponse.json({ status: 'error', message: 'Autor fora da equipe no grupo de atacado.' }, { status: 200 });
+          }
           if (!isGroup || ehOperacaoGrupo) {
             await enviarMensagemWhatsApp(instanceName, targetDestination, '⚠️ *Acesso Restrito:* Este comando é restrito à equipe autorizada da loja.');
           }
@@ -3808,9 +4212,9 @@ export async function POST(request: Request) {
         await limparFotoProcessando(supabase, remoteJid);
       }
 
-      if (rawBase64 || hasQuotedResumoEtiqueta) {
+      if (rawBase64 || hasQuotedResumoEtiqueta || ehSaidaGrupoAtacado) {
         try {
-          const visionData: VisionEtiquetaResult | null = hasQuotedResumoEtiqueta
+          const visionLido: VisionEtiquetaResult | null = hasQuotedResumoEtiqueta
             ? ({
                 tipo_documento: 'etiqueta_caixa',
                 modelo: marcacaoBot.dadosEtiquetaCitada?.modelo || null,
@@ -3818,7 +4222,17 @@ export async function POST(request: Request) {
                 cor: marcacaoBot.dadosEtiquetaCitada?.cor || null,
                 imei: marcacaoBot.dadosEtiquetaCitada?.imei || null,
               } as VisionEtiquetaResult)
-            : await processImageVision(rawBase64, mimeType);
+            : rawBase64
+              ? await processImageVision(rawBase64, mimeType, ehFotoNoGrupoAtacado ? PROMPT_VISION_SAIDA_ATACADO : undefined).catch((errVision) => {
+                  if (!ehSaidaGrupoAtacado) throw errVision;
+                  console.warn('[Saída atacado] Leitura da foto falhou:', errVision);
+                  return null;
+                })
+              : null;
+          // No grupo de atacado a foto que não deu para ler (ou baixar) vira pendência com aviso,
+          // em vez de sumir calada.
+          const visionData: VisionEtiquetaResult | null =
+            visionLido || (ehSaidaGrupoAtacado ? ({ tipo_documento: 'outro' } as VisionEtiquetaResult) : null);
 
           if (visionData) {
             console.log('🤖 Resultado do OCR Vision:', JSON.stringify(visionData));
@@ -3881,8 +4295,11 @@ export async function POST(request: Request) {
             }
 
             // Salva no Supabase (whatsapp_acoes_pendentes) e remove a flag foto_processando
+            // No grupo de atacado a foto sem legenda também fica guardada (até de acessório), para o
+            // nome do lojista que vier na mensagem seguinte (3.3b) virar saída.
+            const leituraGrupoAtacado = ehFotoNoGrupoAtacado ? lerFotoDaSaida(visionData as Record<string, unknown>) : null;
             const fotoOcrSnapshot: FotoRecenteCache | undefined =
-              imeiLido || modeloLido
+              imeiLido || modeloLido || leituraGrupoAtacado?.descricao
                 ? {
                     imei: imeiLido,
                     modelo: modeloLido,
@@ -3893,6 +4310,9 @@ export async function POST(request: Request) {
                     dataEntrada: visionData.data_entrada || null,
                     pushName,
                     timestamp: Date.now(),
+                    ...(leituraGrupoAtacado
+                      ? { categoriaItem: leituraGrupoAtacado.categoria, descricaoItem: leituraGrupoAtacado.descricao || null }
+                      : {}),
                   }
                 : undefined;
 
@@ -3919,6 +4339,45 @@ export async function POST(request: Request) {
                 },
                 lojaId
               );
+            }
+
+            // ── CASO 0: Grupo de atacado — foto + lojista na legenda vira saída de atacado ──
+            if (ehSaidaGrupoAtacado && vendaAtacadoNaFoto && lojaId) {
+              await limparFotoRecente(supabase, remoteJid, authorPhone);
+              const leituraSaida = lerFotoDaSaida(visionData as Record<string, unknown>);
+              const postDaFoto: PostComFoto = {
+                remoteJid,
+                messageId: String(key.id || ''),
+                ...(key.participant ? { participant: String(key.participant) } : {}),
+              };
+              const quemPostou = nomeUsuario || pushName || 'Equipe';
+              const resultadoSaida = await registrarSaidaPelaFotoDoGrupo({
+                supabase,
+                lojaId,
+                lojista: vendaAtacadoNaFoto.clienteNome,
+                preco: vendaAtacadoNaFoto.valor,
+                leitura: leituraSaida,
+                foto: rawBase64 ? { base64: rawBase64, mime: mimeType } : null,
+                quem: quemPostou,
+              });
+              const statusSaida = await responderSaidaDoGrupo({
+                instanceName,
+                grupo: targetDestination,
+                lojaId,
+                post: postDaFoto,
+                resultado: resultadoSaida,
+                vendaAtacado: vendaAtacadoNaFoto,
+                leitura: leituraSaida,
+                quem: quemPostou,
+                jids: montarJidsPropostaChat({ remoteJid, targetDestination, isGroup, authorPhone, senderPhone, ehModeradorMaster }),
+              });
+              await supabase.from('whatsapp_logs').insert({
+                loja_id: lojaId,
+                contato: `${pushName} (Grupo atacado)`,
+                mensagem: `[SAÍDA ATACADO] ${vendaAtacadoNaFoto.clienteNome} | ${leituraSaida.categoria}: ${leituraSaida.descricao || '-'} (IMEI: ${leituraSaida.imei || '-'}) -> ${resultadoSaida.tipo}`,
+                created_at: new Date().toISOString(),
+              });
+              return NextResponse.json({ status: 'ok', message: statusSaida }, { status: 200 });
             }
 
             // ── CASO 1: A foto foi enviada na mesma mensagem com legenda de formulário de pedido / venda ──
@@ -4306,6 +4765,20 @@ export async function POST(request: Request) {
             // mantém a foto salva em `whatsapp_acoes_pendentes` (por 10 min) para quando o formulário chegar, sem poluir o chat.
             if (modoChat === 'vendas' || modoChat === 'multiplo' || (modoChat === 'padrao' && isGroup && !ehOperacaoGrupo)) {
               return NextResponse.json({ status: 'ok', message: 'Foto salva no buffer aguardando formulário de venda.' }, { status: 200 });
+            }
+
+            // Grupo de atacado: a foto sem o nome do lojista não vira consulta de estoque no grupo;
+            // fica guardada esperando o nome na mensagem seguinte (3.3b).
+            if (ehFotoNoGrupoAtacado) {
+              if (lojaId) {
+                await supabase.from('whatsapp_logs').insert({
+                  loja_id: lojaId,
+                  contato: `${pushName} (Grupo atacado)`,
+                  mensagem: `[SAÍDA ATACADO - FOTO SEM NOME] ${leituraGrupoAtacado?.descricao || visionData.modelo || '-'} (IMEI: ${visionData.imei || '-'}) guardada esperando o lojista`,
+                  created_at: new Date().toISOString(),
+                });
+              }
+              return NextResponse.json({ status: 'ok', message: 'Foto do grupo de atacado guardada esperando o lojista.' }, { status: 200 });
             }
 
             // ── CASO 4: Foto isolada de etiqueta/estoque (consulta ou novo aparelho) ──
@@ -4739,6 +5212,20 @@ export async function POST(request: Request) {
           ? await buscarVendaAtacadoPendente(supabase, jidsAtacadoImei, null)
           : null);
 
+      if (atacadoPend?.destino === 'saida') {
+        return resolverSaidaAtacadoPendente({
+          instanceName,
+          grupo: targetDestination,
+          lojaId: atacadoPend.lojaId || lojaId,
+          pendente: atacadoPend,
+          jids: jidsAtacadoImei,
+          acao: 'imei',
+          imei: imeiCorrecaoAtacado,
+          porQuem: nomeUsuario || pushName,
+          telefone: authorPhone,
+        });
+      }
+
       if (atacadoPend) {
         const { data: apsEstoque } = await supabase
           .from('aparelhos')
@@ -4953,6 +5440,19 @@ export async function POST(request: Request) {
         }
       }
 
+      if (atacadoPendTexto?.destino === 'saida' && (ehConfirmacaoTexto || ehCancelamentoTexto)) {
+        return resolverSaidaAtacadoPendente({
+          instanceName,
+          grupo: targetDestination,
+          lojaId: atacadoPendTexto.lojaId || lojaId,
+          pendente: atacadoPendTexto,
+          jids: jidsTexto,
+          acao: ehConfirmacaoTexto ? 'anotar' : 'descartar',
+          porQuem: nomeUsuario || pushName,
+          telefone: authorPhone,
+        });
+      }
+
       if (atacadoPendTexto) {
         if (ehConfirmacaoTexto) {
           const { data: apsEstoque } = await supabase
@@ -5019,6 +5519,25 @@ export async function POST(request: Request) {
         5,
         1500
       );
+
+      // Grupo de atacado: cada foto vira uma saída (aguardando preço), como a foto com legenda.
+      if (fotosAtacado.length > 0 && isGroup && (await ehGrupoDeAtacado(lojaId, remoteJid))) {
+        await limparFotoRecente(supabase, remoteJid, authorPhone);
+        return registrarSaidasDoGrupoPorTexto({
+          instanceName,
+          grupo: targetDestination,
+          lojaId,
+          post: { remoteJid, messageId: String(key.id || ''), ...(key.participant ? { participant: String(key.participant) } : {}) },
+          itens: fotosAtacado,
+          vendaAtacado: vendaAtacadoTexto,
+          quem: nomeUsuario || pushName || 'Equipe',
+          nomeNoWhatsApp: pushName,
+          telefone: authorPhone,
+          jids: montarJidsPropostaChat({ remoteJid, targetDestination, isGroup, authorPhone, senderPhone, ehModeradorMaster }),
+          contato: `${pushName} (Grupo atacado)`,
+          rotulo: 'SAÍDA ATACADO - NOME ABAIXO DA FOTO',
+        });
+      }
 
       if (fotosAtacado.length > 0) {
         const { data: apsEstoque } = await supabase
@@ -5124,6 +5643,22 @@ export async function POST(request: Request) {
 
     // ── 3.3b-2. VENDA DE ATACADO DIRETA POR TEXTO OU ÁUDIO (APARELHO + IMEI + COMPRADOR NA MESMA FRASE) ──
     if (vendaAtacadoDireta && lojaId) {
+      if (isGroup && (await ehGrupoDeAtacado(lojaId, remoteJid))) {
+        return registrarSaidasDoGrupoPorTexto({
+          instanceName,
+          grupo: targetDestination,
+          lojaId,
+          post: { remoteJid, messageId: String(key.id || ''), ...(key.participant ? { participant: String(key.participant) } : {}) },
+          itens: [{ ...vendaAtacadoDireta.fotoVirtual, categoriaItem: 'aparelho' }],
+          vendaAtacado: vendaAtacadoDireta.vendaAtacado,
+          quem: nomeUsuario || pushName || 'Equipe',
+          nomeNoWhatsApp: pushName,
+          telefone: authorPhone,
+          jids: montarJidsPropostaChat({ remoteJid, targetDestination, isGroup, authorPhone, senderPhone, ehModeradorMaster }),
+          contato: `${pushName} (Grupo atacado)`,
+          rotulo: 'SAÍDA ATACADO - POR TEXTO',
+        });
+      }
       const { data: apsEstoque } = await supabase
         .from('aparelhos')
         .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')

@@ -4,7 +4,7 @@ import { exigirAcesso } from '@/lib/auth/servidor';
 import { PAPEIS_GESTAO, lojaEfetiva, type UsuarioServidor } from '@/lib/auth/acesso';
 import { nomeNasVendas } from '@/lib/contador/regras';
 import { fichaDoUsuario } from '@/lib/contador/servidor';
-import { estaNoEstoque, patchRestauracao, patchSaida, type EstadoCicloAparelho } from '@/lib/estoque/ciclo';
+import { estaNoEstoque, patchRestauracao, type EstadoCicloAparelho } from '@/lib/estoque/ciclo';
 import { aplicarMudancaEstoque } from '@/lib/estoque/movimentacoes';
 import { registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
 import { buscarGrupoWhatsAppPorNomes, enviarTextoWhatsApp } from '@/lib/whatsappService';
@@ -12,19 +12,18 @@ import { registrarLog } from '@/lib/logger';
 import {
   aplicarPrecos,
   devolverItens,
-  itemDaSaida,
+  mexeNoEstoque,
   montarVendaDaSaida,
   nomeDoLojista,
   numeroDaSaida,
   resumoDaSaida,
   textoDaSaidaParaGrupo,
   validarFechamento,
-  validarNovaSaida,
   type AparelhoParaSaida,
   type EventoSaida,
-  type ItemSaida,
   type SaidaAtacado,
 } from '@/lib/atacado/saidas';
+import { comoSaida, criarSaidaAtacado, faltaMigrationSaidas as faltaMigration, MIGRATION_SAIDAS as MIGRATION } from '@/lib/atacado/saidasServidor';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -43,28 +42,14 @@ export const dynamic = 'force-dynamic';
 
 const BUCKET = 'vendas-anexos';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MIGRATION = 'Falta rodar supabase/migrations/20261208_saidas_atacado.sql no Supabase para usar a saída de atacado.';
 const METODOS = ['fiado', 'pix', 'dinheiro', 'cartao_credito', 'cartao_debito', 'boleto'];
 
 function erro(mensagem: string, status = 400, extra: Record<string, unknown> = {}) {
   return NextResponse.json({ ok: false, error: mensagem, ...extra }, { status });
 }
 
-function faltaMigration(mensagem: unknown): boolean {
-  return /saidas_atacado|does not exist|schema cache/i.test(String(mensagem || ''));
-}
-
 function ehGestor(usuario: UsuarioServidor): boolean {
   return usuario.superAdmin || PAPEIS_GESTAO.includes(usuario.role);
-}
-
-function comoSaida(linha: Record<string, unknown>): SaidaAtacado {
-  return {
-    ...(linha as unknown as SaidaAtacado),
-    itens: Array.isArray(linha.itens) ? (linha.itens as ItemSaida[]) : [],
-    fotos: Array.isArray(linha.fotos) ? (linha.fotos as SaidaAtacado['fotos']) : [],
-    eventos: Array.isArray(linha.eventos) ? (linha.eventos as EventoSaida[]) : [],
-  };
 }
 
 /** Vendedor não vê custo: é o dono quem decide o preço. */
@@ -172,69 +157,21 @@ export async function POST(request: Request) {
       if (error) throw error;
       const aparelhos = ids.map((id) => (achados || []).find((a) => a.id === id)).filter(Boolean) as Array<AparelhoParaSaida & EstadoCicloAparelho>;
       if (aparelhos.length !== ids.length) return erro('Um dos aparelhos não foi encontrado no estoque desta loja.', 404);
-      const fora = aparelhos.find((a) => !estaNoEstoque(a));
-      if (fora) return erro(`${itemDaSaida(fora).descricao} não está mais no estoque (já saiu ou foi vendido).`, 409);
-      const problema = validarNovaSaida({ lojista, aparelhos });
-      if (problema) return erro(problema);
 
-      // Confere que a tabela existe antes de tirar qualquer aparelho do estoque.
-      const sonda = await supabaseAdmin.from('saidas_atacado').select('id').limit(1);
-      if (sonda.error) {
-        if (faltaMigration(sonda.error.message)) return erro(MIGRATION, 503, { migrationPendente: true });
-        throw sonda.error;
-      }
-
-      const id = crypto.randomUUID();
-      const numero = numeroDaSaida(id);
-      const itens: ItemSaida[] = [];
-      const pulados: string[] = [];
-      for (const a of aparelhos) {
-        const r = await aplicarMudancaEstoque(supabaseAdmin, {
-          ...contexto,
-          ids: [a.id],
-          patch: { ...patchSaida('vendido', 'venda'), cliente: lojista },
-          tipo: 'saida',
-          origem: 'atacado',
-          observacao: `Saída de atacado #${numero} para ${lojista}`,
-          camposAuditados: ['cliente'],
-          filtroElegivel: (estado) => estaNoEstoque(estado),
-        });
-        if (r.afetados > 0) itens.push(itemDaSaida(a, Number(precos[a.id])));
-        else pulados.push(itemDaSaida(a).descricao);
-      }
-      if (itens.length === 0) return erro('Esses aparelhos acabaram de sair do estoque por outra tela. Confira e tente de novo.', 409);
-
-      const linha = {
-        id,
-        loja_id: lojaId,
-        lojista_nome: lojista,
-        lojista_telefone: String(corpo?.telefone || '').replace(/\D/g, '').slice(0, 15) || null,
-        itens,
-        fotos: [],
-        eventos: [evento('saida', quem, `${itens.length} aparelho(s) para ${lojista}`)],
-        situacao: 'aberta',
+      const r = await criarSaidaAtacado(supabaseAdmin, {
+        lojaId,
+        lojista,
+        telefone: String(corpo?.telefone || ''),
+        aparelhos,
+        precos,
         observacao,
-        criado_por_id: usuario.id,
-        criado_por_nome: quem,
-      };
-      const { data: criada, error: erroInsert } = await supabaseAdmin.from('saidas_atacado').insert(linha).select('*').single();
-      if (erroInsert || !criada) {
-        // Sem o registro da saída, os aparelhos voltam: não podem ficar fora do estoque sem dono.
-        await aplicarMudancaEstoque(supabaseAdmin, {
-          ...contexto,
-          ids: itens.map((i) => i.aparelhoId),
-          patch: { ...patchRestauracao(), cliente: null },
-          tipo: 'restauracao',
-          origem: 'devolucao',
-          observacao: `Saída de atacado #${numero} não foi gravada: aparelhos devolvidos`,
-          camposAuditados: ['cliente'],
-        }).catch((e) => console.error('Falha ao devolver aparelhos de saída não gravada:', e));
-        throw erroInsert || new Error('Saída não gravada');
-      }
+        criadoPor: { id: usuario.id, nome: quem },
+      });
+      if (!r.ok) return erro(r.erro, r.status, r.migrationPendente ? { migrationPendente: true } : {});
 
-      const saida = comoSaida(criada);
-      await log(lojaId, usuario, 'Saída de atacado registrada', `Saída #${numero} para ${lojista}: ${itens.map((i) => `${i.descricao}${i.imei ? ` (IMEI ${i.imei})` : ''}`).join('; ')}`, null, saida);
-      return NextResponse.json({ ok: true, saida: paraQuemPediu(saida, gestor), pulados });
+      const saida = r.saida;
+      await log(lojaId, usuario, 'Saída de atacado registrada', `Saída #${numeroDaSaida(saida.id)} para ${lojista}: ${saida.itens.map((i) => `${i.descricao}${i.imei ? ` (IMEI ${i.imei})` : ''}`).join('; ')}`, null, saida);
+      return NextResponse.json({ ok: true, saida: paraQuemPediu(saida, gestor), pulados: r.pulados });
     }
 
     // Todas as outras ações partem de uma saída existente.
@@ -327,7 +264,8 @@ export async function POST(request: Request) {
 
       await aplicarMudancaEstoque(supabaseAdmin, {
         ...contexto,
-        ids: plano.devolvidos.map((i) => i.aparelhoId),
+        // Item anotado sem estoque (acessório da foto do grupo) só muda na saída.
+        ids: plano.devolvidos.filter(mexeNoEstoque).map((i) => i.aparelhoId),
         patch: { ...patchRestauracao(), cliente: null },
         tipo: 'restauracao',
         origem: 'devolucao',

@@ -1,0 +1,214 @@
+/**
+ * Saída de atacado pela foto no grupo de atacado do WhatsApp.
+ *
+ * Como o grupo funciona: o vendedor posta a foto do que o lojista levou (caixa com a
+ * etiqueta, adesivo "17PM 256 / 5953", capa, carregador) e escreve na legenda o nome do
+ * lojista, às vezes com o preço ("CL", "Gabriel GR", "CL 7k"). Cada post vira uma saída
+ * aberta: o aparelho sai do estoque na hora e o preço é acertado depois no painel.
+ *
+ * Aqui ficam só as regras (sem banco): o que a foto mostra, qual aparelho do estoque é,
+ * e os textos que o bot manda quando algo não bate.
+ */
+import { estaNoEstoque, type EstadoCicloAparelho } from '@/lib/estoque/ciclo';
+
+export type CategoriaFoto = 'aparelho' | 'acessorio' | 'outro';
+
+export interface LeituraFotoSaida {
+  categoria: CategoriaFoto;
+  /** O que aparece na foto, em poucas palavras ("Capa de silicone iPhone 14 Pro branca"). */
+  descricao: string;
+  imei: string | null;
+  modelo: string | null;
+  capacidade: string | null;
+  cor: string | null;
+}
+
+function texto(valor: unknown): string | null {
+  const limpo = String(valor ?? '').replace(/\s+/g, ' ').trim();
+  return limpo && !/^(?:null|undefined|n\/?a|-)$/i.test(limpo) ? limpo : null;
+}
+
+function digitos(valor: unknown): string {
+  return String(valor ?? '').replace(/\D/g, '');
+}
+
+/** IMEI aceito: final de 4 a 6 dígitos (adesivo da loja) ou completo (14 a 16). */
+export function imeiValido(valor: unknown): string | null {
+  const d = digitos(valor);
+  return (d.length >= 4 && d.length <= 6) || (d.length >= 14 && d.length <= 16) ? d : null;
+}
+
+/** Junta o que a leitura da foto (OCR) devolveu num formato só. O IMEI manda: com ele é aparelho. */
+export function lerFotoDaSaida(vision: Record<string, unknown> | null | undefined): LeituraFotoSaida {
+  const v = vision || {};
+  const imei = imeiValido(v.imei);
+  const modelo = texto(v.modelo);
+  const capacidade = texto(v.capacidade);
+  const cor = texto(v.cor);
+  const bruta = String(v.categoria_item ?? '').toLowerCase();
+
+  let categoria: CategoriaFoto;
+  if (imei) categoria = 'aparelho';
+  else if (bruta.startsWith('acess')) categoria = 'acessorio';
+  else if (bruta === 'aparelho' || modelo) categoria = 'aparelho';
+  else categoria = 'outro';
+
+  const doAparelho = [modelo, capacidade, cor].filter(Boolean).join(' ');
+  const descricao = (categoria === 'aparelho' ? doAparelho || texto(v.descricao_item) : texto(v.descricao_item) || doAparelho) || '';
+
+  return { categoria, descricao, imei, modelo, capacidade, cor };
+}
+
+export interface AparelhoCandidato extends EstadoCicloAparelho {
+  id: string;
+  imei?: string | null;
+  modelo?: string | null;
+  capacidade?: string | null;
+  cor?: string | null;
+  cliente?: string | null;
+  data_saida?: string | null;
+}
+
+export type LocalizacaoAparelho<A extends AparelhoCandidato = AparelhoCandidato> =
+  | { status: 'no_estoque'; aparelho: A }
+  | { status: 'fora_do_estoque'; aparelho: A }
+  | { status: 'ambiguo'; candidatos: A[] }
+  | { status: 'nao_encontrado' }
+  | { status: 'sem_imei' };
+
+function modeloComparavel(m: unknown): string {
+  return String(m ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/\b(apple|samsung|xiaomi|motorola)\b/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Acha o aparelho do estoque pelo IMEI da foto. Só pelo IMEI: um "iPhone 14 Pro" lido na
+ * embalagem de uma capa não pode tirar do estoque um iPhone 14 Pro qualquer.
+ */
+export function localizarAparelhoPeloImei<A extends AparelhoCandidato>(
+  candidatos: A[],
+  imei: string | null | undefined,
+  modelo?: string | null
+): LocalizacaoAparelho<A> {
+  const alvo = imeiValido(imei);
+  if (!alvo) return { status: 'sem_imei' };
+
+  let iguais = candidatos.filter((a) => {
+    const cad = digitos(a.imei);
+    if (cad.length < 4) return false;
+    if (alvo.length >= 14 && cad.length >= 14) return cad === alvo;
+    return cad.endsWith(alvo) || alvo.endsWith(cad);
+  });
+
+  // Dois aparelhos com o mesmo final: o modelo da foto desempata.
+  if (iguais.length > 1 && modelo) {
+    const m = modeloComparavel(modelo);
+    const doModelo = iguais.filter((a) => {
+      const c = modeloComparavel(a.modelo);
+      return Boolean(c) && (c === m || c.includes(m) || m.includes(c));
+    });
+    if (doModelo.length > 0) iguais = doModelo;
+  }
+
+  const disponiveis = iguais.filter((a) => estaNoEstoque(a));
+  if (disponiveis.length === 1) return { status: 'no_estoque', aparelho: disponiveis[0] };
+  if (disponiveis.length > 1) return { status: 'ambiguo', candidatos: disponiveis };
+  if (iguais.length > 0) {
+    const maisRecente = [...iguais].sort((a, b) => String(b.data_saida || '').localeCompare(String(a.data_saida || '')))[0];
+    return { status: 'fora_do_estoque', aparelho: maisRecente };
+  }
+  return { status: 'nao_encontrado' };
+}
+
+export function descricaoCurta(a: { modelo?: string | null; capacidade?: string | null; cor?: string | null }): string {
+  return [a.modelo, a.capacidade, a.cor].map((p) => String(p || '').trim()).filter(Boolean).join(' ') || 'Aparelho';
+}
+
+function dataBr(iso: unknown): string {
+  const d = new Date(String(iso || ''));
+  if (Number.isNaN(d.getTime())) return '';
+  const local = new Date(d.getTime() - 3 * 60 * 60 * 1000).toISOString();
+  return `${local.slice(8, 10)}/${local.slice(5, 7)}`;
+}
+
+function reais(valor: number): string {
+  return `R$ ${valor.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
+}
+
+/** Por que a foto não virou saída sozinha. */
+export type MotivoPendencia = 'sem_imei' | 'nao_encontrado' | 'ambiguo' | 'nao_identificado';
+
+/**
+ * Mensagem do bot no grupo quando a saída não pôde ser registrada sozinha. Ela fica
+ * esperando: responder com o final do IMEI, reagir ✅ (anota sem estoque) ou ❌ (descarta).
+ */
+export function mensagemSaidaPendente(e: {
+  lojista: string;
+  preco: number;
+  leitura: LeituraFotoSaida;
+  motivo: MotivoPendencia;
+  quantos?: number;
+}): string {
+  const naFoto = e.leitura.descricao || (e.leitura.categoria === 'acessorio' ? 'acessório' : 'não identifiquei');
+  const imei = e.leitura.imei ? ` · final ${e.leitura.imei.slice(-4)}` : '';
+  const porque =
+    e.motivo === 'nao_encontrado'
+      ? `Não achei no estoque um aparelho com IMEI terminado em *${(e.leitura.imei || '').slice(-4)}*.`
+      : e.motivo === 'ambiguo'
+        ? `Tem ${e.quantos || 'mais de um'} aparelhos no estoque com IMEI terminado em *${(e.leitura.imei || '').slice(-4)}*.`
+        : e.motivo === 'sem_imei'
+          ? 'Não consegui ler o IMEI na foto.'
+          : 'Não consegui ver na foto qual é o aparelho.';
+  return [
+    `⚠️ *Saída para ${e.lojista} ainda não registrada*`,
+    `📷 Na foto: ${naFoto}${imei}${e.preco > 0 ? ` · ${reais(e.preco)}` : ''}`,
+    porque,
+    '',
+    `💬 Responda esta mensagem com o IMEI${e.motivo === 'ambiguo' ? ' completo' : ' (ou o final, ex.: *imei 5953*)'}.`,
+    '✅ Reaja com ✅ para anotar a saída sem tirar do estoque.',
+    '❌ Reaja com ❌ para descartar.',
+  ].join('\n');
+}
+
+/** O aparelho da foto já tinha saído e não está numa saída aberta: não registra de novo. */
+export function mensagemJaSaiu(e: {
+  lojista: string;
+  aparelho: { modelo?: string | null; capacidade?: string | null; cor?: string | null; imei?: string | null; cliente?: string | null; data_saida?: string | null };
+}): string {
+  const quando = dataBr(e.aparelho.data_saida);
+  const praQuem = e.aparelho.cliente ? ` para *${e.aparelho.cliente}*` : '';
+  return [
+    `⚠️ *Saída para ${e.lojista} não registrada*`,
+    `📱 ${descricaoCurta(e.aparelho)}${e.aparelho.imei ? ` · IMEI ${e.aparelho.imei}` : ''}`,
+    `Esse aparelho já tinha saído do estoque${praQuem}${quando ? ` em ${quando}` : ''}. Confira no painel.`,
+  ].join('\n');
+}
+
+/** Confirmação curta, usada quando a pendência é resolvida pela resposta de alguém. */
+export function mensagemSaidaResolvida(e: { numero: string; lojista: string; descricao: string; preco: number; semEstoque?: boolean }): string {
+  return (
+    `✅ *Saída #${e.numero} registrada para ${e.lojista}*\n` +
+    `📦 ${e.descricao}${e.preco > 0 ? ` · ${reais(e.preco)}` : ' · preço a definir no painel'}` +
+    (e.semEstoque ? '\n_Anotada sem tirar do estoque: dê a baixa no painel se precisar._' : '')
+  );
+}
+
+function normalizarNome(nome: string): string {
+  return nome.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** "cl" vira "CL" quando o lojista já está cadastrado assim; senão fica como foi escrito. */
+export function nomeCadastradoDoLojista(digitado: string, cadastrados: Array<string | null | undefined>): string {
+  const alvo = normalizarNome(digitado);
+  const achado = cadastrados.map((n) => String(n || '').trim()).find((n) => n && normalizarNome(n) === alvo);
+  return achado || digitado.replace(/\s+/g, ' ').trim();
+}
+
+/** Nome do grupo é de atacado ("ATACADO - Saídas", "Atacado Lucas"). */
+export function ehNomeDeGrupoDeAtacado(nome: string | null | undefined): boolean {
+  return /\batacado\b/i.test(String(nome || '').normalize('NFD').replace(/[̀-ͯ]/g, ''));
+}
