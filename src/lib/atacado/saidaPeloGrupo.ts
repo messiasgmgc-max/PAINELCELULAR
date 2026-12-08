@@ -197,6 +197,17 @@ export function mensagemSaidaResolvida(e: { numero: string; lojista: string; des
   );
 }
 
+/** Post no grupo de atacado de um número que não está na equipe: o que fazer para passar a registrar. */
+export function mensagemNumeroForaDaEquipe(e: { lojista?: string | null; nome: string; telefone: string }): string {
+  const lojista = String(e.lojista || '').trim();
+  const numero = /^55\d{10,11}$/.test(e.telefone) ? ` (${e.telefone})` : '';
+  return [
+    `⚠️ *Não registrei ${lojista ? `a saída para ${lojista}` : 'esta foto'}*: o número de *${e.nome || 'quem postou'}*${numero} não está na equipe da loja.`,
+    'Cadastre em Configurações → Equipe. Se a pessoa usa o WhatsApp pessoal e o da loja, ponha o outro no campo *2º WhatsApp*.',
+    'Os posts marcados com ⚠️ não foram registrados: depois do cadastro, mande de novo.',
+  ].join('\n');
+}
+
 function normalizarNome(nome: string): string {
   return nome.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
 }

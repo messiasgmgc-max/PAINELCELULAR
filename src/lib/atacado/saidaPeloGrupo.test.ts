@@ -6,6 +6,7 @@ import {
   lerFotoDaSaida,
   localizarAparelhoPeloImei,
   mensagemJaSaiu,
+  mensagemNumeroForaDaEquipe,
   mensagemSaidaPendente,
   mensagemSaidaResolvida,
   nomeCadastradoDoLojista,
@@ -106,6 +107,18 @@ describe('mensagens do grupo', () => {
   it('aparelho que já saiu diz para quem', () => {
     const m = mensagemJaSaiu({ lojista: 'CL', aparelho: { modelo: 'iPhone 15', imei: '0001', cliente: 'Gabriel GR', data_saida: '2026-12-01T15:00:00Z' } });
     assert.ok(m.includes('para *Gabriel GR* em 01/12'));
+  });
+  it('número fora da equipe: diz o lojista, o número e que os ⚠️ não foram registrados', () => {
+    const m = mensagemNumeroForaDaEquipe({ lojista: 'CL', nome: 'Karen', telefone: '5531999996540' });
+    assert.ok(m.includes('Não registrei a saída para CL'));
+    assert.ok(m.includes('*Karen* (5531999996540)'));
+    assert.ok(m.includes('2º WhatsApp'));
+    assert.ok(m.includes('marcados com ⚠️ não foram registrados'));
+  });
+  it('foto sem nome do lojista e número que é LID', () => {
+    const m = mensagemNumeroForaDaEquipe({ lojista: null, nome: 'Karen', telefone: '123456789012345' });
+    assert.ok(m.includes('Não registrei esta foto'));
+    assert.ok(!m.includes('123456789012345'));
   });
   it('confirmação sem preço lembra de acertar no painel', () => {
     const m = mensagemSaidaResolvida({ numero: 'ABC123', lojista: 'CL', descricao: 'Capa', preco: 0, semEstoque: true });

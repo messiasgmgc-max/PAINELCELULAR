@@ -120,6 +120,7 @@ import { BUCKET_FOTOS_SAIDA } from '@/lib/atacado/saidasServidor';
 import {
   ehNomeDeGrupoDeAtacado,
   lerFotoDaSaida,
+  mensagemNumeroForaDaEquipe,
   mensagemSaidaResolvida,
   type LeituraFotoSaida,
 } from '@/lib/atacado/saidaPeloGrupo';
@@ -1696,22 +1697,24 @@ async function responderSaidaDoGrupo(p: {
   return 'Saída do grupo recusada.';
 }
 
-/** Quem postou no grupo de atacado não está na equipe: explica, no máximo uma vez a cada 6 horas por pessoa. */
+/**
+ * Quem postou no grupo de atacado não está na equipe: todo post ignorado ganha ⚠️ (para ninguém
+ * achar que foi registrado) e a explicação vai no máximo uma vez a cada 6 horas por pessoa.
+ */
 async function avisarAutorForaDaEquipe(p: {
   instanceName: string;
   grupo: string;
   post: PostComFoto;
-  lojista: string;
+  lojista?: string | null;
   nome: string;
   telefone: string;
 }): Promise<void> {
+  await reagirNoPost(p.instanceName, p.post, '⚠️');
   if (!(await avisarSoUmaVez(`aviso_sem_cadastro:${p.post.remoteJid}:${p.telefone}`, 6 * 60 * 60 * 1000))) return;
-  const ehTelefone = /^55\d{10,11}$/.test(p.telefone);
   await responderCitandoWhatsApp(
     p.instanceName,
     p.grupo,
-    `⚠️ *Não registrei a saída para ${p.lojista}*: o número de *${p.nome}*${ehTelefone ? ` (${p.telefone})` : ''} não está na equipe da loja.\n` +
-      `Cadastre em Configurações → Equipe. Se a pessoa usa o WhatsApp pessoal e o da loja, ponha o outro no campo *2º WhatsApp*. Depois é só mandar de novo.`,
+    mensagemNumeroForaDaEquipe({ lojista: p.lojista, nome: p.nome, telefone: p.telefone }),
     p.post
   );
 }
@@ -4126,14 +4129,15 @@ export async function POST(request: Request) {
       if (lojaId) {
         const perm = await verificarPermissaoWhatsApp(lojaId, authorPhone, ['owner', 'staff']);
         if (!perm.autorizado) {
-          if (ehSaidaGrupoAtacado && vendaAtacadoNaFoto) {
-            // Diz o que fazer, uma vez a cada 6 horas por pessoa, em vez do "Acesso Restrito" a cada foto.
+          if (ehFotoNoGrupoAtacado) {
+            // Toda foto ignorada ganha ⚠️ (com ou sem o nome do lojista: sem ele, o nome viria na
+            // mensagem seguinte e também não registraria). A explicação vai a cada 6 horas por pessoa.
             console.warn(`[Saída atacado] Autor não reconhecido no grupo de atacado: ${participantJid || authorPhone} (${pushName})`);
             await avisarAutorForaDaEquipe({
               instanceName,
               grupo: targetDestination,
               post: { remoteJid, messageId: String(key.id || ''), ...(key.participant ? { participant: String(key.participant) } : {}) },
-              lojista: vendaAtacadoNaFoto.clienteNome,
+              lojista: vendaAtacadoNaFoto?.clienteNome,
               nome: pushName,
               telefone: authorPhone,
             });
