@@ -20,7 +20,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # O script de teste usa um padrão ("src/**/*.test.ts") que só o Node 22 expande;
+          # no Node 20 dava "Could not find" e o CI falhava em todo push.
+          node-version: 22
 
       - name: Setup PNPM
         uses: pnpm/action-setup@v3

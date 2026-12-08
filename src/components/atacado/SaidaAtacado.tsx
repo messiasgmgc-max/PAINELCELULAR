@@ -82,6 +82,11 @@ export function NovaSaidaAtacado({ onFechar, onRegistrada }: { onFechar: () => v
   const [lojista, setLojista] = useState('');
   const [observacao, setObservacao] = useState('');
   const [fotos, setFotos] = useState<File[]>([]);
+  // Copia a lista antes: o campo é limpo logo depois (para aceitar a mesma foto de novo) e a FileList esvazia junto.
+  const adicionarFotos = (arquivos: FileList | null) => {
+    const novas = Array.from(arquivos || []);
+    if (novas.length > 0) setFotos((atuais) => [...atuais, ...novas]);
+  };
   const [avisarGrupo, setAvisarGrupo] = useState(true);
   const [salvando, setSalvando] = useState<string | null>(null);
 
@@ -221,13 +226,21 @@ export function NovaSaidaAtacado({ onFechar, onRegistrada }: { onFechar: () => v
 
       <div className="flex items-center gap-3 flex-wrap">
         <label className={cn(BOTAO_MODAL, 'relative')}>
-          <Camera className="w-4 h-4" /> {fotos.length > 0 ? `${fotos.length} foto(s)` : 'Tirar foto'}
-          <input type="file" accept="image/*" capture="environment" multiple className="sr-only" onChange={(e) => setFotos([...fotos, ...Array.from(e.target.files || [])])} />
+          <Camera className="w-4 h-4" /> Tirar foto
+          <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { adicionarFotos(e.target.files); e.target.value = ''; }} />
+        </label>
+        {/* Sem "capture" o celular abre a galeria: serve para a foto que já foi tirada antes. */}
+        <label className={cn(BOTAO_MODAL, 'relative')}>
+          <ImageIcon className="w-4 h-4" /> Da galeria
+          <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { adicionarFotos(e.target.files); e.target.value = ''; }} />
         </label>
         {fotos.length > 0 && (
-          <button className="text-xs text-slate-400 hover:text-white cursor-pointer" onClick={() => setFotos([])}>
-            Tirar as fotos
-          </button>
+          <span className="text-xs text-slate-200">
+            {fotos.length} foto(s) ·{' '}
+            <button className="text-slate-400 hover:text-white underline cursor-pointer" onClick={() => setFotos([])}>
+              remover
+            </button>
+          </span>
         )}
         <label className="flex items-center gap-2 text-xs text-slate-200 ml-auto">
           <input type="checkbox" className="w-4 h-4 accent-cyan-500" checked={avisarGrupo} onChange={(e) => setAvisarGrupo(e.target.checked)} />
@@ -291,11 +304,11 @@ function LinhaSaida({ saida, gestor, meu, onMudou }: { saida: SaidaAtacado; gest
     }
   };
 
-  const anexar = async (arquivos: FileList | null) => {
-    if (!arquivos || arquivos.length === 0) return;
+  const anexar = async (arquivos: File[]) => {
+    if (arquivos.length === 0) return;
     setOcupada(true);
     let erros = 0;
-    for (const arquivo of Array.from(arquivos)) if (await enviarFotoDaSaida(saida.id, arquivo).catch(() => 'erro')) erros += 1;
+    for (const arquivo of arquivos) if (await enviarFotoDaSaida(saida.id, arquivo).catch(() => 'erro')) erros += 1;
     setOcupada(false);
     if (erros > 0) toast.error(`${erros} foto(s) não foram guardadas.`);
     else toast.success('Foto guardada.');
@@ -373,8 +386,12 @@ function LinhaSaida({ saida, gestor, meu, onMudou }: { saida: SaidaAtacado; gest
               <ImageIcon className="w-3 h-3" /> Fotos ({saida.fotos.length})
             </button>
             <label className={cn(ACAO, ocupada && 'opacity-50 pointer-events-none')}>
-              <Camera className="w-3 h-3" /> Anexar foto
-              <input type="file" accept="image/*" capture="environment" multiple className="sr-only" onChange={(e) => anexar(e.target.files)} />
+              <Camera className="w-3 h-3" /> Tirar foto
+              <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { anexar(Array.from(e.target.files || [])); e.target.value = ''; }} />
+            </label>
+            <label className={cn(ACAO, ocupada && 'opacity-50 pointer-events-none')}>
+              <ImageIcon className="w-3 h-3" /> Anexar da galeria
+              <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { anexar(Array.from(e.target.files || [])); e.target.value = ''; }} />
             </label>
             {saida.venda_id && (
               <a className={ACAO} href={`/recibo/${saida.venda_id}`} target="_blank" rel="noreferrer">

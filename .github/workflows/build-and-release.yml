@@ -72,8 +72,9 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      # O runner ubuntu-latest já vem com o Android SDK (ANDROID_HOME) e as licenças aceitas.
+      # A action setup-android@v3 pedia o pacote "tools", que o Google removeu do sdkmanager:
+      # o passo falhava, o APK não saía e, por tabela, nenhuma release era publicada.
 
       - name: Setup PNPM
         uses: pnpm/action-setup@v3
@@ -106,6 +107,9 @@ jobs:
   create-github-release:
     name: 🚀 Publicar GitHub Release Automática
     needs: [build-desktop-windows, build-mobile-android]
+    # Se só o APK falhar, a release sai assim mesmo com o .exe (o job do Android fica
+    # vermelho para avisar). Antes uma falha no Android segurava também o Windows.
+    if: ${{ !cancelled() && needs.build-desktop-windows.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Código

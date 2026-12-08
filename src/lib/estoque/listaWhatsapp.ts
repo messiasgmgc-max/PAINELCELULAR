@@ -355,6 +355,27 @@ export interface OpcoesListaEstoque {
   incluirManutencao?: boolean;
   /** Exibe quantidades no cabeçalho, seções, modelos e itens. Padrão: false no atacado, true no estoque normal. */
   mostrarQuantidade?: boolean;
+  /**
+   * Cofres da loja (lugar físico de cada unidade). Quando informados, a lista sai separada por
+   * cofre, na ordem dos cofres, com "Sem cofre" no fim. Só para a lista interna: a de atacado
+   * vai para o cliente e nunca mostra onde o aparelho está guardado.
+   */
+  cofres?: Array<{ id: string; nome: string; ordem?: number | null; ativo?: boolean | null }>;
+}
+
+/**
+ * IMEI (ou número de série) de um aparelho para a lista interna. Procura no campo IMEI, na
+ * observação ("IMEI: ...") e no número de série, que em cadastro antigo guarda o IMEI.
+ * Sem nenhum deles devolve '' e a lista cai no código da etiqueta.
+ */
+export function imeiParaLista(a: any): string {
+  const direto = String(a?.imei || '').trim();
+  if (direto) return direto;
+  const naObservacao = String(a?.observacoes || '').match(/IMEI:\s*([A-Za-z0-9]+)/i);
+  if (naObservacao) return naObservacao[1];
+  const serie = String(a?.numeroSerie || a?.numero_serie || '').trim();
+  // Série curta e só numérica é o código da etiqueta, não o IMEI.
+  return serie.length >= 11 || (serie.length >= 8 && /[A-Za-z]/.test(serie)) ? serie : '';
 }
 
 export type ModoComandoListaEstoque = 'estoque' | 'atacado' | 'completo';
@@ -472,7 +493,7 @@ export function gerarListaEstoqueWhatsApp(
     ? `${tituloPrincipal}\nTotal: *${totalUnidades} ${labelUnidade}* em estoque\n${resumoTipos}\n\n`
     : `${tituloPrincipal}\n\n`;
 
-  secoesAtivas.forEach(({ def, itens: itensSecao, qtd: qtdSecao }) => {
+  const escreverSecoes = (secoes: typeof secoesAtivas) => secoes.forEach(({ def, itens: itensSecao, qtd: qtdSecao }) => {
     texto += mostrarQuantidade
       ? `${def.emoji} *${def.tituloSecao} (${qtdSecao})*\n\n`
       : `${def.emoji} *${def.tituloSecao}*\n\n`;
@@ -506,14 +527,12 @@ export function gerarListaEstoqueWhatsApp(
         itensOrdenados.forEach((a) => {
           const emoji = getEmojiItem(a);
 
-          let imeiReal = String(a.imei || '').trim();
-          if (!imeiReal && a.observacoes) {
-            const matchImei = String(a.observacoes).match(/IMEI:\s*([A-Za-z0-9]+)/i);
-            if (matchImei) imeiReal = matchImei[1];
-          }
+          const imeiReal = imeiParaLista(a);
 
           const codigoEtiqueta = getAparelhoCodigo(a) || '';
           const codigoDisplay = imeiReal ? imeiReal : codigoEtiqueta;
+          // No !estoque fica claro o que é IMEI e o que é só o código da etiqueta.
+          const codigoRotulado = imeiReal ? `IMEI ${imeiReal}` : codigoEtiqueta ? `cód. ${codigoEtiqueta}` : '';
           const codigosDoItem = [
             imeiReal,
             a.imei,
@@ -566,7 +585,7 @@ export function gerarListaEstoqueWhatsApp(
             const tagCodigo = incluirCodigo && codigoDisplay ? ` (${codigoDisplay})` : '';
             linhaItem = `${emoji}${detalheItem}${qtdTag}${precoTag}${tagCodigo}${obsExtra}`;
           } else {
-            const tagCodigo = incluirCodigo && codigoDisplay ? ` - ${codigoDisplay}` : '';
+            const tagCodigo = incluirCodigo && codigoRotulado ? ` - ${codigoRotulado}` : '';
             linhaItem = `${emoji}${detalheItem}${qtdTag}${tagCodigo}${obsExtra}`;
           }
 
@@ -575,6 +594,34 @@ export function gerarListaEstoqueWhatsApp(
         texto += '\n';
       });
   });
+
+  const secoesDe = (lista: any[]) =>
+    SECOES_ESTOQUE.map((def) => {
+      const itens = lista.filter((a) => classificarTipoEstoque(a) === def.id);
+      return { def, itens, qtd: itens.reduce((acc, item) => acc + quantidadeItem(item), 0) };
+    }).filter((s) => s.itens.length > 0);
+
+  // Lista interna separada por cofre. No atacado os cofres são ignorados de propósito.
+  const cofres = modoAtacado && !incluirCodigo ? [] : (opcoes.cofres || []).filter((c) => c && c.id && c.ativo !== false);
+  const idsDosCofres = new Set(cofres.map((c) => c.id));
+  if (cofres.length > 0 && disponiveis.some((a) => idsDosCofres.has(a.cofre_id))) {
+    const blocos = [...cofres]
+      .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) || a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
+      .map((c) => ({ titulo: c.nome.trim(), itens: disponiveis.filter((a) => a.cofre_id === c.id) }));
+    blocos.push({ titulo: 'Sem cofre', itens: disponiveis.filter((a) => !idsDosCofres.has(a.cofre_id)) });
+
+    blocos
+      .filter((b) => b.itens.length > 0)
+      .forEach((bloco) => {
+        const qtd = bloco.itens.reduce((acc, item) => acc + quantidadeItem(item), 0);
+        // Só o nome do cofre, como o lojista cadastrou ("1202"), sem a palavra "cofre" nem emoji.
+        const nome = bloco.titulo.replace(/^cofre\s+/i, '').trim() || bloco.titulo;
+        texto += `━━━━━━━━━━━━━━\n*${nome.toUpperCase()}${mostrarQuantidade ? ` (${qtd})` : ''}*\n━━━━━━━━━━━━━━\n\n`;
+        escreverSecoes(secoesDe(bloco.itens));
+      });
+  } else {
+    escreverSecoes(secoesAtivas);
+  }
 
   return texto.trim();
 }
