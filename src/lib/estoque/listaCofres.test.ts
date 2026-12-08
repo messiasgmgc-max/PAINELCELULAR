@@ -28,15 +28,16 @@ describe('Lista de estoque do bot: IMEI e cofres', () => {
 
   it('separa por cofre, na ordem dos cofres, com "Sem cofre" no fim', () => {
     const lista = gerarListaEstoqueWhatsApp(aparelhos, { nomeLoja: 'Loja', cofres });
-    const posicoes = ['COFRE 1202 (1)', 'COFRE 1406 (1)', 'SEM COFRE (1)'].map((t) => lista.indexOf(t));
+    const posicoes = ['*1202 (1)*', '*1406 (1)*', '*SEM COFRE (1)*'].map((t) => lista.indexOf(t));
     assert.ok(posicoes.every((p) => p >= 0), lista);
+    assert.doesNotMatch(lista, /COFRE 1|🔐/);
     assert.deepEqual([...posicoes].sort((a, b) => a - b), posicoes);
     assert.ok(lista.indexOf('IMEI 356789012345678') > posicoes[0] && lista.indexOf('IMEI 356789012345678') < posicoes[1]);
   });
 
   it('loja sem cofre em uso continua com a lista de sempre', () => {
     const semUso = gerarListaEstoqueWhatsApp(aparelhos.map((a) => ({ ...a, cofre_id: null })), { nomeLoja: 'Loja', cofres });
-    assert.doesNotMatch(semUso, /COFRE/);
+    assert.doesNotMatch(semUso, /COFRE|━/);
   });
 
   it('lista de atacado não mostra IMEI nem cofre, mesmo recebendo os cofres', () => {
