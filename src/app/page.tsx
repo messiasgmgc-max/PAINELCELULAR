@@ -1,5 +1,6 @@
 'use client';
 
+import RodapeInstitucional from '@/components/RodapeInstitucional';
 import { useEffect, useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { guardarPreselecaoEtiquetas } from '@/lib/etiquetas/pendentes';
@@ -235,22 +236,24 @@ export default function Home() {
 
   if (!authReady || loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-3">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-background">
+        <div className="flex flex-1 flex-col items-center justify-center gap-3">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
           <p className="text-sm text-muted-foreground">Validando sessão...</p>
         </div>
+        <RodapeInstitucional className="max-w-md px-4 pb-6" />
       </div>
     );
   }
 
   if (!usuario) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-3">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-background">
+        <div className="flex flex-1 flex-col items-center justify-center gap-3">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
           <p className="text-sm text-muted-foreground">Redirecionando para o login...</p>
         </div>
+        <RodapeInstitucional className="max-w-md px-4 pb-6" />
       </div>
     );
   }
