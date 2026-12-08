@@ -10,6 +10,9 @@
 
 export type SituacaoSaida = 'aberta' | 'fechada' | 'devolvida';
 
+/** O mesmo que a venda usa para o item (vendaSimples): perfume e acessório não geram garantia. */
+export type CategoriaItemSaida = 'aparelho' | 'acessorio' | 'perfume' | 'outro';
+
 export interface ItemSaida {
   aparelhoId: string;
   descricao: string;
@@ -27,7 +30,7 @@ export interface ItemSaida {
    * não achou). Nesse caso `aparelhoId` é só a chave do item: nada sai nem volta ao estoque.
    */
   semEstoque?: boolean;
-  categoria?: 'aparelho' | 'acessorio';
+  categoria?: CategoriaItemSaida;
 }
 
 export interface FotoSaida {
@@ -100,8 +103,14 @@ export function ehLote(a: Pick<AparelhoParaSaida, 'quantidade'>): boolean {
   return Math.floor(numero(a.quantidade)) > 1;
 }
 
+function categoriaDoEstoque(valor: unknown): CategoriaItemSaida | null {
+  const c = String(valor || '').toLowerCase();
+  return c === 'acessorio' || c === 'perfume' || c === 'outro' ? c : null;
+}
+
 export function itemDaSaida(a: AparelhoParaSaida, preco?: number | null): ItemSaida {
   const combinado = dinheiro(preco);
+  const categoria = categoriaDoEstoque(a.categoria);
   return {
     aparelhoId: a.id,
     descricao: descricaoDoAparelho(a),
@@ -109,15 +118,16 @@ export function itemDaSaida(a: AparelhoParaSaida, preco?: number | null): ItemSa
     custo: dinheiro(a.custo),
     preco: combinado > 0 ? combinado : null,
     situacao: 'fora',
+    ...(categoria ? { categoria } : {}),
   };
 }
 
-/** Item anotado na saída sem mexer no estoque: o gestor dá a baixa do acessório à parte. */
+/** Item anotado na saída sem mexer no estoque (acessório, perfume que não está no estoque). */
 export function itemAvulsoDaSaida(e: {
   descricao: string;
   preco?: number | null;
   imei?: string | null;
-  categoria?: 'aparelho' | 'acessorio';
+  categoria?: CategoriaItemSaida;
 }): ItemSaida {
   const combinado = dinheiro(e.preco);
   return {

@@ -12,12 +12,14 @@ import {
 import {
   descricaoCurta,
   localizarAparelhoPeloImei,
+  localizarPerfumeNoEstoque,
   mensagemJaSaiu,
   mensagemSaidaPendente,
   nomeCadastradoDoLojista,
   type AparelhoCandidato,
   type LeituraFotoSaida,
   type MotivoPendencia,
+  type PerfumeCandidato,
 } from '@/lib/atacado/saidaPeloGrupo';
 
 /**
@@ -105,9 +107,12 @@ export async function registrarSaidaPelaFotoDoGrupo(e: EntradaSaidaPeloGrupo): P
   };
 
   // Saída nova com aparelho do estoque ou item anotado, e a foto do post junto.
-  const registrar = async (
-    entrada: { aparelho?: AparelhoCandidato; avulso?: ReturnType<typeof itemAvulsoDaSaida> }
-  ): Promise<ResultadoSaidaPeloGrupo> => {
+  const registrar = async (entrada: {
+    aparelho?: AparelhoCandidato;
+    avulso?: ReturnType<typeof itemAvulsoDaSaida>;
+    /** Vai no histórico da saída (ex.: perfume em lote que precisa de baixa no painel). */
+    nota?: string;
+  }): Promise<ResultadoSaidaPeloGrupo> => {
     const r = await criarSaidaAtacado(supabase, {
       lojaId,
       lojista,
@@ -115,7 +120,7 @@ export async function registrarSaidaPelaFotoDoGrupo(e: EntradaSaidaPeloGrupo): P
       precos: entrada.aparelho ? { [entrada.aparelho.id]: preco } : {},
       avulsos: entrada.avulso ? [entrada.avulso] : [],
       criadoPor: { id: null, nome: quem },
-      complementoEvento: '(foto no grupo do WhatsApp)',
+      complementoEvento: `(foto no grupo do WhatsApp)${entrada.nota ? ` · ${entrada.nota}` : ''}`,
     });
     if (!r.ok) return { tipo: 'recusada', mensagem: `⚠️ *Saída para ${lojista} não registrada:* ${r.erro}` };
 
@@ -135,16 +140,36 @@ export async function registrarSaidaPelaFotoDoGrupo(e: EntradaSaidaPeloGrupo): P
     return { tipo: 'registrada', saida: r.saida, descricao: item?.descricao || 'Item', semEstoque: Boolean(item?.semEstoque) };
   };
 
-  // Acessório (ou pendência confirmada com ✅): entra na saída sem mexer no estoque.
-  if (leitura.categoria === 'acessorio' || e.anotarSemEstoque) {
-    const ehAcessorio = leitura.categoria === 'acessorio';
+  // Perfume: sai do estoque se estiver lá (unidade avulsa, pelo nome e tamanho); se não
+  // estiver, a saída é registrada do mesmo jeito, anotada, sem perguntar nada no grupo.
+  if (leitura.categoria === 'perfume' && !e.anotarSemEstoque) {
+    const { data: perfumes, error: erroPerfumes } = await supabase
+      .from('aparelhos')
+      .select(CAMPOS_APARELHO)
+      .eq('loja_id', lojaId)
+      .eq('categoria', 'perfume')
+      .limit(1000);
+    if (erroPerfumes) throw erroPerfumes;
+    const achado = localizarPerfumeNoEstoque((perfumes || []) as Array<AparelhoCandidato & PerfumeCandidato>, leitura.descricao);
+    if (achado.status === 'no_estoque') return registrar({ aparelho: achado.perfume });
+    const nota =
+      achado.status === 'lote'
+        ? `${descricaoCurta(achado.perfume)} está em lote no estoque: ajuste a quantidade no painel`
+        : achado.status === 'ambiguo'
+          ? `${achado.candidatos.length} perfumes parecidos no estoque: confira e dê a baixa no painel`
+          : undefined;
     return registrar({
-      avulso: itemAvulsoDaSaida({
-        descricao: leitura.descricao || (ehAcessorio ? 'Acessório (ver foto)' : 'Item da foto (ver foto)'),
-        preco,
-        imei: leitura.imei,
-        categoria: ehAcessorio ? 'acessorio' : 'aparelho',
-      }),
+      avulso: itemAvulsoDaSaida({ descricao: leitura.descricao || 'Perfume (ver foto)', preco, categoria: 'perfume' }),
+      nota,
+    });
+  }
+
+  // Acessório, perfume (ou pendência confirmada com ✅): entra na saída sem mexer no estoque.
+  if (leitura.categoria === 'acessorio' || leitura.categoria === 'perfume' || e.anotarSemEstoque) {
+    const categoria = leitura.categoria === 'acessorio' || leitura.categoria === 'perfume' ? leitura.categoria : 'aparelho';
+    const padrao = categoria === 'acessorio' ? 'Acessório (ver foto)' : categoria === 'perfume' ? 'Perfume (ver foto)' : 'Item da foto (ver foto)';
+    return registrar({
+      avulso: itemAvulsoDaSaida({ descricao: leitura.descricao || padrao, preco, imei: leitura.imei, categoria }),
     });
   }
 

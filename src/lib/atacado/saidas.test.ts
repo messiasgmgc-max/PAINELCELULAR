@@ -116,6 +116,18 @@ describe('fechamento', () => {
     assert.equal(itens[2].categoria, 'acessorio');
     assert.equal(itens[0].categoria, 'aparelho');
   });
+  it('perfume do estoque e perfume anotado entram na venda como perfume', () => {
+    const doEstoque = itemDaSaida({ id: 'pf1', marca: 'Lattafa', modelo: 'Khamrah', capacidade: '100ml', cor: 'Eau de Parfum', categoria: 'perfume', custo: 150 }, 250);
+    assert.equal(doEstoque.categoria, 'perfume');
+    assert.equal(doEstoque.descricao, 'Lattafa Khamrah 100ml Eau de Parfum');
+    assert.equal(itemDaSaida(iphone13).categoria, undefined);
+    const anotado = itemAvulsoDaSaida({ descricao: 'Armaf Club de Nuit 105ml', preco: 200, categoria: 'perfume' });
+    const s = saida({ itens: [doEstoque, anotado] });
+    const { venda, aparelhoIds } = montarVendaDaSaida(s, { metodo: 'pix' }, 'Ivan');
+    assert.deepEqual(aparelhoIds, ['pf1']);
+    assert.deepEqual((venda.itens as Array<{ categoria: string }>).map((i) => i.categoria), ['perfume', 'perfume']);
+    assert.equal(venda.valor, 450);
+  });
   it('item anotado sem preço fica aguardando', () => {
     assert.equal(itemAvulsoDaSaida({ descricao: '' }).preco, null);
     assert.equal(itemAvulsoDaSaida({ descricao: '' }).descricao, 'Item da foto');

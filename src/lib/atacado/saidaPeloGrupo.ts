@@ -11,7 +11,7 @@
  */
 import { estaNoEstoque, type EstadoCicloAparelho } from '@/lib/estoque/ciclo';
 
-export type CategoriaFoto = 'aparelho' | 'acessorio' | 'outro';
+export type CategoriaFoto = 'aparelho' | 'acessorio' | 'perfume' | 'outro';
 
 export interface LeituraFotoSaida {
   categoria: CategoriaFoto;
@@ -38,14 +38,22 @@ export function imeiValido(valor: unknown): string | null {
   return (d.length >= 4 && d.length <= 6) || (d.length >= 14 && d.length <= 16) ? d : null;
 }
 
-/** Junta o que a leitura da foto (OCR) devolveu num formato só. O IMEI manda: com ele é aparelho. */
+/**
+ * Junta o que a leitura da foto (OCR) devolveu num formato só. Perfume vem primeiro (o
+ * código de barras da caixa não é IMEI); fora isso o IMEI manda: com ele é aparelho.
+ */
 export function lerFotoDaSaida(vision: Record<string, unknown> | null | undefined): LeituraFotoSaida {
   const v = vision || {};
+  const bruta = String(v.categoria_item ?? '').toLowerCase();
+  if (bruta.startsWith('perf')) {
+    const descricao = texto(v.descricao_item) || [texto(v.modelo), texto(v.capacidade)].filter(Boolean).join(' ');
+    return { categoria: 'perfume', descricao, imei: null, modelo: null, capacidade: null, cor: null };
+  }
+
   const imei = imeiValido(v.imei);
   const modelo = texto(v.modelo);
   const capacidade = texto(v.capacidade);
   const cor = texto(v.cor);
-  const bruta = String(v.categoria_item ?? '').toLowerCase();
 
   let categoria: CategoriaFoto;
   if (imei) categoria = 'aparelho';
@@ -122,6 +130,78 @@ export function localizarAparelhoPeloImei<A extends AparelhoCandidato>(
     return { status: 'fora_do_estoque', aparelho: maisRecente };
   }
   return { status: 'nao_encontrado' };
+}
+
+export interface PerfumeCandidato extends EstadoCicloAparelho {
+  id: string;
+  marca?: string | null;
+  modelo?: string | null;
+  capacidade?: string | null;
+  quantidade?: number | null;
+}
+
+export type LocalizacaoPerfume<P extends PerfumeCandidato = PerfumeCandidato> =
+  | { status: 'no_estoque'; perfume: P }
+  | { status: 'lote'; perfume: P }
+  | { status: 'ambiguo'; candidatos: P[] }
+  | { status: 'nao_encontrado' };
+
+/** Palavras que não dizem qual é o perfume (tipo, gênero, embalagem, "perfume"). */
+const PALAVRAS_GENERICAS_PERFUME = new Set([
+  'perfume', 'perfumes', 'eau', 'de', 'du', 'la', 'le', 'parfum', 'toilette', 'cologne', 'edp', 'edt', 'edc',
+  'spray', 'vaporisateur', 'vaporizador', 'natural', 'masculino', 'feminino', 'unissex', 'unisex', 'men', 'man',
+  'homme', 'women', 'woman', 'femme', 'for', 'pour', 'the', 'by', 'ml', 'original', 'importado', 'lacrado', 'novo',
+  'fragrance', 'fragrancia', 'tester', 'caixa', 'frasco',
+]);
+
+function semAcento(t: unknown): string {
+  return String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+
+function tamanhoMl(t: unknown): number | null {
+  const m = semAcento(t).match(/(\d{1,4})\s*ml\b/);
+  return m ? Number(m[1]) : null;
+}
+
+/** Palavras que dizem qual é o perfume: sem tamanho ("100ml", "3.4 fl oz") e sem as genéricas. */
+function palavrasDoPerfume(t: unknown): Set<string> {
+  const limpo = semAcento(t)
+    .replace(/\d{1,4}\s*ml\b/g, ' ')
+    .replace(/\d+(?:[.,]\d+)?\s*(?:fl\.?\s*)?oz\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ');
+  return new Set(limpo.split(' ').filter((p) => p && !PALAVRAS_GENERICAS_PERFUME.has(p)));
+}
+
+function mesmasPalavras(a: Set<string>, b: Set<string>): boolean {
+  return a.size === b.size && [...a].every((p) => b.has(p));
+}
+
+/**
+ * Acha o perfume da foto no estoque pelo nome: as palavras do nome cadastrado (marca +
+ * fragrância) têm de ser as mesmas da foto, e o tamanho em ml, se os dois tiverem, também.
+ * Na dúvida não acha: a saída é anotada sem mexer no estoque, nunca tira o perfume errado
+ * ("Khamrah Qahwa" na foto não tira um "Khamrah" do estoque).
+ */
+export function localizarPerfumeNoEstoque<P extends PerfumeCandidato>(candidatos: P[], descricaoDaFoto: string): LocalizacaoPerfume<P> {
+  const naFoto = palavrasDoPerfume(descricaoDaFoto);
+  const mlFoto = tamanhoMl(descricaoDaFoto);
+  if (naFoto.size === 0) return { status: 'nao_encontrado' };
+
+  const mlDo = (p: P) => tamanhoMl(`${p.capacidade || ''} ${p.modelo || ''}`);
+  const iguais = candidatos.filter((p) => {
+    if (!estaNoEstoque(p)) return false;
+    const mlEstoque = mlDo(p);
+    return mesmasPalavras(palavrasDoPerfume(`${p.marca || ''} ${p.modelo || ''}`), naFoto) && !(mlFoto && mlEstoque && mlFoto !== mlEstoque);
+  });
+  // Com o tamanho na foto, quem tem o mesmo tamanho cadastrado vem antes de quem não tem tamanho.
+  const comTamanho = mlFoto ? iguais.filter((p) => mlDo(p) === mlFoto) : [];
+  const melhor = comTamanho.length > 0 ? comTamanho : iguais;
+
+  if (melhor.length === 0) return { status: 'nao_encontrado' };
+  // Unidades iguais cadastradas uma a uma (dois Khamrah 100ml) são a mesma coisa; tamanhos diferentes não.
+  if (new Set(melhor.map((p) => mlDo(p) ?? '')).size > 1) return { status: 'ambiguo', candidatos: melhor };
+  const achado = melhor.find((p) => Math.floor(Number(p.quantidade) || 0) <= 1) || melhor[0];
+  return Math.floor(Number(achado.quantidade) || 0) > 1 ? { status: 'lote', perfume: achado } : { status: 'no_estoque', perfume: achado };
 }
 
 export function descricaoCurta(a: { modelo?: string | null; capacidade?: string | null; cor?: string | null }): string {

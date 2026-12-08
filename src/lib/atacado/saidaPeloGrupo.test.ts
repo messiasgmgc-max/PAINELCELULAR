@@ -5,6 +5,7 @@ import {
   imeiValido,
   lerFotoDaSaida,
   localizarAparelhoPeloImei,
+  localizarPerfumeNoEstoque,
   mensagemJaSaiu,
   mensagemNumeroForaDaEquipe,
   mensagemSaidaPendente,
@@ -67,6 +68,60 @@ describe('localizarAparelhoPeloImei', () => {
   });
   it('não tira do estoque pelo modelo sozinho', () => {
     assert.equal(localizarAparelhoPeloImei([disponivel], undefined, 'iPhone 17 Pro Max').status, 'sem_imei');
+  });
+});
+
+describe('perfume', () => {
+  const emEstoque = { ativo: true, status: 'disponivel' };
+  const khamrah = { id: 'p1', marca: 'Lattafa', modelo: 'Khamrah', capacidade: '100ml', quantidade: 1, ...emEstoque };
+
+  it('foto de perfume vira perfume, e o código de barras não vira IMEI', () => {
+    const l = lerFotoDaSaida({ categoria_item: 'perfume', descricao_item: 'Lattafa Khamrah Eau de Parfum 100ml', imei: '6291108735411' });
+    assert.equal(l.categoria, 'perfume');
+    assert.equal(l.imei, null);
+    assert.equal(l.descricao, 'Lattafa Khamrah Eau de Parfum 100ml');
+  });
+  it('acha no estoque pelo nome e tamanho', () => {
+    const r = localizarPerfumeNoEstoque([khamrah], 'Lattafa Khamrah Eau de Parfum 100ml');
+    assert.equal(r.status === 'no_estoque' && r.perfume.id, 'p1');
+  });
+  it('tamanho diferente ou nome a mais no cadastro não é o mesmo perfume', () => {
+    assert.equal(localizarPerfumeNoEstoque([{ ...khamrah, capacidade: '50ml' }], 'Lattafa Khamrah 100ml').status, 'nao_encontrado');
+    const yaraTous = { id: 'p2', marca: 'Lattafa', modelo: 'Yara Tous', capacidade: '100ml', quantidade: 1, ...emEstoque };
+    assert.equal(localizarPerfumeNoEstoque([yaraTous], 'Lattafa Yara EDP 100ml').status, 'nao_encontrado');
+  });
+  it('sem perfume no estoque (ou já vendido) não acha', () => {
+    assert.equal(localizarPerfumeNoEstoque([], 'Lattafa Khamrah 100ml').status, 'nao_encontrado');
+    assert.equal(localizarPerfumeNoEstoque([{ ...khamrah, ativo: false, status: 'vendido' }], 'Lattafa Khamrah 100ml').status, 'nao_encontrado');
+    assert.equal(localizarPerfumeNoEstoque([khamrah], '').status, 'nao_encontrado');
+  });
+  it('versão diferente na foto não tira o perfume base do estoque', () => {
+    const cdn = { id: 'c1', marca: 'Armaf', modelo: 'Club de Nuit', capacidade: '105ml', quantidade: 1, ...emEstoque };
+    const intense = { id: 'c2', marca: 'Armaf', modelo: 'Club de Nuit Intense Man', capacidade: '105ml', quantidade: 1, ...emEstoque };
+    const r = localizarPerfumeNoEstoque([cdn, intense], 'Armaf Club de Nuit Intense Man EDT 105ml');
+    assert.equal(r.status === 'no_estoque' && r.perfume.id, 'c2');
+    assert.equal(localizarPerfumeNoEstoque([cdn], 'Armaf Club de Nuit Intense Man EDT 105ml').status, 'nao_encontrado');
+    assert.equal(localizarPerfumeNoEstoque([khamrah], 'Lattafa Khamrah Qahwa EDP 100ml').status, 'nao_encontrado');
+  });
+  it('tamanho em fl oz e palavras de embalagem não atrapalham', () => {
+    const r = localizarPerfumeNoEstoque([khamrah], 'LATTAFA KHAMRAH Eau de Parfum Natural Spray 100ml 3.4 fl oz');
+    assert.equal(r.status, 'no_estoque');
+  });
+  it('mesmo tamanho cadastrado vem antes do cadastro sem tamanho', () => {
+    const semTamanho = { ...khamrah, id: 'p0', capacidade: '' };
+    const r = localizarPerfumeNoEstoque([semTamanho, khamrah], 'Lattafa Khamrah 100ml');
+    assert.equal(r.status === 'no_estoque' && r.perfume.id, 'p1');
+  });
+  it('duas unidades iguais cadastradas separadas: pega uma', () => {
+    const r = localizarPerfumeNoEstoque([khamrah, { ...khamrah, id: 'p9' }], 'Lattafa Khamrah 100ml');
+    assert.equal(r.status, 'no_estoque');
+  });
+  it('perfume com quantidade é lote', () => {
+    assert.equal(localizarPerfumeNoEstoque([{ ...khamrah, quantidade: 6 }], 'Lattafa Khamrah 100ml').status, 'lote');
+  });
+  it('foto sem tamanho e o perfume em dois tamanhos no estoque é ambíguo', () => {
+    const r = localizarPerfumeNoEstoque([khamrah, { ...khamrah, id: 'p5', capacidade: '50ml' }], 'Lattafa Khamrah Eau de Parfum');
+    assert.equal(r.status, 'ambiguo');
   });
 });
 

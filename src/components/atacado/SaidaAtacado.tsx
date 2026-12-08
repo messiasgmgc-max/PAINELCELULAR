@@ -320,7 +320,7 @@ function LinhaSaida({ saida, gestor, meu, onMudou }: { saida: SaidaAtacado; gest
       <button className="w-full flex items-center gap-3 text-left cursor-pointer" onClick={() => setAberta(!aberta)}>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-foreground truncate">
-            {saida.lojista_nome} <span className="font-normal text-muted-foreground">· #{numeroDaSaida(saida.id)} · {saida.itens.length} {saida.itens.some((i) => i.semEstoque) ? 'item(ns)' : 'aparelho(s)'}</span>
+            {saida.lojista_nome} <span className="font-normal text-muted-foreground">· #{numeroDaSaida(saida.id)} · {saida.itens.length} {saida.itens.some((i) => i.semEstoque || (i.categoria && i.categoria !== 'aparelho')) ? 'item(ns)' : 'aparelho(s)'}</span>
           </span>
           <span className="block text-[11px] text-muted-foreground truncate">
             {quandoBr(saida.created_at)} · entregue por {saida.criado_por_nome}
@@ -349,10 +349,12 @@ function LinhaSaida({ saida, gestor, meu, onMudou }: { saida: SaidaAtacado; gest
                   <span className="block text-sm text-foreground truncate">{i.descricao}</span>
                   <span className="block text-[11px] text-muted-foreground truncate">
                     {i.semEstoque
-                      ? `${i.categoria === 'acessorio' ? 'Acessório' : 'Anotado'} · sem vínculo com o estoque${i.imei ? ` · IMEI ${i.imei}` : ''}`
+                      ? `${i.categoria === 'acessorio' ? 'Acessório' : i.categoria === 'perfume' ? 'Perfume' : 'Anotado'} · sem vínculo com o estoque${i.imei ? ` · IMEI ${i.imei}` : ''}`
                       : i.imei
                         ? `IMEI ${i.imei}`
-                        : 'sem IMEI'}
+                        : i.categoria === 'perfume'
+                          ? 'Perfume do estoque'
+                          : 'sem IMEI'}
                     {gestor && i.custo > 0 ? ` · custo ${formatarReais(i.custo)}` : ''}
                     {i.situacao === 'devolvido' ? ` · devolvido em ${quandoBr(i.devolvido_em)} por ${i.devolvido_por || ''}` : ''}
                   </span>

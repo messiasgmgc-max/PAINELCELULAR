@@ -101,9 +101,10 @@ Regras Cruciais:
 export const PROMPT_VISION_SAIDA_ATACADO = `${DEFAULT_VISION_PROMPT}
 
 Contexto desta foto: ela veio do grupo de SAÍDAS DE ATACADO da loja (a mercadoria que um lojista está levando). Inclua SEMPRE estes dois campos no JSON, em qualquer caso:
-  "categoria_item": "aparelho" se a foto mostra um celular, tablet, relógio ou notebook (o próprio aparelho, a caixa dele, a etiqueta ou o adesivo dele); "acessorio" se mostra capa, película, carregador, fonte, cabo, fone ou outro acessório (inclusive na embalagem); "outro" se não der para saber,
-  "descricao_item": descrição curta em português do que aparece (ex: "Capa de silicone iPhone 14 Pro branca", "Carregador USB-C 20W", "iPhone 17 Pro Max 256GB laranja").
-Se "categoria_item" for "acessorio", deixe "modelo", "capacidade" e "imei" como null: o modelo escrito na embalagem é de qual aparelho o acessório serve, não de um aparelho vendido.`;
+  "categoria_item": "aparelho" se a foto mostra um celular, tablet, relógio ou notebook (o próprio aparelho, a caixa dele, a etiqueta ou o adesivo dele); "perfume" se mostra um perfume (o frasco ou a caixa: marcas como Lattafa, Armaf, Afnan, Al Wataniah, Dior, Carolina Herrera, Paco Rabanne, Natura, Boticário); "acessorio" se mostra capa, película, carregador, fonte, cabo, fone ou outro acessório (inclusive na embalagem); "outro" se não der para saber,
+  "descricao_item": descrição curta em português do que aparece (ex: "Capa de silicone iPhone 14 Pro branca", "Carregador USB-C 20W", "iPhone 17 Pro Max 256GB laranja"). Para perfume: marca, nome da fragrância, tipo e tamanho, como está escrito na caixa ou no frasco (ex: "Lattafa Khamrah Eau de Parfum 100ml", "Armaf Club de Nuit Intense Man EDT 105ml").
+Se "categoria_item" for "acessorio", deixe "modelo", "capacidade" e "imei" como null: o modelo escrito na embalagem é de qual aparelho o acessório serve, não de um aparelho vendido.
+Se "categoria_item" for "perfume", deixe "modelo", "capacidade", "cor" e "imei" como null: o número do código de barras da caixa não é IMEI.`;
 
 /**
  * Analisa a imagem usando a API do Groq Vision (Qwen 3.6 27B) - Motor Primário (~300ms)
