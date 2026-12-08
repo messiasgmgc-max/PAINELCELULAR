@@ -26,6 +26,7 @@ export default function RodapeInstitucional({ className = '' }: { className?: st
         </a>
       </p>
       <nav className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1">
+        <Link href="/empresa" className="underline hover:text-slate-300">Dados da empresa</Link>
         <Link href="/sobre" className="underline hover:text-slate-300">Sobre</Link>
         <Link href="/privacidade" className="underline hover:text-slate-300">Privacidade</Link>
         <Link href="/termos" className="underline hover:text-slate-300">Termos de Serviço</Link>
