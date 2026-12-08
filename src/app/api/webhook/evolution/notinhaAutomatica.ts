@@ -164,11 +164,74 @@ export function resolverDataPagamentoProposta(
 
 const digitos = (val: unknown) => String(val ?? '').replace(/\D/g, '');
 
+// Partes do aparelho e o estado delas: é informação do telefone, vai para a observação do item.
+const PARTE_DO_APARELHO =
+  'tela|display|vidro|traseira|tampa|carca[cç]a|lateral|aro|c[aâ]mera|lente|face\\s*id|biometria|bot[aã]o|alto[- ]?falante|microfone|conector|bateria';
+const ESTADO_DA_PARTE =
+  'quebrad[ao]|trincad[ao]|rachad[ao]|riscad[ao]|arranhad[ao]|manchad[ao]|amassad[ao]|trocad[ao]|paralel[ao]|com\\s+defeito|com\\s+risco|com\\s+mancha|n[aã]o\\s+funciona|sem\\s+funcionar|ruim|off';
+const DEFEITO_DO_APARELHO = new RegExp(`\\b(?:${PARTE_DO_APARELHO})\\s+(?:${ESTADO_DA_PARTE})\\b`, 'gi');
+
+// Dentro de parênteses, só isto é informação do telefone; o resto é anotação de quem escreveu
+// (de quem o aparelho foi comprado, por exemplo: "(GM)", "(Adler)", "(DM)").
+const INFO_DO_TELEFONE_ENTRE_PARENTESES = new RegExp(
+  `\\d\\s*(?:gb|tb|g)\\b|\\d\\s*%|\\b(?:${PARTE_DO_APARELHO}|imei|serial|lacrado|novo|seminovo|usado|vitrine|garantia|detalhes?|marcas?\\s+de\\s+uso|riscos?|e-?sim|chip|anatel|americano|desbloqueado|caixa|preto|preta|branco|branca|azul|dourado|prata|verde|roxo|cinza|grafite|tit[aâ]nio|natural|rosa|amarelo|vermelho|laranja|desert|estelar|meia[- ]noite)\\b`,
+  'i'
+);
+
+// Depois do nome de um iPhone só fica o que descreve o aparelho. Qualquer outra palavra solta
+// ("GM", "Adler", "DM") é anotação de quem escreveu e não entra no nome do produto.
+const PALAVRA_DE_MODELO_IPHONE =
+  /^(?:iphone|pro|max|plus|mini|air|se|xr|xs|x|\d+e?|\d+[ªaº]|gera[cç][aã]o|gen|e-?sim|dual|sim|chips?|f[ií]sico|americano|anatel|nacional|importado|desbloqueado|vitrine|swap|cpo|recondicionado|ll|be|bz|br|ch|za|zp|hn|ja|kh|vc|aa|ae|zd)$/i;
+
+/**
+ * Separa do texto de um aparelho o que não é nome de modelo:
+ *   - defeitos ("tela quebrada", "traseira trincada") saem do nome e voltam como observação;
+ *   - parênteses com informação do telefone ("(256gb)", "(89%)") perdem só os parênteses;
+ *   - parênteses com qualquer outra coisa ("(GM)", "(Adler)") são descartados.
+ */
+export function separarAnotacoesDoAparelho(texto: string): { texto: string; observacoes: string[] } {
+  const observacoes: string[] = [];
+  const guardar = (trecho: string) => {
+    const limpo = trecho.replace(/\s+/g, ' ').trim();
+    if (!limpo) return;
+    const frase = limpo.charAt(0).toUpperCase() + limpo.slice(1).toLowerCase();
+    if (!observacoes.includes(frase)) observacoes.push(frase);
+  };
+
+  let resto = String(texto || '').replace(/[([{]([^()[\]{}]*)[)\]}]/g, (_tudo, dentro: string) => {
+    const defeitos = dentro.match(DEFEITO_DO_APARELHO);
+    if (defeitos) {
+      defeitos.forEach(guardar);
+      return ' ';
+    }
+    return INFO_DO_TELEFONE_ENTRE_PARENTESES.test(dentro) ? ` ${dentro} ` : ' ';
+  });
+
+  resto = resto.replace(DEFEITO_DO_APARELHO, (defeito) => {
+    guardar(defeito);
+    return ' ';
+  });
+
+  return { texto: resto.replace(/\s+/g, ' ').trim(), observacoes };
+}
+
+/** Em um iPhone, corta as palavras soltas que sobram depois do modelo e não descrevem o aparelho. */
+function cortarSobraDepoisDoIphone(modelo: string): string {
+  if (!/^(?:iphone\s+)?(?:\d{1,2}e?|se|xr|xs|x)\b/i.test(modelo)) return modelo;
+  if (/\b(samsung|galaxy|xiaomi|redmi|poco|motorola|moto|edge|realme|ipad|watch|macbook|airpods?|ps5|ps4|xbox)\b/i.test(modelo)) return modelo;
+  const palavras = modelo.split(/\s+/);
+  const mantidas = palavras.filter((palavra, i) => {
+    if (i === 0) return true;
+    return PALAVRA_DE_MODELO_IPHONE.test(palavra.replace(/[.,;:]+$/, ''));
+  });
+  return mantidas.join(' ');
+}
+
 /**
  * Limpa palavras parasitas do nome do modelo (como "imei", "lacrado", capacidade, cor, bateria, garantia, menções a RAM e memória)
  */
 export function limparNomeModelo(m: string): string {
-  let limpo = (m || '').trim();
+  let limpo = separarAnotacoesDoAparelho(m || '').texto;
 
   // Remove prefixo numérico de lista/quantidade ou prefixo "Upgrade" (ex: "1 - ", "2x ", "• ", "Upgrade ")
   limpo = limpo.replace(/^\s*(?:\d+\s*(?:[-–—.)]|x|un|unid(?:ades?)?)\s*|[•*-]\s*)/i, '');
@@ -229,7 +292,7 @@ export function limparNomeModelo(m: string): string {
     .replace(/\bair\b/gi, 'Air')
     .replace(/\bmini\b/gi, 'Mini');
 
-  return normalizarNomeModelo(limpo);
+  return cortarSobraDepoisDoIphone(normalizarNomeModelo(limpo));
 }
 
 /**
@@ -637,14 +700,37 @@ export function detectarFormularioOuPedidoVenda(texto: string): ParsedVenda | nu
     }
   }
 
+  // Defeito escrito junto do modelo ("tela quebrada") sai do nome e vira observação do item.
+  const comDefeitos = (modelo: string | null | undefined, observacoes: string | null | undefined) => {
+    const defeitos = separarAnotacoesDoAparelho(modelo || '').observacoes.filter(
+      (d) => !String(observacoes || '').toLowerCase().includes(d.toLowerCase())
+    );
+    return [observacoes, ...defeitos].filter(Boolean).join(' | ') || observacoes;
+  };
+
+  // Capacidade escrita junto do modelo, com ou sem "GB" ("15 Pro 256 preto"), sobrava dentro
+  // do nome: vai para o campo de capacidade (se ele estiver vazio) e sai do nome.
+  const CAPACIDADE_NO_TEXTO = /\b(?:(32|64|128|256|512)\s*(?:gb|g)?|(1|2)\s*tb)\b(?!\s*%)/i;
+  const CAPACIDADE_SOLTA = /\s+(?:32|64|128|256|512)(?=\s|$)/;
+  const modeloECapacidade = (modeloBruto: string, capacidade: string | null | undefined) => {
+    const achada = separarAnotacoesDoAparelho(modeloBruto).texto.match(CAPACIDADE_NO_TEXTO);
+    const lida = achada ? (achada[1] ? `${achada[1]}GB` : `${achada[2]}TB`) : null;
+    return {
+      modelo: limparNomeModelo(modeloBruto).replace(CAPACIDADE_SOLTA, '').replace(/\s+/g, ' ').trim(),
+      capacidade: capacidade || lida || capacidade,
+    };
+  };
+
   // Se tem modelo, limpa e normaliza (inclusive na lista de múltiplos aparelhos e trocas)
   if (parsed.aparelho?.modelo) {
-    parsed.aparelho.modelo = limparNomeModelo(parsed.aparelho.modelo);
+    parsed.aparelho.observacoes = comDefeitos(parsed.aparelho.modelo, parsed.aparelho.observacoes);
+    Object.assign(parsed.aparelho, modeloECapacidade(parsed.aparelho.modelo, parsed.aparelho.capacidade));
   }
   if (Array.isArray(parsed.aparelhos) && parsed.aparelhos.length > 0) {
     parsed.aparelhos = parsed.aparelhos.map((ap) => ({
       ...ap,
-      modelo: ap.modelo ? limparNomeModelo(ap.modelo) : ap.modelo,
+      observacoes: comDefeitos(ap.modelo, ap.observacoes),
+      ...(ap.modelo ? modeloECapacidade(ap.modelo, ap.capacidade) : {}),
       tradeIn: ap.tradeIn
         ? {
             ...ap.tradeIn,
