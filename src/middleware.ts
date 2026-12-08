@@ -11,7 +11,7 @@ export function middleware(request: NextRequest) {
   }
 
   // Rotas públicas (sem autenticação)
-  const publicRoutes = ['/login', '/assinar', '/api/auth/', '/avaliar', '/upgrade', '/coleta', '/motoboy', '/recibo', '/comparar', '/bio', '/proposta', '/crm-sidebar', '/privacidade', '/termos', '/exclusao-dados', '/sobre', '/mcp', '/mcp-oauth', '/.well-known']
+  const publicRoutes = ['/login', '/assinar', '/api/auth/', '/avaliar', '/upgrade', '/coleta', '/motoboy', '/recibo', '/comparar', '/bio', '/proposta', '/crm-sidebar', '/privacidade', '/termos', '/exclusao-dados', '/sobre', '/empresa', '/mcp', '/mcp-oauth', '/.well-known']
   const isPublicRoute = publicRoutes.some(route => pathname.startsWith(route))
 
   // Se está em rota pública, permite

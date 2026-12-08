@@ -7,6 +7,7 @@ import GlobalClientEffects from "@/components/GlobalClientEffects";
 
 import { AuthProvider } from "@/contexts/AuthContext";
 import { StoreProvider } from "@/contexts/StoreContext";
+import { EMPRESA_INFO } from "@/lib/empresaInfo";
 
 import "./global.css";
 
@@ -21,8 +22,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Phone Center - Sistema de Gestão",
-  description: "Sistema completo de gestão para assistência técnica de celulares",
+  title: `${EMPRESA_INFO.nomeFantasia} - ${EMPRESA_INFO.razaoSocial}`,
+  description: `${EMPRESA_INFO.nomeFantasia} - ${EMPRESA_INFO.razaoSocial}. Sistema de gestão para lojas de celulares e assistências técnicas. CNPJ ${EMPRESA_INFO.cnpj}.`,
   manifest: "/manifest.json",
   icons: {
     icon: [
@@ -75,6 +76,25 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased `}
       >
+        {/* Dados legais em HTML puro, fora do app e da checagem de sessão: quem lê a página sem
+            executar JavaScript (verificação de empresa da Meta) encontra a razão social aqui. */}
+        <noscript>
+          <footer style={{ padding: "16px", textAlign: "center", fontSize: "13px", lineHeight: 1.6 }}>
+            <p>
+              <strong>{EMPRESA_INFO.nomeFantasia}</strong> - {EMPRESA_INFO.razaoSocial}
+            </p>
+            <p>CNPJ {EMPRESA_INFO.cnpj}</p>
+            <p>
+              {EMPRESA_INFO.enderecoLinha1}, {EMPRESA_INFO.enderecoLinha2}
+            </p>
+            <p>
+              Telefone {EMPRESA_INFO.telefone} · E-mail {EMPRESA_INFO.email}
+            </p>
+            <p>
+              <a href="/empresa">Dados da empresa</a>
+            </p>
+          </footer>
+        </noscript>
         <Toaster />
         <ThemeProvider
           attribute="class"
