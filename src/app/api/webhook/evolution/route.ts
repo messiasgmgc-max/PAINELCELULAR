@@ -6296,7 +6296,19 @@ ID do Sistema: \`${inserido?.id?.slice(0, 8) || 'Criado'}\` ✨`;
         return NextResponse.json({ status: 'ok', message: 'Estoque vazio.' }, { status: 200 });
       }
 
+      // Cofres só entram na lista interna (!estoque e !estoque completo); a de atacado vai para
+      // o cliente e não mostra onde o aparelho está guardado. Loja sem a tabela segue sem cofres.
+      let cofresDaLoja: Array<{ id: string; nome: string; ordem?: number | null; ativo?: boolean | null }> = [];
+      if (!isAtacado) {
+        const { data: cofres, error: erroCofres } = await supabase
+          .from('estoque_cofres')
+          .select('id, nome, ordem, ativo')
+          .eq('loja_id', resolvedLojaId);
+        if (!erroCofres) cofresDaLoja = cofres || [];
+      }
+
       const mensagemBase = gerarListaEstoqueWhatsApp(aparelhos, {
+        cofres: cofresDaLoja,
         modoAtacado: isAtacado || isCompleto,
         incluirCodigo: isCompleto,
         incluirManutencao: isCompleto,
