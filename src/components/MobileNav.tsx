@@ -161,9 +161,10 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
     const tabMap = new Map(TABS.map((t) => [t.id, t]));
     let slotIds = [...DOCK_DEFAULT_IDS];
 
-    // Se a aba atual não estiver entre as 4 padrões e não for 'menu', inclui ela no 4º slot
+    // Se a aba atual não estiver entre as 4 padrões e não for 'menu', ela entra no 3º slot.
+    // O último slot é sempre a Minha Área, para dar para voltar de qualquer aba.
     if (currentTab && !slotIds.includes(currentTab) && currentTab !== 'menu') {
-      slotIds = [slotIds[0], slotIds[1], slotIds[2], currentTab];
+      slotIds = [slotIds[0], slotIds[1], currentTab, slotIds[3]];
     }
 
     const items: Tab[] = [];
@@ -182,6 +183,18 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
       window.dispatchEvent(new CustomEvent('phonecenter:action', { detail: { action } }));
     }
   };
+
+  // Último botão do dock em todas as abas: volta para a Minha Área.
+  const botaoMinhaArea = (
+    <button
+      type="button"
+      onClick={() => onTabChange('minha-area')}
+      className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer select-none"
+    >
+      <UserRound className="w-4 h-4" />
+      <span className="truncate">Minha Área</span>
+    </button>
+  );
 
   return (
     <>
@@ -301,14 +314,14 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
                   <span className="truncate">Menu</span>
                 </button>
 
-                {/* 2. Buscar */}
+                {/* 2. Scanner */}
                 <button
                   type="button"
-                  onClick={() => triggerPhoneCenterAction('focar-busca')}
+                  onClick={() => triggerPhoneCenterAction('scanner')}
                   className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-400 hover:text-blue-400 hover:bg-white/10 transition-colors cursor-pointer select-none"
                 >
-                  <Search className="w-4 h-4" />
-                  <span className="truncate">Buscar</span>
+                  <QrCode className="w-4 h-4" />
+                  <span className="truncate">Scanner</span>
                 </button>
 
                 {/* 3. + Novo Aparelho (Central FAB) */}
@@ -331,15 +344,8 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
                   <span className="truncate">Conferir</span>
                 </button>
 
-                {/* 5. Scanner */}
-                <button
-                  type="button"
-                  onClick={() => triggerPhoneCenterAction('scanner')}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-400 hover:text-blue-400 hover:bg-white/10 transition-colors cursor-pointer select-none"
-                >
-                  <QrCode className="w-4 h-4" />
-                  <span className="truncate">Scanner</span>
-                </button>
+                {/* 5. Minha Área */}
+                {botaoMinhaArea}
               </div>
             ) : currentTab === 'vendas' ? (
               /* 2. SE ESTIVER NA ABA DE VENDAS */
@@ -386,15 +392,8 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
                   <span className="truncate">Vincular</span>
                 </button>
 
-                {/* 5. Buscar */}
-                <button
-                  type="button"
-                  onClick={() => triggerPhoneCenterAction('focar-busca')}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-400 hover:text-blue-400 hover:bg-white/10 transition-colors cursor-pointer select-none"
-                >
-                  <Search className="w-4 h-4" />
-                  <span className="truncate">Buscar</span>
-                </button>
+                {/* 5. Minha Área */}
+                {botaoMinhaArea}
               </div>
             ) : currentTab === 'taxas-maquininha' ? (
               /* 3. SE ESTIVER NA ABA DE TAXAS DE MAQUININHA */
@@ -442,16 +441,8 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
                   <span className="truncate">Baixar PNG</span>
                 </button>
 
-                {/* 5. Zerar Valor */}
-                <button
-                  type="button"
-                  onClick={() => triggerPhoneCenterAction('zerar-valor')}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-400 hover:text-rose-400 hover:bg-white/10 transition-colors cursor-pointer select-none"
-                  title="Limpar Campo de Valor"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span className="truncate">Zerar</span>
-                </button>
+                {/* 5. Minha Área */}
+                {botaoMinhaArea}
               </div>
             ) : (
               /* 4. DEMAIS ABAS: DOCK PADRÃO */
