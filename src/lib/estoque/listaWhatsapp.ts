@@ -614,8 +614,9 @@ export function gerarListaEstoqueWhatsApp(
       .filter((b) => b.itens.length > 0)
       .forEach((bloco) => {
         const qtd = bloco.itens.reduce((acc, item) => acc + quantidadeItem(item), 0);
-        const nome = /^cofre\b/i.test(bloco.titulo) || bloco.titulo === 'Sem cofre' ? bloco.titulo : `Cofre ${bloco.titulo}`;
-        texto += `━━━━━━━━━━━━━━\n🔐 *${nome.toUpperCase()}${mostrarQuantidade ? ` (${qtd})` : ''}*\n━━━━━━━━━━━━━━\n\n`;
+        // Só o nome do cofre, como o lojista cadastrou ("1202"), sem a palavra "cofre" nem emoji.
+        const nome = bloco.titulo.replace(/^cofre\s+/i, '').trim() || bloco.titulo;
+        texto += `━━━━━━━━━━━━━━\n*${nome.toUpperCase()}${mostrarQuantidade ? ` (${qtd})` : ''}*\n━━━━━━━━━━━━━━\n\n`;
         escreverSecoes(secoesDe(bloco.itens));
       });
   } else {
