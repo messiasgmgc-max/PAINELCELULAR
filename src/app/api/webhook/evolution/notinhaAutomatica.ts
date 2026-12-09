@@ -1559,7 +1559,7 @@ export function interpretarConfirmacaoTextoNotinha(texto: string): AcaoConfirmac
  */
 export function interpretarTextoCorrecaoVenda(
   texto: string
-): { campo: 'valor' | 'custo' | 'imei' | 'cliente' | 'modelo' | 'cor' | 'data'; valor: any } | null {
+): { campo: 'valor' | 'custo' | 'imei' | 'cliente' | 'modelo' | 'cor' | 'data' | 'upgrade'; valor: any } | null {
   if (!texto || typeof texto !== 'string') return null;
   const t = texto.trim();
 
@@ -1666,6 +1666,23 @@ export function interpretarTextoCorrecaoVenda(
       !/^(?:valor|imei|preco|preço|cor|custo|cliente|data|errado|incorreto|\?+)$/i.test(modeloNovo)
     ) {
       return { campo: 'modelo', valor: modeloNovo };
+    }
+  }
+
+  // Correção ou remoção de upgrade / troca (ex: "Editar upgrade iPhone 14 Pro 256GB", "remover upgrade", "sem troca")
+  if (/^\s*(?:remover|tirar|apagar|excluir|limpar|sem)\s+(?:o\s+|a\s+)?(?:upgrade|troca|trade[- ]?in)\s*$/i.test(t)) {
+    return { campo: 'upgrade', valor: '' };
+  }
+  const matchUpgrade = t.match(
+    /^\s*(?:(?:editar|alterar|mudar|corrigir|trocar|atualizar)\s+)?(?:o\s+|a\s+)?(?:upgrade|troca|trade[- ]?in)(?:\s+(?:[eé]|correto|correta|certo|certa|novo|nova|para|pra))?\s*[:=-]?\s*([^\n\r]{2,120})\s*$/i
+  );
+  if (matchUpgrade?.[1]) {
+    const upgNovo = matchUpgrade[1].trim();
+    if (/^(?:nenhum|nenhuma|nao|não|sem|nada|zero|remover|tirar|apagar)$/i.test(upgNovo)) {
+      return { campo: 'upgrade', valor: '' };
+    }
+    if (upgNovo.length >= 2 && !/^(?:valor|imei|preco|preço|cor|custo|cliente|data|\?+)$/i.test(upgNovo)) {
+      return { campo: 'upgrade', valor: upgNovo };
     }
   }
 

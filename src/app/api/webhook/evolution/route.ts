@@ -5829,6 +5829,33 @@ export async function POST(request: Request) {
         } else if (correcaoDetectada.campo === 'data') {
           proposta.dataVenda = correcaoDetectada.valor;
           proposta.dataVendaInformada = true;
+        } else if (correcaoDetectada.campo === 'upgrade') {
+          const novoUpgrade = String(correcaoDetectada.valor || '').trim();
+          if (!novoUpgrade) {
+            proposta.isUpgrade = false;
+            proposta.modeloTroca = undefined;
+            proposta.imeiTroca = undefined;
+            proposta.valorTroca = undefined;
+            proposta.trocas = undefined;
+            if (Array.isArray(proposta.itens) && proposta.itens.length > 0) {
+              proposta.itens.forEach((it) => {
+                it.modeloTroca = undefined;
+                it.capacidadeTroca = undefined;
+                it.corTroca = undefined;
+                it.imeiTroca = undefined;
+                it.valorTroca = undefined;
+              });
+            }
+          } else {
+            proposta.isUpgrade = true;
+            proposta.modeloTroca = novoUpgrade;
+            proposta.trocas = [{ modelo: novoUpgrade }];
+            if (Array.isArray(proposta.itens) && proposta.itens.length > 0) {
+              proposta.itens[0].modeloTroca = novoUpgrade;
+              proposta.itens[0].capacidadeTroca = undefined;
+            }
+          }
+          sincronizarResumoPropostaMultiItens(proposta);
         } else if (
           correcaoDetectada.campo === 'imei' ||
           correcaoDetectada.campo === 'cor' ||

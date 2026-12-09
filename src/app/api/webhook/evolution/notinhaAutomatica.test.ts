@@ -211,6 +211,18 @@ test('interpretarTextoCorrecaoVenda atualiza campos específicos', () => {
   const correcaoModelo = interpretarTextoCorrecaoVenda('alterar modelo para iPhone 16 Pro 256GB');
   assert.equal(correcaoModelo?.campo, 'modelo');
   assert.equal(correcaoModelo?.valor, 'iPhone 16 Pro 256GB');
+
+  const correcaoUpgrade = interpretarTextoCorrecaoVenda('Editar upgrade iPhone 14 Pro 256GB');
+  assert.equal(correcaoUpgrade?.campo, 'upgrade');
+  assert.equal(correcaoUpgrade?.valor, 'iPhone 14 Pro 256GB');
+
+  const removerUpgrade = interpretarTextoCorrecaoVenda('remover upgrade');
+  assert.equal(removerUpgrade?.campo, 'upgrade');
+  assert.equal(removerUpgrade?.valor, '');
+
+  const semTroca = interpretarTextoCorrecaoVenda('Editar troca nenhum');
+  assert.equal(semTroca?.campo, 'upgrade');
+  assert.equal(semTroca?.valor, '');
 });
 
 test('limparNomeModelo higieniza menções a RAM, memória e conjunções residuais', () => {
