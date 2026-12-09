@@ -3745,11 +3745,23 @@ export async function POST(request: Request) {
       (eventName.includes('reaction') ? (payload.data || payload) : null);
     const emojiPreviewReacao = String(reactionMessagePreview?.text || '').trim();
     const ehReacaoReciboHumano = Boolean(reactionMessagePreview?.key?.id && emojiPreviewReacao === '🧾');
+    const ehReacaoBloqueioPreview = Boolean(reactionMessagePreview?.key?.id && ehReacaoBloqueioAuto(emojiPreviewReacao));
+    const textoPreviewFromMe = String(
+      msgData.message?.conversation ||
+        msgData.message?.extendedTextMessage?.text ||
+        msgData.message?.ephemeralMessage?.message?.conversation ||
+        msgData.message?.ephemeralMessage?.message?.extendedTextMessage?.text ||
+        ''
+    ).trim();
+    const ehComandoAdminFromMe = /^!(?:modo|config|processar|rodarauto|varrer|autonotas)\b/i.test(textoPreviewFromMe);
     const remoteJid = String(key.remoteJid || reactionMessagePreview?.key?.remoteJid || '');
 
     // Ignora chamadas de status broadcast ou mensagens enviadas pelo próprio bot (fromMe),
-    // exceto reação humana com 🧾 (permite que o dono reaja usando o próprio número conectado).
-    if (remoteJid.includes('status@broadcast') || (key.fromMe && !ehReacaoReciboHumano)) {
+    // exceto reação humana (🧾/✅/🚨) ou comando administrativo explícito (!modo / !processar) enviado pelo dono no próprio aparelho.
+    if (
+      remoteJid.includes('status@broadcast') ||
+      (key.fromMe && !ehReacaoReciboHumano && !ehReacaoBloqueioPreview && !ehComandoAdminFromMe)
+    ) {
       return NextResponse.json({ status: 'ok', message: 'Mensagem própria ou broadcast ignorada.' }, { status: 200 });
     }
 
@@ -5425,8 +5437,9 @@ export async function POST(request: Request) {
     const lowerText = textContent.toLowerCase().trim();
     const ehComandoExplicito = textContent.trim().startsWith('!');
     const ehComandoModo = lowerText.startsWith('!modo') || lowerText.startsWith('!config');
+    const ehComandoProcessarAuto = Boolean(interpretarComandoProcessarAuto(textContent));
 
-    if (modoChat === 'off' && !ehComandoModo) {
+    if (modoChat === 'off' && !ehComandoModo && !ehComandoProcessarAuto) {
       return NextResponse.json({ status: 'ok', message: 'Chat desativado via !modo off.' }, { status: 200 });
     }
 
@@ -5461,11 +5474,9 @@ export async function POST(request: Request) {
       (await temFotoRecenteOuProcessando(supabase, remoteJid, authorPhone))
     );
 
-    const ehComandoProcessarAuto = Boolean(interpretarComandoProcessarAuto(textContent));
-
     if (modoChat === 'off') {
-      // Se estiver desligado, só aceita comando de modo para religar
-      if (!ehComandoModo) {
+      // Se estiver desligado, aceita apenas comando de modo para religar ou !processar explícito do dono
+      if (!ehComandoModo && !ehComandoProcessarAuto) {
         return NextResponse.json({ status: 'ok', message: 'Chat desativado via !modo off.' }, { status: 200 });
       }
     } else if (modoChat === 'vendas' || modoChat === 'multiplo' || modoChat === 'auto') {
@@ -5561,7 +5572,7 @@ export async function POST(request: Request) {
         );
       }
 
-      const comandoEstoquePermitido = /^!\s*(?:modo|config|ajuda|menu|estoque|lista(?:atacado)?|entradas?|importar|checarimei|etiquetas?|manutencao|manuten[cç][aã]o|baixa|emprestados?|emprestar|devolver|devolvido|fechamento|fechamentodia|resumodia|limparestoque|conferencia|buscar|modelo)(?=\s|$)/i.test(
+      const comandoEstoquePermitido = /^!\s*(?:modo|config|processar|rodarauto|varrer|autonotas|ajuda|menu|estoque|lista(?:atacado)?|entradas?|importar|checarimei|etiquetas?|manutencao|manuten[cç][aã]o|baixa|emprestados?|emprestar|devolver|devolvido|fechamento|fechamentodia|resumodia|limparestoque|conferencia|buscar|modelo)(?=\s|$)/i.test(
         lowerText
       );
       if (ehComandoExplicito && !comandoEstoquePermitido) {
@@ -5574,6 +5585,7 @@ export async function POST(request: Request) {
       const ehPedidoLista = detectarComandoListaEstoque(lowerText) !== null;
       const ehOperacaoEstoque =
         ehComandoModo ||
+        ehComandoProcessarAuto ||
         ehComandoFechamento ||
         ehComandoEmprestados ||
         comandoEstoquePermitido ||
@@ -7790,7 +7802,7 @@ Envie o modelo que deseja consultar no estoque:
 
     // ── 10.2. COMANDO: !modo [teste | padrao | off | status] (ou !config) ──
     if (lowerText.startsWith('!modo') || lowerText.startsWith('!config')) {
-      let isDonoOuMaster = ehModeradorMaster || papelUsuario === 'owner';
+      let isDonoOuMaster = ehModeradorMaster || papelUsuario === 'owner' || Boolean(key.fromMe);
 
       if (!isDonoOuMaster && lojaId) {
         const permConfig = await verificarPermissaoWhatsApp(lojaId, authorPhone, ['owner']);
@@ -7991,7 +8003,7 @@ Ele não responderá a nenhuma mensagem nem comando até você reativar.
     // ── 10.3. COMANDO: !processar [hoje | ontem | DD/MM] [simular] (Varredura Auditada de Notas sem ✅ / 🚨) ──
     const cmdProcessarAuto = interpretarComandoProcessarAuto(textContent);
     if (cmdProcessarAuto) {
-      let isDonoOuMaster = ehModeradorMaster || papelUsuario === 'owner';
+      let isDonoOuMaster = ehModeradorMaster || papelUsuario === 'owner' || Boolean(key.fromMe);
       if (!isDonoOuMaster && lojaId) {
         const permProc = await verificarPermissaoWhatsApp(lojaId, authorPhone, ['owner']);
         isDonoOuMaster = permProc.autorizado;
