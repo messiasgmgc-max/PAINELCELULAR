@@ -645,6 +645,8 @@ export function detectarFormularioOuPedidoVenda(texto: string): ParsedVenda | nu
     /\bcliente\b/i,
     /\bimei\b/i,
     /\bupgrade\b/i,
+    /\bcomprou\b/i,
+    /\bpagamento\s+(?:no|em|via)\b/i,
     /^!(?:pedido|notinha|venda)\b/i,
   ];
 

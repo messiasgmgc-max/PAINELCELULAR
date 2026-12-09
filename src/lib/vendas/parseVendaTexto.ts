@@ -386,15 +386,27 @@ export function sanitizarECompletarVendaParsed(
 
     const parsearTrechoTroca = (trecho: string): ParsedTradeIn => {
       let valor = 0;
-      const valMatch = trecho.match(/R\$\s*([0-9.,]+)/i);
+      const valMatch =
+        trecho.match(/R\$\s*([0-9.,]+)/i) ||
+        trecho.match(/\b([0-9][0-9.,]*)\s*\$(?!\w)/) ||
+        trecho.match(/\(\s*(\d{3,5}(?:[.,]\d{2})?)\s*\)/);
       if (valMatch) {
-        valor = parseFloat(valMatch[1].replace(/\./g, '').replace(',', '.')) || 0;
+        const rawV = valMatch[1].trim();
+        const parsedV = rawV.includes(',')
+          ? parseFloat(rawV.replace(/\./g, '').replace(',', '.'))
+          : parseFloat(rawV.replace(/\./g, ''));
+        if (!isNaN(parsedV) && parsedV >= 100 && parsedV < 100000) {
+          valor = parsedV;
+        }
       }
 
       let capacidade = '';
-      const capMatch = trecho.match(/\b(\d+\s*(?:GB|TB|G))\b/i);
+      const capMatch =
+        trecho.match(/\b(\d+\s*(?:GB|TB|G))\b/i) ||
+        trecho.match(/\b(64|128|256|512)\b/);
       if (capMatch) {
-        capacidade = capMatch[1].replace(/\s+/g, '').toUpperCase().replace(/(\d+)G$/i, '$1GB');
+        const rawCap = capMatch[1].replace(/\s+/g, '').toUpperCase();
+        capacidade = /^\d+$/.test(rawCap) ? `${rawCap}GB` : rawCap.replace(/(\d+)G$/i, '$1GB');
       }
 
       let bateria: number | null = null;
@@ -422,8 +434,9 @@ export function sanitizarECompletarVendaParsed(
       ].filter(Boolean).join('|');
 
       const modLimpo = trecho
-        .replace(/\(\s*R\$\s*[0-9.,]+\s*\)/gi, '')
+        .replace(/\(\s*R?\$?\s*[0-9.,]+\s*\$?\s*\)/gi, '')
         .replace(/R\$\s*[0-9.,]+/gi, '')
+        .replace(/\b[0-9][0-9.,]*\s*\$(?!\w)/g, '')
         .replace(/\b(\d+\s*(?:GB|TB|G))\b/gi, '')
         .replace(/\b(?:bateria\s*)?(100|[5-9]\d)\s*%/gi, '')
         .replace(/(?:imei|final|serial)\s*[:=-]?\s*#?\d{4,16}\b/gi, '')
@@ -452,8 +465,27 @@ export function sanitizarECompletarVendaParsed(
 
     if (textoTrocaMatch && conteudoTrocaValido) {
       const linhaTroca = conteudoTrocaValido;
-      const partesTroca = linhaTroca
-        .split(/\s+\+\s+/)
+      // Coleta linhas de continuação logo abaixo da linha de Upgrade (antes de "( ) Outro:" / "Modelo:" / linha vazia)
+      const linhasExtrasTroca: string[] = [];
+      const todasLinhasRaw = trimmedText.split(/\r?\n/);
+      const idxLinhaUpg = todasLinhasRaw.findIndex((l) =>
+        /(?:Upgrade|Troca)(?:\s*-\s*Modelo|\s*\/\s*Troca)?\s*:/i.test(l)
+      );
+      if (idxLinhaUpg >= 0) {
+        for (let i = idxLinhaUpg + 1; i < todasLinhasRaw.length && i <= idxLinhaUpg + 5; i++) {
+          const cand = todasLinhasRaw[i].trim();
+          if (!cand) break;
+          if (/^(?:\(|\[|Modelo\s*:|Entrega\b|Hor[aá]rio\b|Valor\b|Forma\b)/i.test(cand)) break;
+          if (/[a-zA-Z]/.test(cand) && cand.length >= 3) {
+            linhasExtrasTroca.push(cand);
+          }
+        }
+      }
+
+      const partesTroca = [
+        ...linhaTroca.split(/\s+\+\s+/),
+        ...linhasExtrasTroca.flatMap((l) => l.split(/\s+\+\s+/)),
+      ]
         .map((p) => p.trim())
         .filter((p) => p.length >= 2 && /[a-zA-Z]/.test(p));
 
@@ -740,7 +772,9 @@ export function sanitizarECompletarVendaParsed(
     // Ignora linha de opção de pagamento "( ) Upgrade - Modelo:"
     if (/^\s*(?:\(\s*[xX✔✓]?\s*\)|\[\s*[xX✔✓]?\s*\])\s*(?:upgrade|troca|trade[- ]?in)/i.test(lin)) continue;
     if (/(?:upgrade|trade[- ]?in)\s*-\s*modelo\s*:/i.test(lin)) continue;
-    const m = lin.match(/^\s*[•*-\s]*\b(?:Modelos?|Aparelhos?|Produtos?)\s*:\s*(.*)$/i);
+    const m =
+      lin.match(/^\s*[•*-\s]*\b(?:Modelos?|Aparelhos?|Produtos?)\s*:\s*(.*)$/i) ||
+      lin.match(/^\s*[•*-\s]*\bComprou\s*:?\s+(.+)$/i);
     if (m) {
       idxSecaoModelo = i;
       const naMesmaLinha = m[1].trim();
@@ -762,8 +796,8 @@ export function sanitizarECompletarVendaParsed(
         /^\d+\s*(?:[-–—.)]|x|un)\s*\S+/i.test(linSub) ||
         /^(?:upgrade|troca|trade[- ]?in)\b/i.test(linSub) ||
         /(?:->|-->|=>|➔|➜|➡️|➡)/.test(linSub) ||
-        /^[•*-]\s*(?:iPhone|iPad|MacBook|Apple|Galaxy|Samsung|Xiaomi|Redmi|Poco|Motorola|Moto|Upgrade|\d{2}\b)/i.test(linSub) ||
-        /\b(?:iPhone|iPad|MacBook|Galaxy|Samsung|Xiaomi|Redmi|Poco|Motorola|Moto|\d+\s*(?:gb|tb))\b/i.test(linSub);
+        /^[•*-]\s*(?:iPhone|iPad|MacBook|AirPods|Apple|Galaxy|Samsung|Xiaomi|Redmi|Poco|Motorola|Moto|Upgrade|\d{2}\b)/i.test(linSub) ||
+        /\b(?:iPhone|iPad|MacBook|AirPods|Watch|Galaxy|Samsung|Xiaomi|Redmi|Poco|Motorola|Moto|\d+\s*(?:gb|tb))\b/i.test(linSub);
 
       if (pareceLinhaAparelho) {
         linhasAparelhosRaw.push(linSub);
@@ -788,7 +822,7 @@ export function sanitizarECompletarVendaParsed(
         partes.every(
           (p) =>
             !/^(?:volta|diferen[cç]a|valor|pix|cart[aã]o|dinheiro)?\s*R?\$?\s*[\d.,]+$/i.test(p) &&
-            /\b(?:iPhone|iPad|MacBook|Galaxy|Samsung|Xiaomi|Redmi|Poco|Motorola|Moto|1[1-7]\b|\d+\s*(?:gb|tb))/i.test(p)
+            /\b(?:iPhone|iPad|MacBook|AirPods|Watch|Pencil|MagSafe|Galaxy|Samsung|Xiaomi|Redmi|Poco|Motorola|Moto|1[1-9]\b|\d+\s*(?:gb|tb))/i.test(p)
         );
       if (todasPartesParecemAparelhos) {
         linhasExpandidas.push(...partes);
@@ -1044,6 +1078,97 @@ export function sanitizarECompletarVendaParsed(
   if (!result.dataVenda) {
     result.dataVenda = obterDataAtualBrasiliaIso();
     result.dataVendaInformada = false;
+  }
+
+  // Fallback para pedidos informais sem cabeçalho de formulário (ex: nome na 1ª linha + CPF + "Pagamento no Pix R$6800,00" + linhas de troca + "Comprou ...")
+  if (!result.cliente.nome) {
+    const primeiraLinhaNome = linhasTexto
+      .map((l) => l.trim())
+      .find(
+        (l) =>
+          l.length >= 5 &&
+          l.length <= 60 &&
+          /^[A-Za-zÀ-ÖØ-öø-ÿ]{2,}(?:\s+[A-Za-zÀ-ÖØ-öø-ÿ]{1,}){1,5}$/.test(l) &&
+          !/^(?:Para\s+finalizar|Dados\s+pessoais|Endere[cç]o|Forma\s+de\s+pagamento|Pagamento|Comprou|Entrega|Modelo)/i.test(l)
+      );
+    if (primeiraLinhaNome) {
+      result.cliente.nome = primeiraLinhaNome;
+    }
+  }
+
+  if (!result.cliente.cpf && /\bcomprou\b/i.test(trimmedText)) {
+    const cpfSolto = linhasTexto
+      .map((l) => l.trim())
+      .find((l) => /^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/.test(l));
+    if (cpfSolto) {
+      result.cliente.cpf = cpfSolto;
+    }
+  }
+
+  if (!result.isUpgrade && /\bcomprou\b/i.test(trimmedText)) {
+    const trocasSoltas: ParsedTradeIn[] = [];
+    for (const linRaw of linhasTexto) {
+      const l = linRaw.trim();
+      if (!l || /^\s*(?:pagamento|pix|cart[aã]o|dinheiro|valor|comprou|rua|av|cep)/i.test(l)) continue;
+      const mVal = l.match(/R\$\s*([0-9.,]+)/i) || l.match(/\b([0-9][0-9.,]*)\s*\$(?!\w)/);
+      if (!mVal) continue;
+      if (!/\b(?:iphone|ipad|macbook|galaxy|samsung|xiaomi|redmi|poco|motorola|1[1-9]\b|xr\b|xs\b)/i.test(l)) continue;
+      const rawV = mVal[1].trim();
+      const valNum = rawV.includes(',')
+        ? parseFloat(rawV.replace(/\./g, '').replace(',', '.'))
+        : parseFloat(rawV.replace(/\./g, ''));
+      const capM = l.match(/\b(\d+\s*(?:GB|TB|G))\b/i);
+      const batM = l.match(/\b(100|[5-9]\d)\s*%/);
+      const modLimpo = l
+        .replace(/R\$\s*[0-9.,]+/gi, '')
+        .replace(/\b[0-9][0-9.,]*\s*\$(?!\w)/g, '')
+        .replace(/\b(\d+\s*(?:GB|TB|G))\b/gi, '')
+        .replace(/\b(100|[5-9]\d)\s*%/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (modLimpo && valNum > 0) {
+        const modeloNorm = normalizarNomeModelo(modLimpo);
+        trocasSoltas.push({
+          marca: inferirMarcaPorModelo(modeloNorm, 'Apple'),
+          modelo: modeloNorm,
+          capacidade: capM ? capM[1].replace(/\s+/g, '').toUpperCase().replace(/(\d+)G$/i, '$1GB') : '',
+          cor: extrairCorDeTexto(l) || '',
+          imei: null,
+          bateria: batM ? parseInt(batM[1], 10) : null,
+          valor: valNum,
+          condicao: 'seminovo',
+          observacoes: 'Recebido como troca (upgrade) no pedido',
+        });
+      }
+    }
+    if (trocasSoltas.length > 0) {
+      result.isUpgrade = true;
+      result.tradeIns = trocasSoltas;
+      const somaTrocas = trocasSoltas.reduce((acc, tr) => acc + Number(tr.valor || 0), 0);
+      result.tradeIn = {
+        ...trocasSoltas[0],
+        modelo:
+          trocasSoltas.length > 1
+            ? trocasSoltas.map((tr) => [tr.modelo, tr.capacidade].filter(Boolean).join(' ').trim()).join(' + ')
+            : trocasSoltas[0].modelo,
+        valor: somaTrocas,
+      };
+      const mPgto = trimmedText.match(/pagamento\s+(?:no|em|via)\s+(pix|dinheiro|cart[aã]o(?:\s+de\s+(?:cr[eé]dito|d[eé]bito))?)\s*R?\$?\s*([0-9.,]+)/i);
+      if (mPgto) {
+        const tipo = mPgto[1].toLowerCase();
+        if (tipo.includes('pix')) result.formaPagamento = 'pix';
+        else if (tipo.includes('cr')) result.formaPagamento = 'cartao_credito';
+        else if (tipo.includes('d')) result.formaPagamento = 'cartao_debito';
+        else if (tipo.includes('dinheiro')) result.formaPagamento = 'dinheiro';
+        const rawP = mPgto[2].trim();
+        const valPgto = rawP.includes(',')
+          ? parseFloat(rawP.replace(/\./g, '').replace(',', '.'))
+          : parseFloat(rawP.replace(/\./g, ''));
+        if ((!result.valorTotal || Math.abs(result.valorTotal - valPgto) < 0.01) && valPgto > 0) {
+          result.valorTotal = valPgto + somaTrocas;
+        }
+      }
+    }
   }
 
   return result;
