@@ -168,7 +168,7 @@ function extrairValorPagamentoExplicitoNaLinha(textoOriginal: string): number | 
 
 function textoOriginalMencionaUpgrade(textoOriginal: string): boolean {
   if (/\(\s*[xX✓✔]\s*\)\s*upgrade\b/i.test(textoOriginal)) return true;
-  if (/upgrade\s*[-:]\s*modelo\s*:\s*[^\s_\-]/i.test(textoOriginal)) return true;
+  if (/upgrade[ \t]*[-:][ \t]*modelo[ \t]*:[ \t]*[^\s\r\n_\-(]/i.test(textoOriginal)) return true;
   return false;
 }
 

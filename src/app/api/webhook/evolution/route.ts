@@ -1970,8 +1970,13 @@ async function buscarFotosVizinhasHistoricoEvolution(
         msg.viewOnceMessage?.message ||
         msg.viewOnceMessageV2?.message ||
         msg;
-      const imgObj = unwrapped?.imageMessage || r?.imageMessage || null;
-      const ehImagem = Boolean(imgObj || r?.messageType === 'imageMessage');
+      const imgObj =
+        unwrapped?.imageMessage ||
+        r?.imageMessage ||
+        (String(unwrapped?.documentMessage?.mimetype || '').startsWith('image/')
+          ? unwrapped.documentMessage
+          : null);
+      const ehImagem = Boolean(imgObj || /^imageMessage$/i.test(String(r?.messageType || '')));
       if (!ehImagem) continue;
 
       const tsSeg = extrairTsSeg(r);
@@ -1988,7 +1993,7 @@ async function buscarFotosVizinhasHistoricoEvolution(
     }
 
     candidatas.sort((a, b) => a.diffSeg - b.diffSeg);
-    return candidatas.slice(0, 2);
+    return candidatas.slice(0, 4);
   } catch (err) {
     console.warn('⚠️ [Reação 🧾] Falha ao buscar fotos vizinhas no histórico:', err);
     return [];
@@ -2730,7 +2735,10 @@ async function executarVarreduraNotasGrupo(params: {
     }
 
     const vendaRec = detectarFormularioOuPedidoVenda(textoRec);
-    if (!vendaRec || !(vendaRec.aparelho?.modelo || vendaRec.valorTotal || vendaRec.cliente?.nome)) {
+    if (
+      !vendaRec ||
+      (!vendaRec.aparelho?.modelo && !vendaRec.cliente?.nome)
+    ) {
       continue;
     }
 
@@ -2778,6 +2786,7 @@ async function executarVarreduraNotasGrupo(params: {
 
   const aprovadas: ResultadoProcessamentoAutoVenda[] = [];
   const reprovadas: ResultadoProcessamentoAutoVenda[] = [];
+  let totalFotosImeiLidas = 0;
 
   for (const item of candidatas) {
     const listaAps =
@@ -2794,10 +2803,11 @@ async function executarVarreduraNotasGrupo(params: {
           timestampRefMs: item.tsMs,
           pushName: item.pushName,
           participant: item.participant,
-          janelaSegundos: 300,
+          janelaSegundos: 1800,
           recordsPreCarregados: recordsHist,
         })
       : [];
+    totalFotosImeiLidas += fotosItem.filter((f) => Boolean(f.imei)).length;
 
     const origemItem: OrigemReacaoNotinha = {
       remoteJid: groupJid,
@@ -2840,7 +2850,7 @@ async function executarVarreduraNotasGrupo(params: {
   if (puladasJaReagidas > 0) {
     linhasRelatorio.push(`⏭️ *Já marcadas (✅/🚨) ignoradas:* ${puladasJaReagidas}`);
   }
-  linhasRelatorio.push(diagLinha);
+  linhasRelatorio.push(`${diagLinha} · 📸 ${totalFotosImeiLidas} IMEI(s) lido(s) de fotos`);
 
   if (aprovadas.length > 0) {
     linhasRelatorio.push('');
