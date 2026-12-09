@@ -1655,6 +1655,20 @@ export function interpretarTextoCorrecaoVenda(
     }
   }
 
+  // Correção de aparelho / modelo / produto (ex: "Editar aparelho MacBook Pro M5 Pro 24gb/1TB", "modelo é iPhone 16 Pro")
+  const matchModelo = t.match(
+    /^\s*(?:(?:editar|alterar|mudar|corrigir|trocar|atualizar)\s+)?(?:o\s+)?(?:aparelho|modelo|produto)(?:\s+(?:[eé]|correto|certo|novo|para|pra))?\s*[:=-]?\s*([^\n\r]{2,100})\s*$/i
+  );
+  if (matchModelo?.[1]) {
+    const modeloNovo = matchModelo[1].trim();
+    if (
+      modeloNovo.length >= 2 &&
+      !/^(?:valor|imei|preco|preço|cor|custo|cliente|data|errado|incorreto|\?+)$/i.test(modeloNovo)
+    ) {
+      return { campo: 'modelo', valor: modeloNovo };
+    }
+  }
+
   return null;
 }
 

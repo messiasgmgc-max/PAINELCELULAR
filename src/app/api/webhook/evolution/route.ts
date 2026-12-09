@@ -5829,7 +5829,11 @@ export async function POST(request: Request) {
         } else if (correcaoDetectada.campo === 'data') {
           proposta.dataVenda = correcaoDetectada.valor;
           proposta.dataVendaInformada = true;
-        } else if (correcaoDetectada.campo === 'imei' || correcaoDetectada.campo === 'cor') {
+        } else if (
+          correcaoDetectada.campo === 'imei' ||
+          correcaoDetectada.campo === 'cor' ||
+          correcaoDetectada.campo === 'modelo'
+        ) {
           const { data: apsEstoque } = await supabase
             .from('aparelhos')
             .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
@@ -5840,6 +5844,34 @@ export async function POST(request: Request) {
 
           if (correcaoDetectada.campo === 'imei') {
             vincularFotoEmPropostaNotinha(proposta, { imei: correcaoDetectada.valor }, apsEstoque || []);
+          } else if (correcaoDetectada.campo === 'modelo') {
+            const novoModelo = String(correcaoDetectada.valor || '').trim();
+            const jaTemCapacidade = /\b\d+\s*(?:gb|tb)\b/i.test(novoModelo);
+            proposta.modelo = novoModelo;
+            if (jaTemCapacidade) {
+              proposta.capacidade = undefined;
+            }
+            if (Array.isArray(proposta.itens) && proposta.itens.length > 0) {
+              proposta.itens[0].modelo = novoModelo;
+              if (jaTemCapacidade) {
+                proposta.itens[0].capacidade = undefined;
+              }
+            }
+            const cruzamento = cruzarAparelhoComEstoque(apsEstoque || [], {
+              modelo: novoModelo,
+              capacidade: jaTemCapacidade ? undefined : proposta.itens?.[0]?.capacidade || proposta.capacidade,
+              cor: proposta.itens?.[0]?.cor || proposta.cor,
+              imei: proposta.itens?.[0]?.imei || proposta.imei,
+            });
+            proposta.statusEstoque = cruzamento.mensagem;
+            if (proposta.itens && proposta.itens.length > 0) {
+              proposta.itens[0].statusEstoque = cruzamento.mensagem;
+              if (cruzamento.aparelhoEncontrado?.id) {
+                proposta.itens[0].aparelhoId = cruzamento.aparelhoEncontrado.id;
+                proposta.itens[0].custo = cruzamento.aparelhoEncontrado.custo || undefined;
+              }
+              sincronizarResumoPropostaMultiItens(proposta);
+            }
           } else if (correcaoDetectada.campo === 'cor') {
             proposta.cor = correcaoDetectada.valor;
             if (Array.isArray(proposta.itens) && proposta.itens.length > 0) {

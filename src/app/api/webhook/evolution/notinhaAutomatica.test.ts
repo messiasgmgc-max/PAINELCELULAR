@@ -203,6 +203,14 @@ test('interpretarTextoCorrecaoVenda atualiza campos específicos', () => {
   const correcaoImei = interpretarTextoCorrecaoVenda('o imei correto é 350015753668064');
   assert.equal(correcaoImei?.campo, 'imei');
   assert.equal(correcaoImei?.valor, '350015753668064');
+
+  const correcaoAparelho = interpretarTextoCorrecaoVenda('Editar aparelho MacBook Pro M5 Pro 24gb/1TB');
+  assert.equal(correcaoAparelho?.campo, 'modelo');
+  assert.equal(correcaoAparelho?.valor, 'MacBook Pro M5 Pro 24gb/1TB');
+
+  const correcaoModelo = interpretarTextoCorrecaoVenda('alterar modelo para iPhone 16 Pro 256GB');
+  assert.equal(correcaoModelo?.campo, 'modelo');
+  assert.equal(correcaoModelo?.valor, 'iPhone 16 Pro 256GB');
 });
 
 test('limparNomeModelo higieniza menções a RAM, memória e conjunções residuais', () => {
