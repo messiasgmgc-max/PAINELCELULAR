@@ -30,6 +30,7 @@ import {
 } from './capabilities';
 import { estaNoEstoque, patchSaida, patchRestauracao } from '@/lib/estoque/ciclo';
 import { detectarComandoListaEstoque, gerarListaEstoqueWhatsApp } from '@/lib/estoque/listaWhatsapp';
+import { descreverCliqueDeTeste, executarTesteDeOpcoes, resumoDoTeste } from '@/lib/whatsapp/testeOpcoes';
 import { buscarTodasPaginas } from '@/lib/supabase/paginar';
 import { aplicarMudancaEstoque, gerarLoteId, registrarEntradaEstoque } from '@/lib/estoque/movimentacoes';
 import { ErroVenda, registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
@@ -4896,6 +4897,26 @@ export async function POST(request: Request) {
 
     if (modoChat === 'off' && !ehComandoModo) {
       return NextResponse.json({ status: 'ok', message: 'Chat desativado via !modo off.' }, { status: 200 });
+    }
+
+    // ── TESTE DE OPÇÕES PARA CLICAR (!testebotoes) — só no privado. Fica antes dos filtros de modo do chat, que ignorariam o comando e o clique ──
+    const cliqueDeTeste = descreverCliqueDeTeste(textContent);
+    if (cliqueDeTeste) {
+      await enviarMensagemWhatsApp(instanceName, targetDestination, `✅ Recebi o clique: *${cliqueDeTeste}*.`);
+      return NextResponse.json({ status: 'ok', message: 'Clique de teste recebido.' }, { status: 200 });
+    }
+    if (lowerText.startsWith('!testebotoes') || lowerText.startsWith('!testebotões')) {
+      if (isGroup) {
+        await enviarMensagemWhatsApp(instanceName, targetDestination, '⚠️ O teste de botões só roda no privado. Me chame no PV e mande *!testebotoes*.');
+        return NextResponse.json({ status: 'ok', message: 'Teste de botões recusado em grupo.' }, { status: 200 });
+      }
+      const numeroTeste = normalizarTelefoneOuLid(targetDestination).replace(/\D/g, '');
+      const resultadosTeste = await executarTesteDeOpcoes(
+        { url: EVOLUTION_URL, apiKey: EVOLUTION_API_KEY, instancia: instanceName || DEFAULT_INSTANCE },
+        numeroTeste
+      );
+      await enviarMensagemWhatsApp(instanceName, targetDestination, resumoDoTeste(resultadosTeste));
+      return NextResponse.json({ status: 'ok', message: 'Teste de botões enviado.' }, { status: 200 });
     }
 
     // Plano e papel resolvidos uma única vez (com cache de 2 min): valem tanto para os atalhos
