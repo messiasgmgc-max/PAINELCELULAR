@@ -172,6 +172,14 @@ function textoOriginalMencionaUpgrade(textoOriginal: string): boolean {
   return false;
 }
 
+function ehAcessorioSemImei(modelo?: string | null): boolean {
+  const m = normalizarModeloComparacao(modelo);
+  if (!m) return false;
+  return /\b(airpods|earpods|fone|fones|fonte|carregador|cabo|pelicula|capa|capinha|case|magsafe|pencil|pulseira|adaptador|suporte|power\s*bank|bateria\s*externa|airtag|homepod)\b/i.test(
+    m
+  );
+}
+
 /**
  * Monta o JSON completo mapeado para a estrutura real do PhoneCenter, usado
  * tanto na validação determinística quanto na dupla checagem pela IA.
@@ -211,12 +219,24 @@ export function montarPayloadJsonAuditoria(params: {
     },
     aparelhosSaida: itens.map((it) => {
       const regEstoque = it.aparelhoId ? estoque.find((e) => e.id === it.aparelhoId) : null;
+      const imeiTrim = (it.imei || '').trim();
+      const ehAcessorio = ehAcessorioSemImei(it.modelo);
+      const jaVendidoStatus = /ja consta como vendido|j[aá] vendido/i.test(it.statusEstoque || '');
+      const ambiguoStatus = /existem \d+ aparelhos/i.test(it.statusEstoque || '');
+      const permitidoLancarDiretoNaNota =
+        !regEstoque &&
+        !jaVendidoStatus &&
+        !ambiguoStatus &&
+        (ehAcessorio || (Boolean(imeiTrim) && identificadorValido(imeiTrim)));
+
       return {
         modelo: it.modelo || null,
         capacidade: it.capacidade || null,
         cor: it.cor || null,
         imei: it.imei || null,
         bateria: it.bateria ?? null,
+        ehAcessorio,
+        permitidoLancarDiretoNaNota,
         statusEstoque: it.statusEstoque || null,
         aparelhoIdEstoque: it.aparelhoId || null,
         registroRealEstoque: regEstoque
@@ -331,23 +351,45 @@ export function validarRegrasRigidasVendaAuto(params: {
     }
 
     const regEstoque = it.aparelhoId ? estoque.find((e) => e.id === it.aparelhoId) : null;
+    const imeiItem = (it.imei || '').trim();
+    const ehAcessorio = ehAcessorioSemImei(mod);
+    const statusStr = it.statusEstoque || '';
+    const jaVendidoStatus = /ja consta como vendido|j[aá] vendido/i.test(statusStr);
+    const ambiguoStatus = /existem \d+ aparelhos/i.test(statusStr);
+
     if (!regEstoque) {
-      erros.push(`${prefixo}Aparelho não vinculado a um item único disponível no estoque (${it.statusEstoque || 'não localizado'}).`);
+      if (jaVendidoStatus) {
+        erros.push(`${prefixo}Conflito de estoque: ${statusStr}`);
+        continue;
+      }
+      if (ehAcessorio) {
+        // Acessório (ex: AirPods, Fonte, Película) pode ser lançado direto na nota mesmo sem cadastro no estoque
+        continue;
+      }
+      if (!ambiguoStatus && imeiItem && identificadorValido(imeiItem)) {
+        // Regra operacional: IMEI/Serial válido lido da foto ou texto que ainda não existe no estoque
+        // (nem inteiro nem pelos 4 últimos dígitos) pode ser lançado direto adicionando o aparelho na nota!
+        continue;
+      }
+      if (imeiItem && !identificadorValido(imeiItem)) {
+        erros.push(`${prefixo}IMEI/Serial inválido ou com dígitos faltando (${imeiItem}).`);
+        continue;
+      }
+      erros.push(`${prefixo}Aparelho sem IMEI válido e não vinculado a um item único disponível no estoque (${statusStr || 'não localizado'}).`);
       continue;
     }
 
-    if (!estaNoEstoque(regEstoque as any)) {
+    if (!estaNoEstoque(regEstoque as any) || jaVendidoStatus) {
       erros.push(`${prefixo}Aparelho encontrado no cadastro já está indisponível/vendido no estoque.`);
     }
 
-    if (/ja consta como vendido|j[aá] vendido|nenhum aparelho|existem \d+ aparelhos|n[aã]o localizado/i.test(it.statusEstoque || '')) {
-      erros.push(`${prefixo}Conflito de estoque: ${it.statusEstoque}`);
+    if (ambiguoStatus) {
+      erros.push(`${prefixo}Conflito de estoque: ${statusStr}`);
     }
 
-    // Valida IMEI/Serial
-    const imeiItem = (it.imei || '').trim();
+    // Valida IMEI/Serial quando há registro no estoque
     const imeiEstoque = (regEstoque.imei || '').trim();
-    if (!imeiItem && !imeiEstoque) {
+    if (!ehAcessorio && !imeiItem && !imeiEstoque) {
       erros.push(`${prefixo}IMEI/Serial ausente tanto na nota quanto no cadastro do estoque.`);
     } else {
       if (imeiItem && !identificadorValido(imeiItem)) {
@@ -519,20 +561,23 @@ export async function auditarVendaAutomaticaComIA(params: {
   const { textoOriginal, payloadJson, chamarIA = chamarGeminiOuGroqAuditoria } = params;
 
   const promptSistema = `Você é o Auditor Rigoroso de Vendas do ERP PhoneCenter.
-Sua missão é fazer a DUPLA CHECAGEM FINAL antes de lançar uma venda real no sistema e dar baixa no estoque.
-Analise a MENSAGEM ORIGINAL do WhatsApp comparando ponto a ponto com o PAYLOAD JSON mapeado para o ERP (que inclui o registro real do aparelho no estoque).
+Sua missão é fazer a DUPLA CHECAGEM FINAL antes de lançar uma venda real no sistema.
+Analise a MENSAGEM ORIGINAL do WhatsApp comparando ponto a ponto com o PAYLOAD JSON mapeado para o ERP.
+
+REGRAS OPERACIONAIS PERMITIDAS (NÃO REPROVE POR ISTO):
+- APARELHO FORA DO ESTOQUE COM IMEI VÁLIDO: Se um item tiver "permitidoLancarDiretoNaNota": true e "imei" válido (14-16 dígitos ou Serial Apple lido da foto da caixa/etiqueta), mesmo que "registroRealEstoque" seja null, ISTO É PERMITIDO E NORMAL! Significa que o aparelho ainda não havia sido cadastrado no estoque e será adicionado diretamente na nota com esse IMEI.
+- ACESSÓRIOS SEM ESTOQUE/IMEI: Acessórios como AirPods, Fonte, Cabo, Película, Capinha, MagSafe com "ehAcessorio": true e "permitidoLancarDiretoNaNota": true podem ser lançados diretamente na nota sem IMEI e sem cadastro prévio no estoque.
+- Campos opcionais em branco: não reprove por complemento de endereço vazio, horário de entrega vazio, data de nascimento com erro menor, ou "Data da compra" vazia.
 
 REPROVE ("aprovado": false) SE DETECTAR QUALQUER UM DESTES PROBLEMAS:
-1. Identificador (IMEI/Serial) inválido, com dígitos faltando, erro de digitação ou divergente entre a mensagem/foto e o estoque real.
-2. Divergência de Modelo/Capacidade/Cor/Estoque: nome do modelo incompleto, palavra faltando, modelo errado (ex: Pro vs Pro Max), capacidade trocada, ou aparelho de saída indisponível/não vinculado no estoque real.
-3. Falha na regra de Upgrade: se a mensagem original mencionar upgrade/troca, o upgrade DEVE estar documentado no campo "upgrade.itens" e em "descricaoVenda", e "upgrade.darEntradaNoEstoque" DEVE ser estritamente false. Se houver upgrade na mensagem que faltou no JSON ou se valores de upgrade foram misturados com o aparelho de saída, REPROVE.
-4. Dados de Cliente/Contato com erro evidente: nome cortado/errado, telefone incompleto, e-mail claramente inválido/mal digitado ou CPF errado.
-5. Inconsistência Financeira: soma de pagamento(s) + abatimento(s) de upgrade diferente do valor total declarado, valor total zerado/nulo, ou forma de pagamento divergente da marcada no formulário.
-6. Qualquer conflito, dúvida real ou erro de extração entre a mensagem original e o JSON.
+1. Identificador (IMEI/Serial) inválido, com dígitos faltando, erro de digitação, divergente do registro de estoque vinculado, ou aparelho JÁ VENDIDO ("disponivelNoEstoque": false).
+2. Divergência de Modelo/Capacidade/Cor: nome do modelo incompleto, palavra faltando, modelo errado (ex: Pro vs Pro Max), capacidade trocada com o estoque vinculado, ou smartphone sem IMEI e sem item único no estoque ("permitidoLancarDiretoNaNota": false e "registroRealEstoque": null).
+3. Falha na regra de Upgrade: se a mensagem original mencionar upgrade/troca, o upgrade DEVE estar documentado em "upgrade.itens" e "descricaoVenda", e "upgrade.darEntradaNoEstoque" DEVE ser estritamente false. Se faltou algum aparelho de troca no JSON ou se o valor de troca foi confundido com o valor total da venda quando "Valor total:" estava em branco na mensagem, REPROVE.
+4. Dados de Cliente/Contato com erro evidente: nome cortado/errado, telefone incompleto, e-mail claramente inválido/mal digitado (ex: faltando ponto no ".com") ou CPF errado.
+5. Inconsistência Financeira: soma de pagamento(s) + abatimento(s) de upgrade diferente do valor total declarado, "Valor total:" vazio na mensagem original mas preenchido com o valor do upgrade por engano, valor total zerado/nulo, ou forma de pagamento divergente da marcada no formulário.
+6. Qualquer outro conflito, dúvida real ou erro de extração entre a mensagem original e o JSON.
 
-ATENÇÃO:
-- Não reprove por campos opcionais legitimamente em branco (ex: complemento de endereço vazio, horário de entrega vazio, data de nascimento com typo menor que não afeta venda/NF, ou "Data da compra" vazia pois o sistema assume a data de hoje).
-- Se estiver 100% consistente e seguro para emitir, retorne "aprovado": true.
+Se estiver 100% consistente e seguro para emitir, retorne "aprovado": true.
 
 Responda EXCLUSIVAMENTE um JSON válido neste formato:
 {
@@ -670,7 +715,7 @@ export function obterDataBrasiliaDeTimestamp(tsRaw: number | string | Date): str
 export function interpretarComandoProcessarAuto(
   texto: string,
   agoraRef: Date = new Date()
-): { dataIso: string; labelData: string; simular: boolean } | null {
+): { dataIso: string; labelData: string; simular: boolean; reprocessarAlertas?: boolean } | null {
   const limpo = texto.trim();
   if (!/^!(?:processar|rodarauto|varrer|autonotas|fecharnotas|fecharvendas)\b/i.test(limpo)) {
     return null;
@@ -678,6 +723,7 @@ export function interpretarComandoProcessarAuto(
 
   const lower = limpo.toLowerCase();
   const simular = /\b(simular|simulacao|simula[cç][aã]o|dry|teste|preview)\b/i.test(lower);
+  const reprocessarAlertas = /\b(reprocessar|retry|retentar|alertas|urgencias|urg[êe]ncias)\b/i.test(lower);
 
   const hojeIso = obterDataBrasiliaDeTimestamp(agoraRef);
   const [anoHoje, mesHoje, diaHoje] = hojeIso.split('-').map(Number);
@@ -695,6 +741,7 @@ export function interpretarComandoProcessarAuto(
       dataIso: `${aaaa}-${mm}-${dd}`,
       labelData: `${dd}/${mm}/${aaaa}`,
       simular,
+      ...(reprocessarAlertas ? { reprocessarAlertas: true } : {}),
     };
   }
 
@@ -707,6 +754,7 @@ export function interpretarComandoProcessarAuto(
       dataIso,
       labelData: `ontem (${d}/${m}/${a})`,
       simular,
+      ...(reprocessarAlertas ? { reprocessarAlertas: true } : {}),
     };
   }
 
@@ -714,6 +762,7 @@ export function interpretarComandoProcessarAuto(
     dataIso: hojeIso,
     labelData: `hoje (${String(diaHoje).padStart(2, '0')}/${String(mesHoje).padStart(2, '0')}/${anoHoje})`,
     simular,
+    ...(reprocessarAlertas ? { reprocessarAlertas: true } : {}),
   };
 }
 

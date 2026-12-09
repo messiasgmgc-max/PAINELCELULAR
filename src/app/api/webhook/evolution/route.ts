@@ -2499,6 +2499,7 @@ interface PendenciaSelecaoLojaPv {
   dataIso: string;
   labelData: string;
   simular: boolean;
+  reprocessarAlertas?: boolean;
   comandoOriginal: string;
   lojas: Array<{ id: string; nome: string }>;
   criadoEm: number;
@@ -2664,6 +2665,7 @@ async function executarVarreduraNotasGrupo(params: {
   dataIso: string;
   labelData: string;
   simular: boolean;
+  reprocessarAlertas?: boolean;
   vendedorFallback: string;
 }): Promise<{ analisadas: number; aprovadas: number; reprovadas: number }> {
   const {
@@ -2677,16 +2679,18 @@ async function executarVarreduraNotasGrupo(params: {
     dataIso,
     labelData,
     simular,
+    reprocessarAlertas = false,
     vendedorFallback,
   } = params;
 
   const tituloGrupo = groupName ? ` no grupo *${groupName}*` : '';
+  const escopoNotas = reprocessarAlertas ? 'sem ✅ (incluindo reprocessar 🚨)' : 'sem ✅ ou 🚨';
   await despacharMensagemWhatsApp(
     instanceNameResposta,
     destinoResposta,
     simular
-      ? `🔎 *Simulação iniciada* — *${nomeLoja}*${tituloGrupo} (*${labelData}*)\nVerificando notas sem ✅ ou 🚨 com dupla checagem (Regras + IA Gemini) sem emitir nada...`
-      : `🤖 *Fechamento automático iniciado* — *${nomeLoja}*${tituloGrupo} (*${labelData}*)\nLendo notas sem ✅ ou 🚨 com dupla checagem (Regras + IA Gemini) e sem dar entrada de upgrade no estoque...`
+      ? `🔎 *Simulação iniciada* — *${nomeLoja}*${tituloGrupo} (*${labelData}*)\nVerificando notas ${escopoNotas} com dupla checagem (Regras + IA Gemini) sem emitir nada...`
+      : `🤖 *Fechamento automático iniciado* — *${nomeLoja}*${tituloGrupo} (*${labelData}*)\nLendo notas ${escopoNotas} com dupla checagem (Regras + IA Gemini) e sem dar entrada de upgrade no estoque...`
   );
 
   const [recordsHist, reacoesCache] = await Promise.all([
@@ -2750,7 +2754,10 @@ async function executarVarreduraNotasGrupo(params: {
     }
 
     const reacoesMsg = mapaReacoes.get(msgId);
-    if (reacoesMsg && (reacoesMsg.has('done') || reacoesMsg.has('urgencia'))) {
+    const bloquearPorReacao = Boolean(
+      reacoesMsg && (reacoesMsg.has('done') || (!reprocessarAlertas && reacoesMsg.has('urgencia')))
+    );
+    if (bloquearPorReacao) {
       puladasJaReagidas += 1;
       continue;
     }
@@ -6037,6 +6044,7 @@ export async function POST(request: Request) {
           dataIso: pendenciaLojaPv.dataIso,
           labelData: pendenciaLojaPv.labelData,
           simular: pendenciaLojaPv.simular,
+          reprocessarAlertas: Boolean(pendenciaLojaPv.reprocessarAlertas),
           vendedorFallback: nomeUsuario || pushName || 'Automação WhatsApp',
         });
 
@@ -8678,7 +8686,7 @@ Ele não responderá a nenhuma mensagem nem comando até você reativar.
 
         const textoSemCmd = textContent
           .replace(/^!(?:processar|rodarauto|varrer|autonotas|fecharnotas|fecharvendas)\b/i, '')
-          .replace(/\b(?:hoje|ontem|simular|simulacao|simula[cç][aã]o|dry|teste|preview|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/gi, '')
+          .replace(/\b(?:hoje|ontem|simular|simulacao|simula[cç][aã]o|dry|teste|preview|reprocessar|retry|retentar|alertas|urgencias|urg[êe]ncias|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/gi, '')
           .trim();
         const lojaInline = textoSemCmd ? escolherLojaPorTexto(textoSemCmd, lojasDisponiveis) : null;
 
@@ -8688,6 +8696,7 @@ Ele não responderá a nenhuma mensagem nem comando até você reativar.
             dataIso: cmdProcessarAuto.dataIso,
             labelData: cmdProcessarAuto.labelData,
             simular: cmdProcessarAuto.simular,
+            reprocessarAlertas: Boolean(cmdProcessarAuto.reprocessarAlertas),
             comandoOriginal: textContent,
             lojas: lojasDisponiveis,
             criadoEm: Date.now(),
@@ -8727,6 +8736,7 @@ Ele não responderá a nenhuma mensagem nem comando até você reativar.
           dataIso: cmdProcessarAuto.dataIso,
           labelData: cmdProcessarAuto.labelData,
           simular: cmdProcessarAuto.simular,
+          reprocessarAlertas: Boolean(cmdProcessarAuto.reprocessarAlertas),
           vendedorFallback: nomeUsuario || pushName || 'Automação WhatsApp',
         });
 
@@ -8756,6 +8766,7 @@ Ele não responderá a nenhuma mensagem nem comando até você reativar.
         dataIso: cmdProcessarAuto.dataIso,
         labelData: cmdProcessarAuto.labelData,
         simular: cmdProcessarAuto.simular,
+        reprocessarAlertas: Boolean(cmdProcessarAuto.reprocessarAlertas),
         vendedorFallback: nomeUsuario || pushName || 'Automação WhatsApp',
       });
 

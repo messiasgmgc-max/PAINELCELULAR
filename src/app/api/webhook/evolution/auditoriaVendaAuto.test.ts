@@ -301,3 +301,49 @@ test('extrai timestamps protobuf/ISO, seleciona loja por ditado (Lucas importas)
   ];
   assert.equal(escolherGrupoVendasSaidas(grupos, 'Lucas Imports')?.id, 'g-ven@g.us');
 });
+
+test('aprova aparelho fora do estoque quando possui IMEI valido da foto + acessorio (ex: Lincoln e Sabrina)', async () => {
+  const textoLincoln = `Para finalizar seu pedido, preencha os dados abaixo 👇
+Data da compra: 07/12/26
+Nome completo: Lincoln Ribeiro de Oliveira
+CPF: 09854794695
+Telefone / WhatsApp: 31992441642
+E-mail: lrdoliveirabh@icloud.com
+Valor total: R$9550,00
+Forma de pagamento:
+( X ) Pix
+( x) Upgrade - Modelo: 17 pro max 256 branco traseira trincada 91% 4700$
+MacBook Pro M1 Touch Bar 3000$
+( ) Outro: __
+Modelo: IPhone 18 pro Max 256 + AirPods Pro 3`;
+
+  const vendaLincoln = detectarFormularioOuPedidoVenda(textoLincoln)!;
+  const propostaLincoln = construirPropostaNotinha({
+    id: 'test-lincoln',
+    vendaDetectada: vendaLincoln,
+    estoque: estoqueBase,
+    fotosRecentes: [
+      {
+        imei: '351270159749534',
+        modelo: 'iPhone 18 Pro Max',
+        capacidade: '256GB',
+        timestamp: Date.now(),
+      },
+    ],
+  });
+
+  const resLincoln = await executarDuplaChecagemVendaAuto({
+    textoOriginal: textoLincoln,
+    proposta: propostaLincoln,
+    vendaDetectada: vendaLincoln,
+    estoque: estoqueBase,
+    chamarIA: iaAprovaMock,
+  });
+
+  assert.equal(resLincoln.aprovado, true, `Motivos inesperados: ${resLincoln.motivos.join('; ')}`);
+  assert.equal((resLincoln.payloadJson.upgrade as any).darEntradaNoEstoque, false);
+  const saidas = resLincoln.payloadJson.aparelhosSaida as any[];
+  assert.equal(saidas[0].permitidoLancarDiretoNaNota, true);
+  assert.equal(saidas[1].ehAcessorio, true);
+  assert.equal(saidas[1].permitidoLancarDiretoNaNota, true);
+});
