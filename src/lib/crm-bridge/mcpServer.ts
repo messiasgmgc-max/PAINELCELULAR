@@ -19,11 +19,22 @@ import {
 } from '@/lib/crm-bridge/queries';
 import { RegraRodizio, selecionarProximoAgenteRodizio } from '@/lib/crm-bridge/rodizio';
 import { vendaConta } from '@/lib/vendas/situacao';
-import { enviarTextoWhatsApp } from '@/lib/whatsappService';
+import { enviarTextoWhatsApp, formatarTelefoneWhatsApp } from '@/lib/whatsappService';
+import { estaNoEstoque } from '@/lib/estoque/ciclo';
+import { registrarEntradaEstoque } from '@/lib/estoque/movimentacoes';
+import {
+  construirPropostaNotinha,
+  emitirNotinhaVenda,
+  type PropostaNotinha,
+} from '@/app/api/webhook/evolution/notinhaAutomatica';
+import { gerarRelatorioFechamentoDia } from '@/app/api/webhook/evolution/handlers/fechamentoDiaHandler';
+import { listarAparelhosEmprestados } from '@/app/api/webhook/evolution/handlers/aparelhosEmprestadosHandler';
+import { buscarExtratoLojista, buscarFiadoConsolidadoLoja } from '@/app/api/webhook/evolution/fiadoHelper';
+import type { ParsedVenda } from '@/lib/vendas/parseVendaTexto';
 
 export const MCP_SERVER_NAME = 'phonecenter-mcp';
 export const MCP_SERVER_TITLE = 'MCP PhoneCenter';
-export const MCP_SERVER_VERSION = '3.0.0';
+export const MCP_SERVER_VERSION = '4.0.0';
 export const MCP_SUPPORTED_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
 export const MCP_DEFAULT_PROTOCOL = '2025-03-26';
 
@@ -428,6 +439,252 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         telefone: { type: 'string' },
         resumo_atendimento: { type: 'string', description: 'Resumo objetivo do que o cliente quer.' },
       },
+    },
+  },
+  {
+    name: 'emitir_notinha_venda',
+    title: 'Emitir Notinha / Venda Real (ERP)',
+    category: 'acao',
+    description:
+      'Registra uma venda real no PhoneCenter ERP com baixa automática no estoque (ou adição direta se o IMEI válido ainda não estiver cadastrado), gera garantia e link do Recibo Digital PDF. Suporta múltiplos itens e Upgrade (troca) documentado na nota SEM dar entrada no estoque por padrão.',
+    annotations: {
+      title: 'Emitir Notinha / Venda Real (ERP)',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    },
+    inputSchema: {
+      type: 'object',
+      required: ['cliente_nome', 'modelo', 'valor_total'],
+      properties: {
+        cliente_nome: { type: 'string', description: 'Nome completo do cliente.' },
+        cliente_cpf: { type: 'string', description: 'CPF ou CNPJ do cliente (opcional).' },
+        cliente_telefone: { type: 'string', description: 'WhatsApp/telefone do cliente (ex: 31999998888).' },
+        cliente_email: { type: 'string', description: 'E-mail do cliente (opcional).' },
+        cliente_endereco: { type: 'string', description: 'Endereço de entrega completo (opcional).' },
+        modelo: { type: 'string', description: 'Modelo principal vendido (ex: iPhone 17 Pro Max, iPhone 18 Pro Max).' },
+        capacidade: { type: 'string', description: 'Capacidade (ex: 128GB, 256GB, 512GB).' },
+        cor: { type: 'string', description: 'Cor do aparelho (ex: Preto, Azul, Bordô, Laranja).' },
+        imei: { type: 'string', description: 'IMEI completo (15 dígitos) ou final do IMEI / Serial.' },
+        bateria: { type: 'number', description: 'Saúde da bateria em % para seminovos (ex: 91).' },
+        condicao: { type: 'string', enum: ['novo', 'seminovo'], description: 'Condição do aparelho (padrão: novo se sem bateria < 100%).' },
+        itens_extras: {
+          type: 'array',
+          description: 'Itens adicionais na mesma venda (ex: AirPods Pro 3, fonte, película ou segundo aparelho).',
+          items: {
+            type: 'object',
+            required: ['modelo'],
+            properties: {
+              modelo: { type: 'string' },
+              capacidade: { type: 'string' },
+              cor: { type: 'string' },
+              imei: { type: 'string' },
+              valor: { type: 'number' },
+            },
+          },
+        },
+        valor_total: { type: 'number', description: 'Valor total da venda em reais (ex: 7250).' },
+        forma_pagamento: {
+          type: 'string',
+          enum: ['pix', 'cartao_credito', 'cartao_debito', 'dinheiro'],
+          description: 'Forma de pagamento principal (padrão: pix).',
+        },
+        data_venda: { type: 'string', description: 'Data da compra opcional (DD/MM/AAAA ou YYYY-MM-DD; padrão: hoje).' },
+        upgrade_modelo: { type: 'string', description: 'Modelo do aparelho dado como troca/upgrade (opcional).' },
+        upgrade_capacidade: { type: 'string', description: 'Capacidade do aparelho de upgrade (ex: 256GB).' },
+        upgrade_cor: { type: 'string', description: 'Cor do aparelho de upgrade.' },
+        upgrade_imei: { type: 'string', description: 'IMEI/Serial do aparelho de upgrade (opcional).' },
+        upgrade_valor: { type: 'number', description: 'Valor abatido do upgrade em reais (opcional).' },
+        upgrade_observacoes: { type: 'string', description: 'Estado/observações do upgrade (ex: tela trincada, 91% bateria).' },
+        pular_entrada_upgrade_estoque: {
+          type: 'boolean',
+          description: 'Se true (PADRÃO), documenta o upgrade na nota/descrição SEM cadastrar/dar entrada no estoque.',
+        },
+        enviar_whatsapp_cliente: {
+          type: 'boolean',
+          description: 'Se true e cliente_telefone informado, envia o link do Recibo Digital no WhatsApp do cliente.',
+        },
+        vendedor: { type: 'string', description: 'Nome do vendedor (opcional).' },
+      },
+    },
+  },
+  {
+    name: 'cadastrar_aparelho_estoque',
+    title: 'Cadastrar Aparelho no Estoque (ERP)',
+    category: 'acao',
+    description:
+      'Cadastra e dá entrada de um novo aparelho ou acessório no estoque real do PhoneCenter ERP com registro de movimentação.',
+    annotations: {
+      title: 'Cadastrar Aparelho no Estoque (ERP)',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      required: ['modelo'],
+      properties: {
+        modelo: { type: 'string', description: 'Modelo do aparelho (ex: iPhone 16 Pro Max).' },
+        marca: { type: 'string', description: 'Marca (padrão: Apple para iPhone/iPad/MacBook/AirPods).' },
+        capacidade: { type: 'string', description: 'Armazenamento (ex: 128GB, 256GB).' },
+        cor: { type: 'string', description: 'Cor do aparelho.' },
+        imei: { type: 'string', description: 'IMEI ou número de série.' },
+        saude_bateria: { type: 'number', description: 'Saúde da bateria em % (ex: 100, 92).' },
+        custo: { type: 'number', description: 'Preço de custo em reais.' },
+        preco: { type: 'number', description: 'Preço de venda em reais.' },
+        condicao: { type: 'string', enum: ['novo', 'seminovo'], description: 'Condição (padrão: seminovo).' },
+        categoria: { type: 'string', enum: ['aparelho', 'acessorio'], description: 'Categoria (padrão: aparelho).' },
+        observacoes: { type: 'string', description: 'Observações ou detalhes do estado do aparelho.' },
+      },
+    },
+  },
+  {
+    name: 'atualizar_aparelho_estoque',
+    title: 'Atualizar Aparelho no Estoque (ERP)',
+    category: 'acao',
+    description:
+      'Atualiza preço, custo, bateria, cor, capacidade, observações ou status (disponivel, manutencao, reservado, baixa) de um aparelho localizado por IMEI ou ID.',
+    annotations: {
+      title: 'Atualizar Aparelho no Estoque (ERP)',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      required: ['imei_ou_id'],
+      properties: {
+        imei_ou_id: { type: 'string', description: 'ID do aparelho, IMEI completo ou últimos 4+ dígitos do IMEI.' },
+        preco: { type: 'number', description: 'Novo preço de venda.' },
+        custo: { type: 'number', description: 'Novo custo.' },
+        saude_bateria: { type: 'number', description: 'Nova saúde da bateria (%).' },
+        cor: { type: 'string' },
+        capacidade: { type: 'string' },
+        observacoes: { type: 'string' },
+        status: {
+          type: 'string',
+          enum: ['disponivel', 'manutencao', 'reservado', 'baixa'],
+          description: 'Novo status do aparelho no estoque.',
+        },
+      },
+    },
+  },
+  {
+    name: 'fechamento_do_dia',
+    title: 'Fechamento do Dia (ERP)',
+    category: 'consulta',
+    description:
+      'Gera o relatório consolidado de fechamento do dia da loja PhoneCenter (entradas, vendas varejo, atacado, pendentes R$ 0,00 e estoque ativo).',
+    annotations: {
+      title: 'Fechamento do Dia (ERP)',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        data: {
+          type: 'string',
+          description: 'Data desejada: "hoje", "ontem", "DD/MM" ou "DD/MM/AAAA" (padrão: hoje).',
+        },
+      },
+    },
+  },
+  {
+    name: 'cadastrar_cliente',
+    title: 'Cadastrar ou Atualizar Cliente (ERP)',
+    category: 'acao',
+    description:
+      'Cadastra um novo cliente ou atualiza os dados de contato de um cliente existente (busca por CPF, telefone ou nome).',
+    annotations: {
+      title: 'Cadastrar ou Atualizar Cliente (ERP)',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      required: ['nome'],
+      properties: {
+        nome: { type: 'string', description: 'Nome completo do cliente.' },
+        cpf: { type: 'string', description: 'CPF ou CNPJ.' },
+        telefone: { type: 'string', description: 'Telefone / WhatsApp.' },
+        email: { type: 'string', description: 'E-mail.' },
+        endereco: { type: 'string', description: 'Endereço completo.' },
+      },
+    },
+  },
+  {
+    name: 'criar_ordem_servico',
+    title: 'Abrir Ordem de Serviço / OS (ERP)',
+    category: 'acao',
+    description:
+      'Cria uma nova Ordem de Serviço (OS) na assistência técnica da loja PhoneCenter.',
+    annotations: {
+      title: 'Abrir Ordem de Serviço / OS (ERP)',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      required: ['cliente_nome', 'aparelho_modelo', 'defeito'],
+      properties: {
+        cliente_nome: { type: 'string', description: 'Nome do cliente.' },
+        aparelho_modelo: { type: 'string', description: 'Modelo do aparelho (ex: iPhone 14 Pro Max).' },
+        defeito: { type: 'string', description: 'Descrição do defeito relatado.' },
+        valor_mao_de_obra: { type: 'number', description: 'Valor estimado da mão de obra/reparo.' },
+        tecnico: { type: 'string', description: 'Nome do técnico responsável (opcional).' },
+        observacoes: { type: 'string', description: 'Observações adicionais (IMEI, senha, acessórios deixados).' },
+      },
+    },
+  },
+  {
+    name: 'consultar_fiado_atacado',
+    title: 'Consultar Fiado / Atacado (ERP)',
+    category: 'consulta',
+    description:
+      'Consulta o saldo devedor consolidado de lojistas de atacado/fiado ou o extrato detalhado de um lojista específico.',
+    annotations: {
+      title: 'Consultar Fiado / Atacado (ERP)',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        lojista: {
+          type: 'string',
+          description: 'Nome do lojista para extrato detalhado (deixe vazio para listar todos os saldos devedores).',
+        },
+      },
+    },
+  },
+  {
+    name: 'listar_aparelhos_emprestados',
+    title: 'Listar Aparelhos Emprestados (ERP)',
+    category: 'consulta',
+    description:
+      'Lista todos os aparelhos atualmente emprestados pela loja com destinatário, data e IMEI.',
+    annotations: {
+      title: 'Listar Aparelhos Emprestados (ERP)',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {},
     },
   },
 ];
@@ -1001,6 +1258,424 @@ async function executarToolMcp(
         ? `Atendimento direcionado para ${vendedorEscalado} (${setor}).`
         : `Atendimento registrado para a equipe de ${setor}.`,
     };
+  }
+
+  if (toolName === 'emitir_notinha_venda') {
+    const clienteNome = String(args.cliente_nome || '').trim();
+    const modeloPrincipal = String(args.modelo || '').trim();
+    const valorTotal = Number(args.valor_total || 0);
+    if (!clienteNome) throw new Error('cliente_nome é obrigatório.');
+    if (!modeloPrincipal) throw new Error('modelo é obrigatório.');
+    if (!Number.isFinite(valorTotal) || valorTotal <= 0) {
+      throw new Error('valor_total deve ser um número maior que zero.');
+    }
+
+    const formaPagamento = String(args.forma_pagamento || 'pix').trim().toLowerCase();
+    const pularEntradaUpgrade = args.pular_entrada_upgrade_estoque !== false;
+    const enviarWhatsCliente = args.enviar_whatsapp_cliente === true;
+    const vendedor = String(args.vendedor || 'MCP PhoneCenter').trim();
+
+    const itensExtrasRaw = Array.isArray(args.itens_extras) ? args.itens_extras : [];
+    const bateriaNum = args.bateria !== undefined && args.bateria !== null ? Number(args.bateria) : null;
+    const condicaoPrincipal =
+      args.condicao === 'novo' || args.condicao === 'seminovo'
+        ? args.condicao
+        : bateriaNum && bateriaNum < 100
+          ? 'seminovo'
+          : 'novo';
+
+    const aparelhoPrincipal = {
+      marca: /iphone|ipad|macbook|airpods|apple|watch/i.test(modeloPrincipal) ? 'Apple' : 'Outra',
+      modelo: modeloPrincipal,
+      capacidade: args.capacidade ? String(args.capacidade).trim() : '',
+      cor: args.cor ? String(args.cor).trim() : '',
+      imei: args.imei ? String(args.imei).trim() : null,
+      bateria: bateriaNum,
+      condicao: condicaoPrincipal,
+      preco: itensExtrasRaw.length === 0 ? valorTotal : undefined,
+    };
+
+    const listaAparelhos = [
+      aparelhoPrincipal,
+      ...itensExtrasRaw
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object' && (x as any).modelo))
+        .map((x) => ({
+          marca: /iphone|ipad|macbook|airpods|apple|watch/i.test(String(x.modelo)) ? 'Apple' : 'Outra',
+          modelo: String(x.modelo).trim(),
+          capacidade: x.capacidade ? String(x.capacidade).trim() : '',
+          cor: x.cor ? String(x.cor).trim() : '',
+          imei: x.imei ? String(x.imei).trim() : null,
+          condicao: 'novo' as const,
+          preco: x.valor ? Number(x.valor) : undefined,
+        })),
+    ];
+
+    const upgradeModelo = args.upgrade_modelo ? String(args.upgrade_modelo).trim() : '';
+    const isUpgrade = Boolean(upgradeModelo);
+    const tradeInObj = isUpgrade
+      ? {
+          marca: /iphone|ipad|macbook|airpods|apple|watch/i.test(upgradeModelo) ? 'Apple' : 'Outra',
+          modelo: upgradeModelo,
+          capacidade: args.upgrade_capacidade ? String(args.upgrade_capacidade).trim() : '',
+          cor: args.upgrade_cor ? String(args.upgrade_cor).trim() : '',
+          imei: args.upgrade_imei ? String(args.upgrade_imei).trim() : null,
+          valor: args.upgrade_valor ? Number(args.upgrade_valor) : 0,
+          condicao: 'seminovo' as const,
+          observacoes: args.upgrade_observacoes
+            ? String(args.upgrade_observacoes).trim()
+            : 'Recebido como troca (upgrade)',
+        }
+      : null;
+
+    const vendaDetectada: ParsedVenda = {
+      cliente: {
+        nome: clienteNome,
+        cpf: args.cliente_cpf ? String(args.cliente_cpf).trim() : null,
+        telefone: args.cliente_telefone ? String(args.cliente_telefone).trim() : null,
+        email: args.cliente_email ? String(args.cliente_email).trim() : null,
+        enderecoEntrega: args.cliente_endereco ? String(args.cliente_endereco).trim() : null,
+      },
+      aparelho: aparelhoPrincipal,
+      aparelhos: listaAparelhos,
+      valorTotal,
+      formaPagamento,
+      isUpgrade,
+      tradeIn: tradeInObj,
+      tradeIns: tradeInObj ? [tradeInObj] : [],
+      dataVenda: args.data_venda ? String(args.data_venda).trim() : null,
+      dataVendaInformada: Boolean(args.data_venda),
+      vendedor,
+    };
+
+    const { data: apsEstoque } = await supabaseAdmin
+      .from('aparelhos')
+      .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
+      .eq('loja_id', loja.id)
+      .order('ativo', { ascending: false })
+      .order('dataCadastro', { ascending: false })
+      .limit(600);
+
+    const proposta: PropostaNotinha = construirPropostaNotinha({
+      id: `notinha-mcp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      lojaId: loja.id,
+      remoteJid: 'mcp',
+      vendaDetectada,
+      estoque: apsEstoque || [],
+      pushName: vendedor,
+    });
+
+    const itemJaVendido = (proposta.itens || []).find((it) =>
+      /ja consta como vendido|j[aá] vendido/i.test(it.statusEstoque || '')
+    );
+    if (itemJaVendido) {
+      throw new Error(`Emissão bloqueada: ${itemJaVendido.statusEstoque}`);
+    }
+
+    const resEmissao = await emitirNotinhaVenda(
+      supabaseAdmin,
+      loja.id,
+      proposta,
+      vendedor,
+      {
+        pularCadastroTrocaEstoque: pularEntradaUpgrade,
+        somenteEstoqueAtivo: true,
+      }
+    );
+
+    if (!resEmissao.sucesso) {
+      throw new Error(resEmissao.mensagem || 'Não foi possível emitir a notinha.');
+    }
+
+    let whatsappEnviado = false;
+    if (enviarWhatsCliente && resEmissao.linkRecibo && proposta.telefone) {
+      const telFmt = formatarTelefoneWhatsApp(proposta.telefone);
+      if (telFmt && telFmt.length >= 12) {
+        const primeiroNome = clienteNome.split(/\s+/)[0];
+        const msgCli =
+          `Olá, *${primeiroNome}*! 🎉\n` +
+          `Agradecemos pela preferência na *${resEmissao.nomeLoja || loja.nome}*!\n\n` +
+          `Aqui está o seu *Recibo Digital* com os detalhes da compra e o *Termo de Garantia*:\n` +
+          `🔗 ${resEmissao.linkRecibo}`;
+        const env = await enviarTextoWhatsApp(loja.id, telFmt, msgCli).catch(() => ({ success: false }));
+        whatsappEnviado = Boolean(env?.success);
+      }
+    }
+
+    return {
+      sucesso: true,
+      vendaId: resEmissao.vendaId,
+      linkRecibo: resEmissao.linkRecibo || null,
+      loja: resEmissao.nomeLoja || loja.nome,
+      cliente: proposta.clienteNome,
+      modelo: proposta.modelo,
+      imei: proposta.imei || null,
+      valorTotal: proposta.valorTotal,
+      formaPagamento: proposta.formaPagamento,
+      statusEstoque: proposta.statusEstoque,
+      upgradeDocumentadoSemEstoque: Boolean(proposta.isUpgrade && pularEntradaUpgrade),
+      whatsappEnviado,
+      mensagem: resEmissao.mensagem,
+    };
+  }
+
+  if (toolName === 'cadastrar_aparelho_estoque') {
+    const modelo = String(args.modelo || '').trim();
+    if (!modelo) throw new Error('modelo é obrigatório.');
+
+    const imeiLimpo = args.imei ? String(args.imei).trim() : null;
+    if (imeiLimpo) {
+      const { data: dup } = await supabaseAdmin
+        .from('aparelhos')
+        .select('id, modelo, imei, status, ativo')
+        .eq('loja_id', loja.id)
+        .eq('imei', imeiLimpo)
+        .eq('ativo', true)
+        .limit(1)
+        .maybeSingle();
+      if (dup && estaNoEstoque(dup as any)) {
+        throw new Error(`IMEI ${imeiLimpo} já está cadastrado e disponível no estoque (${dup.modelo}).`);
+      }
+    }
+
+    const marca = String(
+      args.marca || (/iphone|ipad|macbook|airpods|apple|watch/i.test(modelo) ? 'Apple' : 'Outra')
+    ).trim();
+    const condicao = args.condicao === 'novo' ? 'novo' : 'seminovo';
+    const categoria = args.categoria === 'acessorio' ? 'acessorio' : 'aparelho';
+    const agora = new Date().toISOString();
+
+    const { data: inserido, error } = await supabaseAdmin
+      .from('aparelhos')
+      .insert({
+        loja_id: loja.id,
+        marca,
+        modelo,
+        capacidade: args.capacidade ? String(args.capacidade).trim() : null,
+        cor: args.cor ? String(args.cor).trim() : null,
+        imei: imeiLimpo,
+        saude_bateria: args.saude_bateria != null ? Number(args.saude_bateria) : null,
+        custo: args.custo != null ? Number(args.custo) : 0,
+        preco: args.preco != null ? Number(args.preco) : 0,
+        condicao,
+        categoria,
+        quantidade: 1,
+        status: 'disponivel',
+        ativo: true,
+        observacoes: args.observacoes ? String(args.observacoes).trim() : null,
+        dataCadastro: agora,
+      })
+      .select('id, marca, modelo, capacidade, cor, imei, saude_bateria, custo, preco, status, condicao, categoria')
+      .single();
+
+    if (error || !inserido) {
+      throw new Error(error?.message || 'Erro ao cadastrar aparelho no estoque.');
+    }
+
+    try {
+      await registrarEntradaEstoque(supabaseAdmin, {
+        aparelhos: [inserido as any],
+        origem: 'mcp_phonecenter' as any,
+        lojaId: loja.id,
+        usuarioNome: 'MCP PhoneCenter',
+        observacao: 'Entrada cadastrada via MCP PhoneCenter',
+      });
+    } catch {
+      // registro de movimentação é auxiliar
+    }
+
+    return {
+      cadastrado: true,
+      loja: loja.nome,
+      aparelho: inserido,
+    };
+  }
+
+  if (toolName === 'atualizar_aparelho_estoque') {
+    const chave = String(args.imei_ou_id || '').trim();
+    if (!chave) throw new Error('imei_ou_id é obrigatório.');
+
+    const { data: candidatos } = await supabaseAdmin
+      .from('aparelhos')
+      .select('id, modelo, capacidade, cor, imei, saude_bateria, custo, preco, status, ativo, observacoes')
+      .eq('loja_id', loja.id)
+      .order('ativo', { ascending: false })
+      .limit(600);
+
+    const digChave = chave.replace(/\D/g, '');
+    const alvo = (candidatos || []).find((a: any) => {
+      if (String(a.id) === chave) return true;
+      const im = String(a.imei || '').trim();
+      if (im && im.toLowerCase() === chave.toLowerCase()) return true;
+      const digIm = im.replace(/\D/g, '');
+      return digChave.length >= 4 && digIm.length >= 4 && digIm.endsWith(digChave);
+    });
+
+    if (!alvo) {
+      throw new Error(`Nenhum aparelho encontrado na loja para "${chave}".`);
+    }
+
+    const patch: Record<string, unknown> = {};
+    if (args.preco != null) patch.preco = Number(args.preco);
+    if (args.custo != null) patch.custo = Number(args.custo);
+    if (args.saude_bateria != null) patch.saude_bateria = Number(args.saude_bateria);
+    if (args.cor != null) patch.cor = String(args.cor).trim();
+    if (args.capacidade != null) patch.capacidade = String(args.capacidade).trim();
+    if (args.observacoes != null) patch.observacoes = String(args.observacoes).trim();
+    if (args.status != null) {
+      const st = String(args.status).trim().toLowerCase();
+      patch.status = st;
+      if (st === 'baixa') patch.ativo = false;
+      else if (st === 'disponivel') patch.ativo = true;
+    }
+
+    if (Object.keys(patch).length === 0) {
+      throw new Error('Informe ao menos um campo para atualizar (preco, custo, saude_bateria, cor, capacidade, observacoes ou status).');
+    }
+
+    const { data: atualizado, error } = await supabaseAdmin
+      .from('aparelhos')
+      .update(patch)
+      .eq('id', alvo.id)
+      .eq('loja_id', loja.id)
+      .select('id, modelo, capacidade, cor, imei, saude_bateria, custo, preco, status, ativo, observacoes')
+      .single();
+
+    if (error || !atualizado) {
+      throw new Error(error?.message || 'Erro ao atualizar aparelho.');
+    }
+
+    return {
+      atualizado: true,
+      aparelho: atualizado,
+    };
+  }
+
+  if (toolName === 'fechamento_do_dia') {
+    const dataArg = String(args.data || 'hoje').trim();
+    const comando = dataArg && dataArg.toLowerCase() !== 'hoje' ? `!fechamento ${dataArg}` : '!fechamento';
+    const relatorio = await gerarRelatorioFechamentoDia(supabaseAdmin, loja.id, loja.nome, comando);
+    return {
+      loja: loja.nome,
+      dataSolicitada: dataArg || 'hoje',
+      relatorio,
+    };
+  }
+
+  if (toolName === 'cadastrar_cliente') {
+    const nome = String(args.nome || '').trim();
+    if (!nome) throw new Error('nome é obrigatório.');
+    const cpf = args.cpf ? String(args.cpf).trim() : null;
+    const telefone = args.telefone ? String(args.telefone).trim() : '';
+    const email = args.email ? String(args.email).trim() : '';
+    const endereco = args.endereco ? String(args.endereco).trim() : null;
+
+    let existente: any = null;
+    if (cpf) {
+      const { data } = await supabaseAdmin
+        .from('clientes')
+        .select('id, nome, cpf, telefone, email, endereco')
+        .eq('loja_id', loja.id)
+        .eq('cpf', cpf)
+        .limit(1)
+        .maybeSingle();
+      existente = data;
+    }
+    if (!existente && telefone.replace(/\D/g, '').length >= 8) {
+      const { data } = await supabaseAdmin
+        .from('clientes')
+        .select('id, nome, cpf, telefone, email, endereco')
+        .eq('loja_id', loja.id)
+        .ilike('telefone', `%${telefone.replace(/\D/g, '').slice(-8)}%`)
+        .limit(1)
+        .maybeSingle();
+      existente = data;
+    }
+
+    if (existente?.id) {
+      const upd: Record<string, unknown> = { nome };
+      if (cpf) upd.cpf = cpf;
+      if (telefone) upd.telefone = telefone;
+      if (email) upd.email = email;
+      if (endereco) upd.endereco = endereco;
+      const { data: atualizado, error } = await supabaseAdmin
+        .from('clientes')
+        .update(upd)
+        .eq('id', existente.id)
+        .select('id, nome, cpf, telefone, email, endereco')
+        .single();
+      if (error) throw new Error(error.message);
+      return { acao: 'atualizado', cliente: atualizado };
+    }
+
+    const { data: criado, error } = await supabaseAdmin
+      .from('clientes')
+      .insert({
+        loja_id: loja.id,
+        nome,
+        cpf,
+        telefone,
+        email,
+        endereco,
+        ativo: true,
+        dataCadastro: new Date().toISOString(),
+      })
+      .select('id, nome, cpf, telefone, email, endereco')
+      .single();
+    if (error) throw new Error(error.message);
+    return { acao: 'criado', cliente: criado };
+  }
+
+  if (toolName === 'criar_ordem_servico') {
+    const clienteNome = String(args.cliente_nome || '').trim();
+    const aparelhoModelo = String(args.aparelho_modelo || '').trim();
+    const defeito = String(args.defeito || '').trim();
+    if (!clienteNome || !aparelhoModelo || !defeito) {
+      throw new Error('cliente_nome, aparelho_modelo e defeito são obrigatórios.');
+    }
+
+    const { data: osCriada, error } = await supabaseAdmin
+      .from('ordens_servico')
+      .insert({
+        loja_id: loja.id,
+        clienteNome,
+        aparelhoModelo,
+        defeito,
+        status: 'aguardando_pecas',
+        tecnico: args.tecnico ? String(args.tecnico).trim() : null,
+        maoDeObra: args.valor_mao_de_obra != null ? Number(args.valor_mao_de_obra) : 0,
+        observacoes: args.observacoes
+          ? String(args.observacoes).trim()
+          : 'OS aberta via MCP PhoneCenter',
+        dataEntrada: new Date().toISOString(),
+        ativo: true,
+      })
+      .select('id, numeroOS, clienteNome, aparelhoModelo, defeito, status, maoDeObra, dataEntrada')
+      .single();
+
+    if (error || !osCriada) {
+      throw new Error(error?.message || 'Erro ao criar Ordem de Serviço.');
+    }
+
+    return {
+      criada: true,
+      loja: loja.nome,
+      ordemServico: osCriada,
+    };
+  }
+
+  if (toolName === 'consultar_fiado_atacado') {
+    const lojista = args.lojista ? String(args.lojista).trim() : '';
+    if (lojista) {
+      const extrato = await buscarExtratoLojista(supabaseAdmin, loja.id, lojista);
+      return { loja: loja.nome, tipo: 'extrato_lojista', lojista, dados: extrato };
+    }
+    const consolidado = await buscarFiadoConsolidadoLoja(supabaseAdmin, loja.id);
+    return { loja: loja.nome, tipo: 'consolidado', dados: consolidado };
+  }
+
+  if (toolName === 'listar_aparelhos_emprestados') {
+    const relatorio = await listarAparelhosEmprestados(supabaseAdmin, loja.id, loja.nome);
+    return { loja: loja.nome, relatorio };
   }
 
   throw Object.assign(new Error(`Tool desconhecida: ${toolName}`), { rpcCode: -32601 });

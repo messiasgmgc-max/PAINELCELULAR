@@ -61,13 +61,26 @@ describe('MCP PhoneCenter — Protocolo, Segurança & Conectores', () => {
     assert.equal(extrairTokenRequest(rQueryApi), 'pc_loja_apiq_123456');
   });
 
-  it('expõe catálogo completo de 15 tools, 3 resources e 3 prompts com annotations válidas', () => {
-    assert.equal(MCP_TOOLS.length, 15);
+  it('expõe catálogo completo de 23 tools (ERP + CRM), 3 resources e 3 prompts com annotations válidas', () => {
+    assert.equal(MCP_TOOLS.length, 23);
     assert.equal(MCP_RESOURCES.length, 3);
     assert.equal(MCP_PROMPTS.length, 3);
 
     const nomes = new Set(MCP_TOOLS.map((t) => t.name));
     assert.equal(nomes.size, MCP_TOOLS.length);
+
+    for (const erpTool of [
+      'emitir_notinha_venda',
+      'cadastrar_aparelho_estoque',
+      'atualizar_aparelho_estoque',
+      'fechamento_do_dia',
+      'cadastrar_cliente',
+      'criar_ordem_servico',
+      'consultar_fiado_atacado',
+      'listar_aparelhos_emprestados',
+    ]) {
+      assert.ok(nomes.has(erpTool), `Tool ERP ausente: ${erpTool}`);
+    }
 
     for (const tool of MCP_TOOLS) {
       assert.equal(typeof tool.description, 'string');
@@ -155,7 +168,7 @@ describe('MCP PhoneCenter — Protocolo, Segurança & Conectores', () => {
       const infoJson = await getInfo.json();
       assert.equal(infoJson.ok, true);
       assert.equal(infoJson.name, 'MCP PhoneCenter');
-      assert.equal(infoJson.toolsCount, 15);
+      assert.equal(infoJson.toolsCount, 23);
       assert.equal(infoJson.authenticated, false);
 
       // POST sem token -> 401
@@ -228,7 +241,7 @@ describe('MCP PhoneCenter — Protocolo, Segurança & Conectores', () => {
       assert.equal(batchRes.status, 200);
       const batchBody = await batchRes.json();
       assert.equal(batchBody.length, 4);
-      assert.equal(batchBody[0].result.tools.length, 15);
+      assert.equal(batchBody[0].result.tools.length, 23);
       assert.equal(batchBody[1].result.resources.length, 3);
       assert.equal(batchBody[2].result.prompts.length, 3);
       assert.match(batchBody[3].result.messages[0].content.text, /7 dias/);
