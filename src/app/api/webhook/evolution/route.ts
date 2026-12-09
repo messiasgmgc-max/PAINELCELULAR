@@ -5847,12 +5847,46 @@ export async function POST(request: Request) {
               });
             }
           } else {
+            const parseValorR = (s: string) => {
+              const limpo = s.trim();
+              if (limpo.includes(',')) return parseFloat(limpo.replace(/\./g, '').replace(',', '.')) || 0;
+              return parseFloat(limpo.replace(/\./g, '')) || 0;
+            };
+            const valoresEncontrados = Array.from(novoUpgrade.matchAll(/R\$\s*([0-9.,]+)/gi))
+              .map((m) => parseValorR(m[1]))
+              .filter((n) => n > 0);
+            const somaValores = valoresEncontrados.reduce((acc, n) => acc + n, 0);
+
+            const textoSemValores = novoUpgrade
+              .replace(/\(\s*R\$\s*[0-9.,]+\s*\)/gi, '')
+              .replace(/R\$\s*[0-9.,]+/gi, '')
+              .replace(/\s+/g, ' ')
+              .trim();
+
+            const partes = textoSemValores
+              .split(/\s+\+\s+/)
+              .map((p) => p.trim())
+              .filter(Boolean);
+
             proposta.isUpgrade = true;
-            proposta.modeloTroca = novoUpgrade;
-            proposta.trocas = [{ modelo: novoUpgrade }];
+            proposta.modeloTroca = textoSemValores || novoUpgrade;
+            if (somaValores > 0) {
+              proposta.valorTroca = somaValores;
+            }
+            proposta.trocas =
+              partes.length > 1
+                ? partes.map((mod, idx) => ({
+                    modelo: mod,
+                    valor: valoresEncontrados.length === partes.length ? valoresEncontrados[idx] : undefined,
+                  }))
+                : [{ modelo: textoSemValores || novoUpgrade, valor: somaValores > 0 ? somaValores : proposta.valorTroca }];
+
             if (Array.isArray(proposta.itens) && proposta.itens.length > 0) {
-              proposta.itens[0].modeloTroca = novoUpgrade;
+              proposta.itens[0].modeloTroca = proposta.modeloTroca;
               proposta.itens[0].capacidadeTroca = undefined;
+              if (somaValores > 0) {
+                proposta.itens[0].valorTroca = somaValores;
+              }
             }
           }
           sincronizarResumoPropostaMultiItens(proposta);

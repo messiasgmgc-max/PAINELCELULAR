@@ -384,59 +384,109 @@ export function sanitizarECompletarVendaParsed(
     let corTroca = '';
     let imeiTroca: string | null = null;
 
-    if (textoTrocaMatch && conteudoTrocaValido) {
-      const linhaTroca = conteudoTrocaValido;
-      // Valor da troca se houver explícito com R$
-      const valMatch = linhaTroca.match(/R\$\s*([0-9.,]+)/i);
+    const parsearTrechoTroca = (trecho: string): ParsedTradeIn => {
+      let valor = 0;
+      const valMatch = trecho.match(/R\$\s*([0-9.,]+)/i);
       if (valMatch) {
-        valorTroca = parseFloat(valMatch[1].replace(/\./g, '').replace(',', '.'));
+        valor = parseFloat(valMatch[1].replace(/\./g, '').replace(',', '.')) || 0;
       }
 
-      // Capacidade da troca
-      const capMatch = linhaTroca.match(/\b(\d+\s*(?:GB|TB|G))\b/i);
+      let capacidade = '';
+      const capMatch = trecho.match(/\b(\d+\s*(?:GB|TB|G))\b/i);
       if (capMatch) {
-        capTroca = capMatch[1].replace(/\s+/g, '').toUpperCase().replace(/(\d+)G$/i, '$1GB');
+        capacidade = capMatch[1].replace(/\s+/g, '').toUpperCase().replace(/(\d+)G$/i, '$1GB');
       }
 
-      // IMEI da troca (explícito, 14-16 dígitos, ou últimos 4 dígitos ao final da linha ex: "laranja 3219")
+      let bateria: number | null = null;
+      const batMatch = trecho.match(/\b(100|[5-9]\d)\s*%/);
+      if (batMatch) {
+        bateria = parseInt(batMatch[1], 10);
+      }
+
+      let imei: string | null = null;
       const imeiMatchTroca =
-        linhaTroca.match(/(?:imei|final|serial)\s*[:=-]?\s*#?(\d{4,16})\b/i) ||
-        linhaTroca.match(/\b(\d{14,16})\b/) ||
-        linhaTroca.match(/\s(\d{4})\s*$/);
+        trecho.match(/(?:imei|final|serial)\s*[:=-]?\s*#?(\d{4,16})\b/i) ||
+        trecho.match(/\b(\d{14,16})\b/) ||
+        trecho.match(/\s(\d{4})\s*$/);
       if (imeiMatchTroca) {
-        imeiTroca = imeiMatchTroca[1].trim();
+        imei = imeiMatchTroca[1].trim();
       }
 
-      // Cor da troca (ex: "laranja", "preto", "desert")
-      corTroca = extrairCorDeTexto(linhaTroca) || '';
+      const cor = extrairCorDeTexto(trecho) || '';
 
-      // Modelo da troca: remove capacidade, cor, IMEI e valores explícitos com R$
       const coresTrocaRemover = [
-        corTroca,
+        cor,
         'desert', 'deserto', 'natural', 'titanium', 'titânio', 'titanio', 'preto', 'preta', 'branco', 'branca',
         'azul', 'dourado', 'dourada', 'rosa', 'verde', 'roxo', 'cinza', 'grafite', 'silver', 'prata', 'gold',
         'black', 'white', 'blue', 'laranja', 'orange', 'coral', 'vermelho', 'vermelha', 'red', 'amarelo', 'bord[oô]', 'bordo', 'vinho'
       ].filter(Boolean).join('|');
 
-      let modLimpo = linhaTroca
-        .replace(/\b(\d+\s*(?:GB|TB|G))\b/gi, '')
+      const modLimpo = trecho
+        .replace(/\(\s*R\$\s*[0-9.,]+\s*\)/gi, '')
         .replace(/R\$\s*[0-9.,]+/gi, '')
+        .replace(/\b(\d+\s*(?:GB|TB|G))\b/gi, '')
+        .replace(/\b(?:bateria\s*)?(100|[5-9]\d)\s*%/gi, '')
         .replace(/(?:imei|final|serial)\s*[:=-]?\s*#?\d{4,16}\b/gi, '')
         .replace(/\b\d{14,16}\b/g, '')
-        .replace(imeiTroca ? new RegExp(`\\b${imeiTroca}\\b`, 'g') : /(?!)/, '')
+        .replace(imei ? new RegExp(`\\b${imei}\\b`, 'g') : /(?!)/, '')
         .replace(new RegExp(`\\b(?:${coresTrocaRemover})\\b`, 'gi'), '')
         .replace(/(?:por|de|valor|entrada)\s*[:=]?\s*/gi, '')
-        .replace(/[•_]/g, ' ')
+        .replace(/[()•_]/g, ' ')
         .replace(/^\s*-\s*/, '')
         .replace(/\s+/g, ' ')
         .trim();
 
-      if (modLimpo) {
-        modeloTrocaExtraido = normalizarNomeModelo(modLimpo);
-      }
-    }
+      const modeloFinal = modLimpo ? normalizarNomeModelo(modLimpo) : 'Aparelho na Troca';
+      return {
+        marca: inferirMarcaPorModelo(modeloFinal, 'Apple'),
+        modelo: modeloFinal,
+        capacidade: capacidade || '',
+        cor,
+        imei,
+        bateria,
+        valor,
+        condicao: 'seminovo',
+        observacoes: 'Recebido como troca (upgrade) no pedido',
+      };
+    };
 
-    if (!result.tradeIn || !result.tradeIn.modelo) {
+    if (textoTrocaMatch && conteudoTrocaValido) {
+      const linhaTroca = conteudoTrocaValido;
+      const partesTroca = linhaTroca
+        .split(/\s+\+\s+/)
+        .map((p) => p.trim())
+        .filter((p) => p.length >= 2 && /[a-zA-Z]/.test(p));
+
+      if (partesTroca.length > 1) {
+        const listaMulti = partesTroca.map(parsearTrechoTroca);
+        result.tradeIns = listaMulti;
+        result.tradeIn = listaMulti[0];
+      } else {
+        const unico = parsearTrechoTroca(linhaTroca);
+        modeloTrocaExtraido = unico.modelo;
+        valorTroca = unico.valor;
+        capTroca = unico.capacidade;
+        corTroca = unico.cor;
+        imeiTroca = unico.imei;
+
+        if (!result.tradeIn || !result.tradeIn.modelo) {
+          result.tradeIn = {
+            ...unico,
+            capacidade: unico.capacidade || '128GB',
+            valor: unico.valor || (result.tradeIn?.valor ?? 0),
+          };
+        } else {
+          if (modeloTrocaExtraido && (!result.tradeIn.modelo || result.tradeIn.modelo === 'Aparelho na Troca')) {
+            result.tradeIn.modelo = modeloTrocaExtraido;
+          }
+          if (!result.tradeIn.cor && corTroca) result.tradeIn.cor = corTroca;
+          if (!result.tradeIn.imei && imeiTroca) result.tradeIn.imei = imeiTroca;
+          if (!result.tradeIn.capacidade && capTroca) result.tradeIn.capacidade = capTroca;
+          if (!result.tradeIn.valor && valorTroca) result.tradeIn.valor = valorTroca;
+          result.tradeIn.marca = inferirMarcaPorModelo(result.tradeIn.modelo, result.tradeIn.marca || 'Apple');
+        }
+      }
+    } else if (!result.tradeIn || !result.tradeIn.modelo) {
       result.tradeIn = {
         marca: inferirMarcaPorModelo(modeloTrocaExtraido, 'Apple'),
         modelo: modeloTrocaExtraido || 'Aparelho na Troca',
@@ -448,14 +498,6 @@ export function sanitizarECompletarVendaParsed(
         condicao: 'seminovo',
         observacoes: 'Recebido como troca (upgrade) no pedido',
       };
-    } else {
-      if (modeloTrocaExtraido && (!result.tradeIn.modelo || result.tradeIn.modelo === 'Aparelho na Troca')) {
-        result.tradeIn.modelo = modeloTrocaExtraido;
-      }
-      if (!result.tradeIn.cor && corTroca) result.tradeIn.cor = corTroca;
-      if (!result.tradeIn.imei && imeiTroca) result.tradeIn.imei = imeiTroca;
-      if (!result.tradeIn.capacidade && capTroca) result.tradeIn.capacidade = capTroca;
-      result.tradeIn.marca = inferirMarcaPorModelo(result.tradeIn.modelo, result.tradeIn.marca || 'Apple');
     }
   }
 
