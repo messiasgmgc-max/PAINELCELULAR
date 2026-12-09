@@ -1899,6 +1899,81 @@ interface MensagemHistoricoEvolution {
 }
 
 // ── AUXILIAR: Buscar Mensagem Antiga no Histórico da Evolution API (/chat/findMessages) ──
+async function buscarFotosVizinhasHistoricoEvolution(
+  instanceName: string,
+  remoteJid: string,
+  messageIdAlvo: string,
+  timestampRefMs?: number,
+  janelaSegundos = 300
+): Promise<Array<{ id: string; rawMessage: any; mimeType: string; diffSeg: number }>> {
+  if (!EVOLUTION_URL || !EVOLUTION_API_KEY || !remoteJid) return [];
+  const targetInstance = instanceName || DEFAULT_INSTANCE;
+  const endpoint = `${EVOLUTION_URL}/chat/findMessages/${targetInstance}`;
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      signal: AbortSignal.timeout(12000),
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: EVOLUTION_API_KEY,
+      },
+      body: JSON.stringify({ where: { key: { remoteJid } }, limit: 50 }),
+    });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => null);
+    const recordsRaw =
+      data?.messages?.records || data?.messages || data?.records || data?.data || data;
+    const records: any[] = Array.isArray(recordsRaw) ? recordsRaw : [];
+    if (records.length === 0) return [];
+
+    const extrairTsSeg = (r: any): number => {
+      const raw = Number(r?.messageTimestamp || r?.timestamp || 0);
+      if (!raw) return 0;
+      return raw > 1e12 ? Math.floor(raw / 1000) : raw;
+    };
+
+    const alvo = records.find((r) => r?.key?.id === messageIdAlvo || r?.id === messageIdAlvo);
+    const tsAlvoSeg =
+      (alvo ? extrairTsSeg(alvo) : 0) ||
+      (timestampRefMs ? Math.floor(timestampRefMs / 1000) : 0);
+    if (!tsAlvoSeg) return [];
+
+    const candidatas: Array<{ id: string; rawMessage: any; mimeType: string; diffSeg: number }> = [];
+    for (const r of records) {
+      const rid = String(r?.key?.id || r?.id || '').trim();
+      if (!rid || rid === messageIdAlvo) continue;
+      const msg = r?.message || {};
+      const unwrapped =
+        msg.ephemeralMessage?.message ||
+        msg.viewOnceMessage?.message ||
+        msg.viewOnceMessageV2?.message ||
+        msg;
+      const imgObj = unwrapped?.imageMessage || r?.imageMessage || null;
+      const ehImagem = Boolean(imgObj || r?.messageType === 'imageMessage');
+      if (!ehImagem) continue;
+
+      const tsSeg = extrairTsSeg(r);
+      if (!tsSeg) continue;
+      const diffSeg = Math.abs(tsSeg - tsAlvoSeg);
+      if (diffSeg <= janelaSegundos) {
+        candidatas.push({
+          id: rid,
+          rawMessage: r,
+          mimeType: String(imgObj?.mimetype || 'image/jpeg'),
+          diffSeg,
+        });
+      }
+    }
+
+    candidatas.sort((a, b) => a.diffSeg - b.diffSeg);
+    return candidatas.slice(0, 2);
+  } catch (err) {
+    console.warn('⚠️ [Reação 🧾] Falha ao buscar fotos vizinhas no histórico:', err);
+    return [];
+  }
+}
+
 async function buscarMensagemHistoricoEvolution(
   instanceName: string,
   remoteJid: string,
@@ -3970,6 +4045,72 @@ export async function POST(request: Request) {
 
             if (fotoRecenteChat) {
               fotosParaProposta.push(fotoRecenteChat);
+            }
+          }
+
+          // Fallback histórico: quando a reação 🧾 ocorre horas depois em um formulário de texto,
+          // busca fotos de etiqueta/IMEI enviadas até 5 min antes/depois da mensagem reagida no mesmo chat/grupo.
+          if (fotosParaProposta.length === 0 && remoteJidOriginal) {
+            const fotosVizinhas = await buscarFotosVizinhasHistoricoEvolution(
+              instanceName,
+              remoteJidOriginal,
+              idMensagemReagida,
+              snapshot?.timestamp,
+              300
+            );
+            for (const fv of fotosVizinhas) {
+              const snapFoto = await buscarSnapshotMensagemWebhook(supabase, remoteJidOriginal, fv.id);
+              if (snapFoto?.foto && (snapFoto.foto.imei || snapFoto.foto.modelo)) {
+                fotosParaProposta.push(snapFoto.foto);
+                continue;
+              }
+              try {
+                const mediaViz = await buscarMidiaBase64Evolution(
+                  instanceName,
+                  fv.id,
+                  fv.rawMessage,
+                  remoteJidOriginal,
+                  fv.mimeType
+                );
+                if (!mediaViz?.base64) continue;
+                const visionViz = await processImageVision(
+                  mediaViz.base64,
+                  mediaViz.mimetype || fv.mimeType
+                );
+                if (!visionViz) continue;
+                const imeiViz = visionViz.imei ? String(visionViz.imei).replace(/\D/g, '') : null;
+                const modeloViz = visionViz.modelo ? String(visionViz.modelo).trim() : null;
+                if (imeiViz || modeloViz) {
+                  const fotoObj: FotoRecenteCache = {
+                    imei: imeiViz,
+                    modelo: modeloViz,
+                    capacidade: visionViz.capacidade ? String(visionViz.capacidade).trim() : null,
+                    cor: visionViz.cor ? String(visionViz.cor).trim() : null,
+                    bateria: visionViz.saude_bateria ? Number(visionViz.saude_bateria) : null,
+                    pushName: pushNameOrigem,
+                    timestamp: Date.now(),
+                  };
+                  fotosParaProposta.push(fotoObj);
+                  void salvarSnapshotMensagemWebhook(
+                    supabase,
+                    remoteJidOriginal,
+                    fv.id,
+                    {
+                      texto: '',
+                      hasImage: true,
+                      foto: fotoObj,
+                      pushName: pushNameOrigem,
+                      authorPhone: authorOrigem,
+                      participant: participantOrigem,
+                      fromMe: Boolean(fv.rawMessage?.key?.fromMe),
+                      timestamp: Date.now(),
+                    },
+                    lojaEfetivaId
+                  );
+                }
+              } catch (vizErr) {
+                console.warn('⚠️ [Reação 🧾] Erro no OCR da foto vizinha:', vizErr);
+              }
             }
           }
 
