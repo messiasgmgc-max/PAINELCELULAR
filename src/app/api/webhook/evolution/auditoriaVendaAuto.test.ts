@@ -1,0 +1,262 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  construirDescricaoVendaComUpgrade,
+  executarDuplaChecagemVendaAuto,
+  interpretarComandoProcessarAuto,
+  mapearReacoesDoHistoricoEvolution,
+  obterDataBrasiliaDeTimestamp,
+  type ChamadorAuditoriaIA,
+} from './auditoriaVendaAuto';
+import {
+  construirPropostaNotinha,
+  detectarFormularioOuPedidoVenda,
+  type AparelhoEstoqueConsulta,
+} from './notinhaAutomatica';
+
+const iaAprovaMock: ChamadorAuditoriaIA = async () => ({
+  rawText: JSON.stringify({
+    aprovado: true,
+    motivos: [],
+    observacaoAuditoria: 'Todos os dados conferidos com estoque e mensagem original.',
+  }),
+  modeloUsado: 'gemini-mock',
+});
+
+const iaReprovaMock: ChamadorAuditoriaIA = async () => ({
+  rawText: JSON.stringify({
+    aprovado: false,
+    motivos: ['Modelo da nota diverge da foto/estoque'],
+    observacaoAuditoria: 'Conflito detectado na conferência cruzada.',
+  }),
+  modeloUsado: 'gemini-mock',
+});
+
+const iaIndisponivelMock: ChamadorAuditoriaIA = async () => null;
+
+const estoqueBase: AparelhoEstoqueConsulta[] = [
+  {
+    id: 'ap-1',
+    modelo: 'iPhone 17 Pro Max',
+    capacidade: '256GB',
+    cor: 'Laranja',
+    imei: '351234567890123',
+    status: 'disponivel',
+    ativo: true,
+    custo: 5900,
+    preco: 7250,
+  },
+  {
+    id: 'ap-vendido',
+    modelo: 'iPhone 16 Pro Max',
+    capacidade: '256GB',
+    cor: 'Preto',
+    imei: '359999999999999',
+    status: 'vendido',
+    ativo: false,
+    data_saida: '2026-12-08T12:00:00Z',
+    cliente: 'Cliente Antigo',
+  },
+  {
+    id: 'ap-dup-1',
+    modelo: 'iPhone 17 Air',
+    capacidade: '256GB',
+    cor: 'Preto',
+    imei: '351111111111111',
+    status: 'disponivel',
+    ativo: true,
+  },
+  {
+    id: 'ap-dup-2',
+    modelo: 'iPhone 17 Air',
+    capacidade: '256GB',
+    cor: 'Preto',
+    imei: '352222222222222',
+    status: 'disponivel',
+    ativo: true,
+  },
+];
+
+test('dupla checagem aprova venda com upgrade, documenta na descricao e proibe entrada no estoque', async () => {
+  const texto = `Para finalizar seu pedido, preencha os dados abaixo 👇
+Nome completo: Francislene Moreira Lopes
+CPF: 134.806.597-67
+Telefone / WhatsApp: 31999855738
+E-mail: francislenemoreiralopes@gmail.com
+Valor total: R$7250,00
+Forma de pagamento:
+(X) Pix R$3950,00
+( X ) Upgrade - Modelo: iPhone 16 128gb (3300)
+Modelo: iPhone 17 pro max 256gb laranja
+IMEI: 351234567890123`;
+
+  const venda = detectarFormularioOuPedidoVenda(texto);
+  assert.ok(venda);
+
+  const proposta = construirPropostaNotinha({
+    id: 'test-1',
+    vendaDetectada: venda,
+    estoque: estoqueBase,
+  });
+
+  const res = await executarDuplaChecagemVendaAuto({
+    textoOriginal: texto,
+    proposta,
+    vendaDetectada: venda,
+    estoque: estoqueBase,
+    chamarIA: iaAprovaMock,
+  });
+
+  assert.equal(res.aprovado, true, `Motivos inesperados: ${res.motivos.join('; ')}`);
+  assert.equal(res.motivos.length, 0);
+  assert.match(res.descricaoVendaComUpgrade, /Upgrade \(sem entrada no estoque\):/i);
+  assert.match(res.descricaoVendaComUpgrade, /iPhone 16/i);
+  assert.match(res.descricaoVendaComUpgrade, /3\.300,00/);
+  assert.equal((res.payloadJson.upgrade as any).darEntradaNoEstoque, false);
+});
+
+test('reprova com 🚨 quando aparelho esta sem estoque, ja vendido ou ambiguo', async () => {
+  // 1. Já vendido
+  const textoVendido = `Nome completo: Joao da Silva
+CPF: 123.456.789-01
+Telefone: 31999855738
+E-mail: joao@gmail.com
+Valor total: R$6500,00
+(X) Pix
+Modelo: iPhone 16 Pro Max 256gb Preto
+IMEI: 359999999999999`;
+
+  const vendaVendido = detectarFormularioOuPedidoVenda(textoVendido)!;
+  const propVendido = construirPropostaNotinha({ vendaDetectada: vendaVendido, estoque: estoqueBase });
+  const resVendido = await executarDuplaChecagemVendaAuto({
+    textoOriginal: textoVendido,
+    proposta: propVendido,
+    estoque: estoqueBase,
+    chamarIA: iaAprovaMock,
+  });
+  assert.equal(resVendido.aprovado, false);
+  assert.ok(resVendido.motivos.some((m) => /indispon[íi]vel|vendido/i.test(m)));
+
+  // 2. Ambíguo (2 aparelhos iguais sem IMEI)
+  const textoAmbiguo = `Nome completo: Sabrina Alves
+CPF: 103.218.896-06
+Telefone / WhatsApp: 31997841895
+E-mail: sabrina@hotmail.com
+Valor total: R$4850,00
+Forma de pagamento:
+(X) Dinheiro
+Modelo: iPhone 17 Air 256gb Preto`;
+
+  const vendaAmb = detectarFormularioOuPedidoVenda(textoAmbiguo)!;
+  const propAmb = construirPropostaNotinha({ vendaDetectada: vendaAmb, estoque: estoqueBase });
+  const resAmb = await executarDuplaChecagemVendaAuto({
+    textoOriginal: textoAmbiguo,
+    proposta: propAmb,
+    estoque: estoqueBase,
+    chamarIA: iaAprovaMock,
+  });
+  assert.equal(resAmb.aprovado, false);
+  assert.ok(resAmb.motivos.some((m) => /n[aã]o vinculado|existem 2 aparelhos/i.test(m)));
+});
+
+test('reprova com 🚨 quando ha erro de digitacao no email, telefone incompleto ou soma financeira divergente', async () => {
+  const textoErro = `Nome completo: Renata Kely da Silva
+CPF: 09365728681
+Telefone / WhatsApp: 3199917
+E-mail: natybrrodrigues05@gmail com
+Valor total: R$7250,00
+(X) Pix R$5000,00
+(X) Upgrade - Modelo: iPhone 16 128gb (3300)
+Modelo: iPhone 17 pro max 256gb laranja
+IMEI: 351234567890123`;
+
+  const venda = detectarFormularioOuPedidoVenda(textoErro)!;
+  const proposta = construirPropostaNotinha({ vendaDetectada: venda, estoque: estoqueBase });
+  const res = await executarDuplaChecagemVendaAuto({
+    textoOriginal: textoErro,
+    proposta,
+    estoque: estoqueBase,
+    chamarIA: iaAprovaMock,
+  });
+
+  assert.equal(res.aprovado, false);
+  assert.ok(res.motivos.some((m) => /telefone incompleto/i.test(m)));
+  assert.ok(res.motivos.some((m) => /e-mail com erro/i.test(m)));
+  assert.ok(res.motivos.some((m) => /inconsist[êe]ncia financeira/i.test(m)));
+});
+
+test('reprova com 🚨 quando a IA (Passo 2) reprova ou esta indisponivel (fail-closed)', async () => {
+  const textoValido = `Nome completo: Francislene Moreira Lopes
+CPF: 134.806.597-67
+Telefone / WhatsApp: 31999855738
+E-mail: francislenemoreiralopes@gmail.com
+Valor total: R$7250,00
+(X) Pix
+Modelo: iPhone 17 pro max 256gb laranja
+IMEI: 351234567890123`;
+
+  const venda = detectarFormularioOuPedidoVenda(textoValido)!;
+  const proposta = construirPropostaNotinha({ vendaDetectada: venda, estoque: estoqueBase });
+
+  const resReprovada = await executarDuplaChecagemVendaAuto({
+    textoOriginal: textoValido,
+    proposta,
+    estoque: estoqueBase,
+    chamarIA: iaReprovaMock,
+  });
+  assert.equal(resReprovada.aprovado, false);
+  assert.ok(resReprovada.motivos.some((m) => /diverge/i.test(m)));
+
+  const resSemIA = await executarDuplaChecagemVendaAuto({
+    textoOriginal: textoValido,
+    proposta,
+    estoque: estoqueBase,
+    chamarIA: iaIndisponivelMock,
+  });
+  assert.equal(resSemIA.aprovado, false);
+  assert.ok(resSemIA.motivos.some((m) => /indispon[íi]vel/i.test(m)));
+});
+
+test('mapeia reacoes ✅ e 🚨 do historico Evolution e interpreta comando !processar por data', () => {
+  const records = [
+    { key: { id: 'MSG-1' }, reactions: [{ text: '✅' }] },
+    { key: { id: 'MSG-2' } },
+    { key: { id: 'REACT-99' }, message: { reactionMessage: { key: { id: 'MSG-2' }, text: '🚨' } } },
+    { key: { id: 'MSG-3' } },
+  ];
+
+  const mapa = mapearReacoesDoHistoricoEvolution(records);
+  assert.equal(mapa.get('MSG-1')?.has('done'), true);
+  assert.equal(mapa.get('MSG-2')?.has('urgencia'), true);
+  assert.equal(mapa.has('MSG-3'), false);
+
+  const refDate = new Date('2026-12-09T15:00:00Z'); // 12:00 BRT em 09/12/2026
+  assert.equal(obterDataBrasiliaDeTimestamp(refDate), '2026-12-09');
+
+  const cmdHoje = interpretarComandoProcessarAuto('!processar', refDate);
+  assert.deepEqual(cmdHoje, { dataIso: '2026-12-09', labelData: 'hoje (09/12/2026)', simular: false });
+
+  const cmdOntemSim = interpretarComandoProcessarAuto('!processar ontem simular', refDate);
+  assert.deepEqual(cmdOntemSim, { dataIso: '2026-12-08', labelData: 'ontem (08/12/2026)', simular: true });
+
+  const cmdData = interpretarComandoProcessarAuto('!processar 07/12', refDate);
+  assert.deepEqual(cmdData, { dataIso: '2026-12-07', labelData: '07/12/2026', simular: false });
+
+  // Construção de descrição sem upgrade
+  const descSimples = construirDescricaoVendaComUpgrade(
+    {
+      id: 'p1',
+      lojaId: 'l1',
+      remoteJid: 'g1',
+      clienteNome: 'Maria',
+      modelo: 'iPhone 17',
+      valorTotal: 5000,
+      formaPagamento: 'pix',
+      isUpgrade: false,
+      statusEstoque: 'ok',
+      criadoEm: Date.now(),
+    },
+    true
+  );
+  assert.equal(descSimples, 'Venda WhatsApp - iPhone 17 para Maria');
+});

@@ -2146,7 +2146,11 @@ export async function emitirNotinhaVenda(
   lojaId: string,
   proposta: PropostaNotinha,
   usuarioNome: string = 'Bot WhatsApp',
-  opcoes?: { pularCadastroTrocaEstoque?: boolean }
+  opcoes?: {
+    pularCadastroTrocaEstoque?: boolean;
+    somenteEstoqueAtivo?: boolean;
+    descricaoCustomizada?: string;
+  }
 ): Promise<{
   sucesso: boolean;
   mensagem: string;
@@ -2159,6 +2163,7 @@ export async function emitirNotinhaVenda(
 }> {
   try {
     const pularTrocaEstoque = Boolean(opcoes?.pularCadastroTrocaEstoque);
+    const somenteEstoqueAtivo = Boolean(opcoes?.somenteEstoqueAtivo);
     const agora = new Date().toISOString();
     const dataVendaResolvida = resolverDataPagamentoProposta(proposta.dataVenda);
     const dataPagamentoIso = dataVendaResolvida.dataPagamentoIso;
@@ -2166,7 +2171,43 @@ export async function emitirNotinhaVenda(
       sanitizarVendedorPublico(usuarioNome) ||
       sanitizarVendedorPublico(proposta.vendedor) ||
       'Atendimento';
-    const descricao = `Venda WhatsApp - ${proposta.modelo} para ${proposta.clienteNome}`;
+
+    let descricao =
+      opcoes?.descricaoCustomizada?.trim() ||
+      `Venda WhatsApp - ${proposta.modelo} para ${proposta.clienteNome}`;
+
+    if (!opcoes?.descricaoCustomizada && proposta.isUpgrade) {
+      const trocasDesc: TrocaPropostaNotinha[] =
+        Array.isArray(proposta.trocas) && proposta.trocas.length > 0
+          ? proposta.trocas
+          : proposta.modeloTroca
+          ? [{ modelo: proposta.modeloTroca, imei: proposta.imeiTroca || undefined, valor: proposta.valorTroca || 0 }]
+          : [];
+      const detalhesUpgrade = trocasDesc
+        .map((tr) =>
+          [
+            tr.modelo,
+            tr.capacidade || null,
+            tr.cor || null,
+            tr.imei ? `IMEI/Serial: ${tr.imei}` : null,
+            tr.bateria ? `Bateria: ${tr.bateria}%` : null,
+            tr.observacoes && !/^recebido como troca/i.test(tr.observacoes.trim())
+              ? `Estado: ${tr.observacoes.trim()}`
+              : null,
+            tr.valor && Number(tr.valor) > 0
+              ? `Abatimento: R$ ${Number(tr.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' | ')
+        )
+        .filter(Boolean)
+        .join(' ; ');
+      if (detalhesUpgrade) {
+        const tagUpgrade = pularTrocaEstoque ? 'Upgrade (sem entrada no estoque)' : 'Upgrade';
+        descricao = `${descricao} | ${tagUpgrade}: ${detalhesUpgrade}`;
+      }
+    }
 
     // 0. Carrega os dados oficiais da loja (nome, CNPJ, telefone, endereço, logo, assinatura e dias de garantia)
     const COLUNAS_LOJA_PDF =
@@ -2418,9 +2459,9 @@ export async function emitirNotinhaVenda(
     const resultado = await registrarVendaAtomica(supabase, {
       venda: registroVenda,
       aparelhoIds,
-      // A emissão pelo bot só ocorre após confirmação explícita do usuário na prévia (que já avisa se o IMEI consta como vendido),
-      // portanto autorizamos a emissão mesmo para aparelhos já baixados/vendidos anteriormente.
-      permitirForaDoEstoque: aparelhoIds,
+      // No modo manual (após confirmação humana), autorizamos emissão mesmo para aparelhos já baixados.
+      // No modo automático (`somenteEstoqueAtivo: true`), travamos estritamente no estoque ativo.
+      permitirForaDoEstoque: somenteEstoqueAtivo ? [] : aparelhoIds,
       camposAparelho,
       tradeIn: tradeInPayload,
       origem: 'whatsapp_notinha_automatica',

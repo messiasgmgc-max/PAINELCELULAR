@@ -1,0 +1,777 @@
+import { MODELOS_GEMINI, MODELOS_GROQ, TIMEOUT_IA_MS, SEM_THINKING } from './modelosIA';
+import { estaNoEstoque } from '@/lib/estoque/ciclo';
+import { limparNomeModelo, type AparelhoEstoqueConsulta, type PropostaNotinha, type TrocaPropostaNotinha } from './notinhaAutomatica';
+import type { ParsedVenda } from '@/lib/vendas/parseVendaTexto';
+
+export interface AuditoriaIAResposta {
+  aprovado: boolean;
+  motivos: string[];
+  observacaoAuditoria?: string;
+  modeloUsado?: string;
+}
+
+export interface ResultadoAuditoriaVendaAuto {
+  aprovado: boolean;
+  motivos: string[];
+  payloadJson: Record<string, unknown>;
+  descricaoVendaComUpgrade: string;
+  modeloIAUsado?: string;
+  resumoAuditoria?: string;
+}
+
+export type ChamadorAuditoriaIA = (
+  promptSistema: string,
+  promptUsuario: string
+) => Promise<{ rawText: string; modeloUsado: string } | null>;
+
+const digitos = (v?: string | number | null): string => String(v ?? '').replace(/\D/g, '');
+
+function normalizarModeloComparacao(str?: string | null): string {
+  return limparNomeModelo(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\b(apple|xiaomi|samsung|motorola|realme)\b/gi, '')
+    .replace(/[^a-z0-9]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function obterListaTrocasProposta(proposta: PropostaNotinha): TrocaPropostaNotinha[] {
+  if (Array.isArray(proposta.trocas) && proposta.trocas.length > 0) {
+    return proposta.trocas;
+  }
+  if (proposta.isUpgrade && proposta.modeloTroca) {
+    return [
+      {
+        modelo: proposta.modeloTroca,
+        imei: proposta.imeiTroca || undefined,
+        valor: proposta.valorTroca || 0,
+      },
+    ];
+  }
+  return [];
+}
+
+/**
+ * Monta a descrição da venda garantindo que todos os detalhes do(s) aparelho(s)
+ * de upgrade fiquem documentados na venda, sem dar entrada no estoque quando
+ * `pularTrocaEstoque` estiver ativo.
+ */
+export function construirDescricaoVendaComUpgrade(
+  proposta: PropostaNotinha,
+  pularTrocaEstoque: boolean
+): string {
+  const base = `Venda WhatsApp - ${proposta.modelo} para ${proposta.clienteNome}`;
+  const listaTrocas = obterListaTrocasProposta(proposta);
+  if (!proposta.isUpgrade || listaTrocas.length === 0) {
+    return base;
+  }
+
+  const detalhes = listaTrocas
+    .map((tr) => {
+      const partes = [
+        tr.modelo,
+        tr.capacidade || null,
+        tr.cor || null,
+        tr.imei ? `IMEI/Serial: ${tr.imei}` : null,
+        tr.bateria ? `Bateria: ${tr.bateria}%` : null,
+        tr.observacoes && !/^recebido como troca/i.test(tr.observacoes.trim())
+          ? `Estado: ${tr.observacoes.trim()}`
+          : null,
+        tr.valor && Number(tr.valor) > 0
+          ? `Abatimento: R$ ${Number(tr.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+          : null,
+      ].filter(Boolean);
+      return partes.join(' | ');
+    })
+    .filter(Boolean)
+    .join(' ; ');
+
+  if (!detalhes) return base;
+  const tag = pularTrocaEstoque ? 'Upgrade (sem entrada no estoque)' : 'Upgrade';
+  return `${base} | ${tag}: ${detalhes}`;
+}
+
+function extrairEmailBrutoDoTexto(textoOriginal: string): string | null {
+  const m = textoOriginal.match(/(?:e-?mail)\s*:\s*([^\n\r]+)/i);
+  if (m && m[1]) {
+    const limpo = m[1].replace(/[•⁠]/g, '').trim();
+    if (limpo && !/^[-_]+$/.test(limpo)) return limpo;
+  }
+  const linhaComArroba = textoOriginal
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => l.includes('@') && l.length <= 90 && !/https?:\/\//i.test(l));
+  return linhaComArroba || null;
+}
+
+function emailPareceValido(email: string): boolean {
+  const limpo = email.trim();
+  if (!limpo) return false;
+  if (/\s/.test(limpo)) return false;
+  return /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(limpo);
+}
+
+function identificadorValido(identificador: string): boolean {
+  const limpo = identificador.trim();
+  if (!limpo) return false;
+  const somenteDigitos = limpo.replace(/\D/g, '');
+  // Se for puramente numérico (ou formatado com espaços/hífens), IMEI padrão tem 15 dígitos (aceita 14-16)
+  if (/^[\d\s.-]+$/.test(limpo)) {
+    return somenteDigitos.length >= 14 && somenteDigitos.length <= 16;
+  }
+  // Serial alfanumérico (ex: Apple 10-12 caracteres alfanuméricos)
+  const alfanum = limpo.replace(/[^a-zA-Z0-9]/g, '');
+  return alfanum.length >= 8 && alfanum.length <= 18;
+}
+
+function extrairValorPagamentoExplicitoNaLinha(textoOriginal: string): number | null {
+  const linhas = textoOriginal.split(/\r?\n/);
+  let soma = 0;
+  let achou = false;
+
+  for (const raw of linhas) {
+    const l = raw.trim();
+    if (!l) continue;
+    // Checkbox marcado com valor na frente: "(X) Pix R$ 3.950,00" ou "(X) Pix 2150,00"
+    const mCheck = l.match(
+      /^\(\s*[xX✓✔]\s*\)\s*(?:pix|cart[aã]o(?:\s+de\s+(?:cr[eé]dito|d[eé]bito))?|dinheiro|transfer[eê]ncia|outro)\b[^0-9\n]*?(?:R\$\s*)?([0-9]{1,3}(?:\.[0-9]{3})*(?:,[0-9]{1,2})|[0-9]+(?:,[0-9]{1,2})|[0-9]{3,}(?:\.[0-9]{3})*)/i
+    );
+    if (mCheck) {
+      const v = parseFloat(mCheck[1].replace(/\./g, '').replace(',', '.'));
+      if (Number.isFinite(v) && v > 0) {
+        soma += v;
+        achou = true;
+      }
+      continue;
+    }
+
+    // Formato solto: "Pagamento no Pix R$6800,00"
+    const mSolto = l.match(
+      /pagamento\s+(?:no|em|via)\s+(?:pix|dinheiro|cart[aã]o(?:\s+de\s+(?:cr[eé]dito|d[eé]bito))?)\s*(?:de\s*)?R?\$?\s*([0-9.,]+)/i
+    );
+    if (mSolto) {
+      const rawV = mSolto[1].trim();
+      const v = rawV.includes(',')
+        ? parseFloat(rawV.replace(/\./g, '').replace(',', '.'))
+        : parseFloat(rawV.replace(/\./g, ''));
+      if (Number.isFinite(v) && v > 0) {
+        soma += v;
+        achou = true;
+      }
+    }
+  }
+
+  return achou ? Number(soma.toFixed(2)) : null;
+}
+
+function textoOriginalMencionaUpgrade(textoOriginal: string): boolean {
+  if (/\(\s*[xX✓✔]\s*\)\s*upgrade\b/i.test(textoOriginal)) return true;
+  if (/upgrade\s*[-:]\s*modelo\s*:\s*[^\s_\-]/i.test(textoOriginal)) return true;
+  return false;
+}
+
+/**
+ * Monta o JSON completo mapeado para a estrutura real do PhoneCenter, usado
+ * tanto na validação determinística quanto na dupla checagem pela IA.
+ */
+export function montarPayloadJsonAuditoria(params: {
+  proposta: PropostaNotinha;
+  estoque: AparelhoEstoqueConsulta[];
+  descricaoVendaComUpgrade: string;
+}): Record<string, unknown> {
+  const { proposta, estoque, descricaoVendaComUpgrade } = params;
+  const itens =
+    Array.isArray(proposta.itens) && proposta.itens.length > 0
+      ? proposta.itens
+      : [
+          {
+            modelo: proposta.modelo,
+            capacidade: proposta.capacidade,
+            cor: proposta.cor,
+            imei: proposta.imei,
+            statusEstoque: proposta.statusEstoque,
+            aparelhoId: proposta.aparelhoId,
+            custo: proposta.custo,
+            valorUnitario: proposta.valorTotal,
+          },
+        ];
+
+  const listaTrocas = obterListaTrocasProposta(proposta);
+  const somaTrocas = listaTrocas.reduce((acc, tr) => acc + Number(tr.valor || 0), 0);
+
+  return {
+    cliente: {
+      nome: proposta.clienteNome || null,
+      cpf: proposta.cpf || null,
+      telefone: proposta.telefone || null,
+      email: proposta.email || null,
+      enderecoEntrega: proposta.enderecoEntrega || null,
+    },
+    aparelhosSaida: itens.map((it) => {
+      const regEstoque = it.aparelhoId ? estoque.find((e) => e.id === it.aparelhoId) : null;
+      return {
+        modelo: it.modelo || null,
+        capacidade: it.capacidade || null,
+        cor: it.cor || null,
+        imei: it.imei || null,
+        bateria: it.bateria ?? null,
+        statusEstoque: it.statusEstoque || null,
+        aparelhoIdEstoque: it.aparelhoId || null,
+        registroRealEstoque: regEstoque
+          ? {
+              id: regEstoque.id,
+              modelo: regEstoque.modelo || null,
+              capacidade: regEstoque.capacidade || null,
+              cor: regEstoque.cor || null,
+              imei: regEstoque.imei || null,
+              status: regEstoque.status || null,
+              ativo: regEstoque.ativo !== false,
+              disponivelNoEstoque: estaNoEstoque(regEstoque as any),
+            }
+          : null,
+      };
+    }),
+    upgrade: {
+      ativo: Boolean(proposta.isUpgrade),
+      darEntradaNoEstoque: false,
+      registradoNaDescricaoVenda: descricaoVendaComUpgrade,
+      itens: listaTrocas.map((tr) => ({
+        modelo: tr.modelo || null,
+        capacidade: tr.capacidade || null,
+        cor: tr.cor || null,
+        imei: tr.imei || null,
+        bateria: tr.bateria ?? null,
+        observacoes: tr.observacoes || null,
+        valorAbatido: Number(tr.valor || 0),
+      })),
+    },
+    financeiro: {
+      valorTotal: Number(proposta.valorTotal || 0),
+      formaPagamento: proposta.formaPagamento || null,
+      somaAbatimentoUpgrade: somaTrocas,
+      valorLiquidoEstimado: Math.max(0, Number(proposta.valorTotal || 0) - somaTrocas),
+    },
+    dataVenda: proposta.dataVenda || null,
+    descricaoVenda: descricaoVendaComUpgrade,
+  };
+}
+
+/**
+ * Passo 1 — Auditoria determinística rigorosa contra a mensagem original,
+ * a proposta montada e o estoque real do PhoneCenter.
+ */
+export function validarRegrasRigidasVendaAuto(params: {
+  textoOriginal: string;
+  proposta: PropostaNotinha;
+  vendaDetectada?: ParsedVenda | null;
+  estoque: AparelhoEstoqueConsulta[];
+  descricaoVendaComUpgrade: string;
+}): string[] {
+  const { textoOriginal, proposta, estoque, descricaoVendaComUpgrade } = params;
+  const erros: string[] = [];
+
+  // 1. Dados de Cliente e Contato
+  const nome = (proposta.clienteNome || '').trim();
+  if (!nome || nome.length < 3 || /^cliente$/i.test(nome)) {
+    erros.push('Nome do cliente ausente ou genérico.');
+  }
+
+  const cpfDig = digitos(proposta.cpf);
+  if (proposta.cpf && cpfDig.length !== 11 && cpfDig.length !== 14) {
+    erros.push(`CPF/CNPJ inválido (${proposta.cpf}).`);
+  }
+
+  const telDig = digitos(proposta.telefone);
+  if (proposta.telefone) {
+    const telValido = telDig.length === 10 || telDig.length === 11 || (telDig.startsWith('55') && (telDig.length === 12 || telDig.length === 13));
+    if (!telValido) {
+      erros.push(`Telefone incompleto ou inválido (${proposta.telefone}).`);
+    }
+  } else {
+    erros.push('Telefone do cliente ausente.');
+  }
+
+  const emailBruto = extrairEmailBrutoDoTexto(textoOriginal);
+  const emailChecar = emailBruto || (proposta.email || '').trim();
+  if (emailChecar && !emailPareceValido(emailChecar)) {
+    erros.push(`E-mail com erro de digitação ou inválido (${emailChecar}).`);
+  }
+
+  // 2. Aparelhos de Saída, IMEI/Serial e Estoque Real
+  const itens =
+    Array.isArray(proposta.itens) && proposta.itens.length > 0
+      ? proposta.itens
+      : [
+          {
+            modelo: proposta.modelo,
+            capacidade: proposta.capacidade,
+            cor: proposta.cor,
+            imei: proposta.imei,
+            statusEstoque: proposta.statusEstoque,
+            aparelhoId: proposta.aparelhoId,
+            custo: proposta.custo,
+            valorUnitario: proposta.valorTotal,
+          },
+        ];
+
+  if (itens.length === 0) {
+    erros.push('Nenhum aparelho de saída identificado na nota.');
+  }
+
+  for (let i = 0; i < itens.length; i++) {
+    const it = itens[i];
+    const prefixo = itens.length > 1 ? `Item ${i + 1} (${it.modelo || 'sem modelo'}): ` : '';
+    const mod = (it.modelo || '').trim();
+
+    if (!mod || /^smartphone$/i.test(mod) || mod.length < 3) {
+      erros.push(`${prefixo}Modelo do aparelho ausente ou incompleto.`);
+      continue;
+    }
+
+    const regEstoque = it.aparelhoId ? estoque.find((e) => e.id === it.aparelhoId) : null;
+    if (!regEstoque) {
+      erros.push(`${prefixo}Aparelho não vinculado a um item único disponível no estoque (${it.statusEstoque || 'não localizado'}).`);
+      continue;
+    }
+
+    if (!estaNoEstoque(regEstoque as any)) {
+      erros.push(`${prefixo}Aparelho encontrado no cadastro já está indisponível/vendido no estoque.`);
+    }
+
+    if (/ja consta como vendido|j[aá] vendido|nenhum aparelho|existem \d+ aparelhos|n[aã]o localizado/i.test(it.statusEstoque || '')) {
+      erros.push(`${prefixo}Conflito de estoque: ${it.statusEstoque}`);
+    }
+
+    // Valida IMEI/Serial
+    const imeiItem = (it.imei || '').trim();
+    const imeiEstoque = (regEstoque.imei || '').trim();
+    if (!imeiItem && !imeiEstoque) {
+      erros.push(`${prefixo}IMEI/Serial ausente tanto na nota quanto no cadastro do estoque.`);
+    } else {
+      if (imeiItem && !identificadorValido(imeiItem)) {
+        erros.push(`${prefixo}IMEI/Serial inválido ou com dígitos faltando (${imeiItem}).`);
+      }
+      if (imeiItem && imeiEstoque) {
+        const dItem = digitos(imeiItem);
+        const dEst = digitos(imeiEstoque);
+        const bateExato = imeiItem.toLowerCase() === imeiEstoque.toLowerCase();
+        const bateDigitos =
+          dItem.length >= 4 &&
+          dEst.length >= 4 &&
+          (dItem === dEst || dEst.endsWith(dItem) || dItem.endsWith(dEst));
+        if (!bateExato && !bateDigitos) {
+          erros.push(`${prefixo}IMEI/Serial da nota (${imeiItem}) diverge do estoque (${imeiEstoque}).`);
+        }
+      }
+    }
+
+    // Valida compatibilidade de modelo e capacidade contra o estoque real
+    const modItemNorm = normalizarModeloComparacao(mod);
+    const modEstNorm = normalizarModeloComparacao(regEstoque.modelo);
+    if (modItemNorm && modEstNorm && modItemNorm !== modEstNorm && !modEstNorm.includes(modItemNorm) && !modItemNorm.includes(modEstNorm)) {
+      erros.push(`${prefixo}Modelo da nota (${mod}) diverge do estoque (${regEstoque.modelo}).`);
+    }
+
+    const capItemDig = digitos(it.capacidade);
+    const capEstDig = digitos(regEstoque.capacidade);
+    if (capItemDig && capEstDig && capItemDig !== capEstDig) {
+      erros.push(`${prefixo}Capacidade da nota (${it.capacidade}) diverge do estoque (${regEstoque.capacidade}).`);
+    }
+  }
+
+  // 3. Regra Crítica de Upgrade (Documentar na nota sem dar entrada no estoque)
+  const mencionaUpgrade = textoOriginalMencionaUpgrade(textoOriginal);
+  const listaTrocas = obterListaTrocasProposta(proposta);
+  if (mencionaUpgrade || proposta.isUpgrade) {
+    if (!proposta.isUpgrade || listaTrocas.length === 0) {
+      erros.push('Upgrade mencionado na mensagem, mas o aparelho de troca não foi extraído corretamente.');
+    } else if (!/upgrade/i.test(descricaoVendaComUpgrade)) {
+      erros.push('Dados do aparelho de upgrade não constam na descrição da venda.');
+    }
+  }
+
+  // 4. Consistência Financeira
+  const valorTotal = Number(proposta.valorTotal || 0);
+  if (!Number.isFinite(valorTotal) || valorTotal <= 0) {
+    erros.push('Valor total da venda ausente ou zerado.');
+  }
+
+  if (!proposta.formaPagamento || !proposta.formaPagamento.trim()) {
+    erros.push('Forma de pagamento ausente.');
+  }
+
+  const somaUpgrades = listaTrocas.reduce((acc, tr) => acc + Number(tr.valor || 0), 0);
+  if (valorTotal > 0 && somaUpgrades > valorTotal + 0.01) {
+    erros.push(
+      `Abatimento de upgrade (R$ ${somaUpgrades.toFixed(2)}) maior que o valor total (R$ ${valorTotal.toFixed(2)}).`
+    );
+  }
+
+  const valorPagoExplicito = extrairValorPagamentoExplicitoNaLinha(textoOriginal);
+  if (valorTotal > 0 && valorPagoExplicito !== null && somaUpgrades > 0) {
+    const somaDeclarada = Number((valorPagoExplicito + somaUpgrades).toFixed(2));
+    if (Math.abs(somaDeclarada - valorTotal) > 1.0) {
+      erros.push(
+        `Inconsistência financeira: pagamento (R$ ${valorPagoExplicito.toFixed(2)}) + upgrade (R$ ${somaUpgrades.toFixed(2)}) = R$ ${somaDeclarada.toFixed(2)}, diferente do valor total (R$ ${valorTotal.toFixed(2)}).`
+      );
+    }
+  }
+
+  return erros;
+}
+
+async function chamarGeminiOuGroqAuditoria(
+  promptSistema: string,
+  promptUsuario: string
+): Promise<{ rawText: string; modeloUsado: string } | null> {
+  const geminiApiKey = process.env.GEMINI_API_KEY;
+  if (geminiApiKey) {
+    for (const modelName of MODELOS_GEMINI) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiApiKey}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(TIMEOUT_IA_MS),
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [{ text: promptSistema }, { text: promptUsuario }],
+                },
+              ],
+              generationConfig: {
+                responseMimeType: 'application/json',
+                temperature: 0.1,
+                thinkingConfig: SEM_THINKING,
+              },
+            }),
+          }
+        );
+
+        if (res.ok) {
+          const data = await res.json();
+          const textResponse = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (textResponse) {
+            return { rawText: String(textResponse).trim(), modeloUsado: modelName };
+          }
+        } else {
+          const errJson = await res.json().catch(() => ({}));
+          console.warn(
+            `⚠️ [Auditoria Auto Gemini] Falha em ${modelName} (${res.status}):`,
+            errJson?.error?.message || res.statusText
+          );
+        }
+      } catch (err) {
+        console.warn(`⚠️ [Auditoria Auto Gemini] Exceção em ${modelName}:`, err);
+      }
+    }
+  }
+
+  const groqApiKey = process.env.GROQ_API_KEY;
+  if (groqApiKey) {
+    for (const groqModel of MODELOS_GROQ) {
+      try {
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${groqApiKey}`,
+          },
+          signal: AbortSignal.timeout(TIMEOUT_IA_MS),
+          body: JSON.stringify({
+            model: groqModel,
+            temperature: 0.1,
+            response_format: { type: 'json_object' },
+            messages: [
+              { role: 'system', content: promptSistema },
+              { role: 'user', content: promptUsuario },
+            ],
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const content = data?.choices?.[0]?.message?.content;
+          if (content) {
+            return { rawText: String(content).trim(), modeloUsado: groqModel };
+          }
+        }
+      } catch (err) {
+        console.warn(`⚠️ [Auditoria Auto Groq] Exceção em ${groqModel}:`, err);
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Passo 2 — Dupla checagem obrigatória por IA (Gemini / fallback Groq).
+ * Fail-closed: se a IA não responder ou encontrar qualquer inconsistência, reprova.
+ */
+export async function auditarVendaAutomaticaComIA(params: {
+  textoOriginal: string;
+  payloadJson: Record<string, unknown>;
+  chamarIA?: ChamadorAuditoriaIA;
+}): Promise<AuditoriaIAResposta> {
+  const { textoOriginal, payloadJson, chamarIA = chamarGeminiOuGroqAuditoria } = params;
+
+  const promptSistema = `Você é o Auditor Rigoroso de Vendas do ERP PhoneCenter.
+Sua missão é fazer a DUPLA CHECAGEM FINAL antes de lançar uma venda real no sistema e dar baixa no estoque.
+Analise a MENSAGEM ORIGINAL do WhatsApp comparando ponto a ponto com o PAYLOAD JSON mapeado para o ERP (que inclui o registro real do aparelho no estoque).
+
+REPROVE ("aprovado": false) SE DETECTAR QUALQUER UM DESTES PROBLEMAS:
+1. Identificador (IMEI/Serial) inválido, com dígitos faltando, erro de digitação ou divergente entre a mensagem/foto e o estoque real.
+2. Divergência de Modelo/Capacidade/Cor/Estoque: nome do modelo incompleto, palavra faltando, modelo errado (ex: Pro vs Pro Max), capacidade trocada, ou aparelho de saída indisponível/não vinculado no estoque real.
+3. Falha na regra de Upgrade: se a mensagem original mencionar upgrade/troca, o upgrade DEVE estar documentado no campo "upgrade.itens" e em "descricaoVenda", e "upgrade.darEntradaNoEstoque" DEVE ser estritamente false. Se houver upgrade na mensagem que faltou no JSON ou se valores de upgrade foram misturados com o aparelho de saída, REPROVE.
+4. Dados de Cliente/Contato com erro evidente: nome cortado/errado, telefone incompleto, e-mail claramente inválido/mal digitado ou CPF errado.
+5. Inconsistência Financeira: soma de pagamento(s) + abatimento(s) de upgrade diferente do valor total declarado, valor total zerado/nulo, ou forma de pagamento divergente da marcada no formulário.
+6. Qualquer conflito, dúvida real ou erro de extração entre a mensagem original e o JSON.
+
+ATENÇÃO:
+- Não reprove por campos opcionais legitimamente em branco (ex: complemento de endereço vazio, horário de entrega vazio, data de nascimento com typo menor que não afeta venda/NF, ou "Data da compra" vazia pois o sistema assume a data de hoje).
+- Se estiver 100% consistente e seguro para emitir, retorne "aprovado": true.
+
+Responda EXCLUSIVAMENTE um JSON válido neste formato:
+{
+  "aprovado": true | false,
+  "motivos": ["lista objetiva dos erros encontrados, ou vazia se aprovado"],
+  "observacaoAuditoria": "frase curta resumindo a conferência"
+}`;
+
+  const promptUsuario = `=== MENSAGEM ORIGINAL DO WHATSAPP ===
+${textoOriginal}
+
+=== PAYLOAD JSON MAPEADO PARA O ERP PHONECENTER ===
+${JSON.stringify(payloadJson, null, 2)}`;
+
+  const respostaBruta = await chamarIA(promptSistema, promptUsuario);
+  if (!respostaBruta?.rawText) {
+    return {
+      aprovado: false,
+      motivos: ['Auditoria por IA (Gemini) indisponível no momento — venda pausada por segurança.'],
+    };
+  }
+
+  try {
+    const limpo = respostaBruta.rawText
+      .replace(/^```json\s*/i, '')
+      .replace(/^```\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    const parsed = JSON.parse(limpo);
+    const aprovado = parsed?.aprovado === true;
+    const motivos = Array.isArray(parsed?.motivos)
+      ? parsed.motivos.map((m: any) => String(m).trim()).filter(Boolean)
+      : [];
+
+    if (!aprovado && motivos.length === 0) {
+      motivos.push('Auditoria por IA identificou inconsistência nos dados da nota.');
+    }
+
+    return {
+      aprovado,
+      motivos,
+      observacaoAuditoria: parsed?.observacaoAuditoria ? String(parsed.observacaoAuditoria).trim() : undefined,
+      modeloUsado: respostaBruta.modeloUsado,
+    };
+  } catch (err) {
+    console.warn('⚠️ [Auditoria Auto IA] Falha ao parsear JSON da IA:', err);
+    return {
+      aprovado: false,
+      motivos: ['Resposta inválida da auditoria por IA — venda pausada por segurança.'],
+      modeloUsado: respostaBruta.modeloUsado,
+    };
+  }
+}
+
+/**
+ * Orquestra a dupla checagem completa (Passo 1 Determinístico + Passo 2 IA).
+ */
+export async function executarDuplaChecagemVendaAuto(params: {
+  textoOriginal: string;
+  proposta: PropostaNotinha;
+  vendaDetectada?: ParsedVenda | null;
+  estoque: AparelhoEstoqueConsulta[];
+  chamarIA?: ChamadorAuditoriaIA;
+}): Promise<ResultadoAuditoriaVendaAuto> {
+  const { textoOriginal, proposta, vendaDetectada, estoque, chamarIA } = params;
+
+  const descricaoVendaComUpgrade = construirDescricaoVendaComUpgrade(proposta, true);
+  const payloadJson = montarPayloadJsonAuditoria({
+    proposta,
+    estoque,
+    descricaoVendaComUpgrade,
+  });
+
+  // Passo 1 — Regras determinísticas rigorosas
+  const errosPasso1 = validarRegrasRigidasVendaAuto({
+    textoOriginal,
+    proposta,
+    vendaDetectada,
+    estoque,
+    descricaoVendaComUpgrade,
+  });
+
+  if (errosPasso1.length > 0) {
+    return {
+      aprovado: false,
+      motivos: errosPasso1,
+      payloadJson,
+      descricaoVendaComUpgrade,
+      resumoAuditoria: 'Reprovada na validação rigorosa (Passo 1).',
+    };
+  }
+
+  // Passo 2 — Segunda análise crítica via IA (obrigatória antes de emitir)
+  const auditoriaIA = await auditarVendaAutomaticaComIA({
+    textoOriginal,
+    payloadJson,
+    chamarIA,
+  });
+
+  return {
+    aprovado: auditoriaIA.aprovado,
+    motivos: auditoriaIA.motivos,
+    payloadJson,
+    descricaoVendaComUpgrade,
+    modeloIAUsado: auditoriaIA.modeloUsado,
+    resumoAuditoria: auditoriaIA.observacaoAuditoria,
+  };
+}
+
+/**
+ * Formata um timestamp (em segundos ou milissegundos) para YYYY-MM-DD no fuso de Brasília.
+ */
+export function obterDataBrasiliaDeTimestamp(tsRaw: number | string | Date): string {
+  let ms = 0;
+  if (tsRaw instanceof Date) {
+    ms = tsRaw.getTime();
+  } else {
+    const n = Number(tsRaw || 0);
+    if (!n) return '';
+    ms = n > 1e12 ? n : n * 1000;
+  }
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+}
+
+/**
+ * Interpreta o alvo de data do comando `!processar [hoje | ontem | DD/MM | DD/MM/AAAA] [simular]`.
+ */
+export function interpretarComandoProcessarAuto(
+  texto: string,
+  agoraRef: Date = new Date()
+): { dataIso: string; labelData: string; simular: boolean } | null {
+  const limpo = texto.trim();
+  if (!/^!(?:processar|rodarauto|varrer|autonotas)\b/i.test(limpo)) {
+    return null;
+  }
+
+  const lower = limpo.toLowerCase();
+  const simular = /\b(simular|simulacao|simula[cç][aã]o|dry|teste|preview)\b/i.test(lower);
+
+  const hojeIso = obterDataBrasiliaDeTimestamp(agoraRef);
+  const [anoHoje, mesHoje, diaHoje] = hojeIso.split('-').map(Number);
+
+  // Data explícita DD/MM ou DD/MM/AA ou DD/MM/AAAA
+  const mData = limpo.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
+  if (mData) {
+    const dd = String(Number(mData[1])).padStart(2, '0');
+    const mm = String(Number(mData[2])).padStart(2, '0');
+    let aaaa = anoHoje;
+    if (mData[3]) {
+      aaaa = mData[3].length === 2 ? 2000 + Number(mData[3]) : Number(mData[3]);
+    }
+    return {
+      dataIso: `${aaaa}-${mm}-${dd}`,
+      labelData: `${dd}/${mm}/${aaaa}`,
+      simular,
+    };
+  }
+
+  if (/\bontem\b/i.test(lower)) {
+    const dt = new Date(Date.UTC(anoHoje, mesHoje - 1, diaHoje, 12, 0, 0));
+    dt.setUTCDate(dt.getUTCDate() - 1);
+    const dataIso = dt.toISOString().slice(0, 10);
+    const [a, m, d] = dataIso.split('-');
+    return {
+      dataIso,
+      labelData: `ontem (${d}/${m}/${a})`,
+      simular,
+    };
+  }
+
+  return {
+    dataIso: hojeIso,
+    labelData: `hoje (${String(diaHoje).padStart(2, '0')}/${String(mesHoje).padStart(2, '0')}/${anoHoje})`,
+    simular,
+  };
+}
+
+/**
+ * Verifica se um emoji de reação equivale a ✅ (done) ou 🚨 (urgência/erro).
+ */
+export function ehReacaoBloqueioAuto(emoji?: string | null): 'done' | 'urgencia' | null {
+  const e = String(emoji || '').trim();
+  if (!e) return null;
+  if (e === '✅' || e === '✔' || e === '✔️' || e === '☑️') return 'done';
+  if (e === '🚨' || e === '⚠️' || e === '⚠' || e === '🛑') return 'urgencia';
+  return null;
+}
+
+/**
+ * Extrai um mapa `messageId -> Set<'done' | 'urgencia'>` inspecionando os registros
+ * retornados pela Evolution API (`/chat/findMessages`), cobrindo tanto reações
+ * embutidas no objeto da mensagem quanto mensagens separadas do tipo `reactionMessage`.
+ */
+export function mapearReacoesDoHistoricoEvolution(
+  records: any[],
+  reacoesExternas?: Map<string, Set<'done' | 'urgencia'>>
+): Map<string, Set<'done' | 'urgencia'>> {
+  const mapa = new Map<string, Set<'done' | 'urgencia'>>();
+
+  const registrar = (msgId: string, tipo: 'done' | 'urgencia' | null) => {
+    if (!msgId || !tipo) return;
+    if (!mapa.has(msgId)) mapa.set(msgId, new Set());
+    mapa.get(msgId)!.add(tipo);
+  };
+
+  if (reacoesExternas) {
+    for (const [id, tipos] of reacoesExternas.entries()) {
+      for (const t of tipos) registrar(id, t);
+    }
+  }
+
+  for (const r of records || []) {
+    const rid = String(r?.key?.id || r?.id || '').trim();
+
+    // 1. Mensagem separada de reação (reactionMessage) no histórico
+    const reactMsg = r?.message?.reactionMessage || r?.reactionMessage;
+    if (reactMsg?.key?.id) {
+      const alvoId = String(reactMsg.key.id).trim();
+      const tipo = ehReacaoBloqueioAuto(reactMsg.text || reactMsg.reaction);
+      registrar(alvoId, tipo);
+    }
+
+    // 2. Reações embutidas no registro da mensagem (Evolution v2 / Prisma / Baileys)
+    const listasReacoes = [r?.reactions, r?.MessageReaction, r?.messageReactions, r?.message?.reactions];
+    for (const lista of listasReacoes) {
+      if (!Array.isArray(lista)) continue;
+      for (const item of lista) {
+        const emoji = item?.text ?? item?.reaction ?? item?.emoji ?? item?.value;
+        registrar(rid, ehReacaoBloqueioAuto(emoji));
+      }
+    }
+  }
+
+  return mapa;
+}

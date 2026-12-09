@@ -125,6 +125,14 @@ import {
   type LeituraFotoSaida,
 } from '@/lib/atacado/saidaPeloGrupo';
 import { registrarSaidaPelaFotoDoGrupo, type ResultadoSaidaPeloGrupo } from './handlers/saidaAtacadoGrupoHandler';
+import {
+  executarDuplaChecagemVendaAuto,
+  obterDataBrasiliaDeTimestamp,
+  interpretarComandoProcessarAuto,
+  ehReacaoBloqueioAuto,
+  mapearReacoesDoHistoricoEvolution,
+  type ResultadoAuditoriaVendaAuto,
+} from './auditoriaVendaAuto';
 
 export const maxDuration = 300; // Permite até 5 minutos para ciclo de vida do PIX no Vercel
 
@@ -844,8 +852,8 @@ function colaboradorTemNumero(
   return numerosDoColaborador(t).some((n) => telefonesConferem(n, telefone));
 }
 
-// ── CACHE E PERSISTÊNCIA DE MODO DO CHAT (Vendas / Estoque / Múltiplo / Teste / Completo / Padrão / Off) ──
-export type ModoChat = 'teste' | 'padrao' | 'off' | 'vendas' | 'estoque' | 'completo' | 'multiplo';
+// ── CACHE E PERSISTÊNCIA DE MODO DO CHAT (Auto / Vendas / Estoque / Múltiplo / Teste / Completo / Padrão / Off) ──
+export type ModoChat = 'teste' | 'padrao' | 'off' | 'vendas' | 'estoque' | 'completo' | 'multiplo' | 'auto';
 const cacheModosChat = new Map<string, { modo: ModoChat; exp: number }>();
 
 async function obterModoChat(remoteJid: string): Promise<ModoChat> {
@@ -873,10 +881,15 @@ async function obterModoChat(remoteJid: string): Promise<ModoChat> {
         modoSalvo === 'vendas' ||
         modoSalvo === 'estoque' ||
         modoSalvo === 'completo' ||
-        modoSalvo === 'multiplo'
+        modoSalvo === 'multiplo' ||
+        modoSalvo === 'auto'
       ) {
         cacheModosChat.set(remoteJid, { modo: modoSalvo, exp: agora + 300000 });
         return modoSalvo;
+      }
+      if (modoSalvo === 'automatico' || modoSalvo === 'automático' || modoSalvo === 'piloto' || modoSalvo === 'autovendas') {
+        cacheModosChat.set(remoteJid, { modo: 'auto', exp: agora + 300000 });
+        return 'auto';
       }
       if (modoSalvo === 'múltiplo' || modoSalvo === 'lote') {
         cacheModosChat.set(remoteJid, { modo: 'multiplo', exp: agora + 300000 });
@@ -2070,6 +2083,350 @@ async function buscarMensagemHistoricoEvolution(
   }
 
   return null;
+}
+
+// ── AUTOMAÇÃO DE VENDAS NO GRUPO (MODO AUTO + VARREDURA !processar) ──
+async function registrarReacaoMensagemCache(
+  remoteJid: string,
+  messageId: string,
+  tipo: 'done' | 'urgencia'
+): Promise<void> {
+  if (!remoteJid || !messageId) return;
+  try {
+    await supabase.from('whatsapp_antiflood_cache').upsert({
+      chave: `msg_react:${remoteJid}:${messageId}:${tipo}`,
+      timestamp: Date.now(),
+    });
+  } catch (err) {
+    console.warn('⚠️ [Auto Vendas] Erro ao gravar reação em cache:', err);
+  }
+}
+
+async function buscarReacoesCacheDoChat(remoteJid: string): Promise<Map<string, Set<'done' | 'urgencia'>>> {
+  const mapa = new Map<string, Set<'done' | 'urgencia'>>();
+  if (!remoteJid) return mapa;
+  try {
+    const prefixo = `msg_react:${remoteJid}:`;
+    const { data } = await supabase
+      .from('whatsapp_antiflood_cache')
+      .select('chave')
+      .ilike('chave', `${prefixo}%`)
+      .limit(1000);
+
+    for (const row of data || []) {
+      const chave = String(row?.chave || '');
+      if (!chave.startsWith(prefixo)) continue;
+      const resto = chave.slice(prefixo.length);
+      const ultDoisPontos = resto.lastIndexOf(':');
+      if (ultDoisPontos <= 0) continue;
+      const msgId = resto.slice(0, ultDoisPontos);
+      const tipo = resto.slice(ultDoisPontos + 1);
+      if (tipo === 'done' || tipo === 'urgencia') {
+        if (!mapa.has(msgId)) mapa.set(msgId, new Set());
+        mapa.get(msgId)!.add(tipo);
+      }
+    }
+  } catch (err) {
+    console.warn('⚠️ [Auto Vendas] Erro ao carregar reações em cache:', err);
+  }
+  return mapa;
+}
+
+async function buscarMensagensRecentesChatEvolution(
+  instanceName: string,
+  remoteJid: string,
+  limit = 200
+): Promise<any[]> {
+  if (!EVOLUTION_URL || !EVOLUTION_API_KEY || !remoteJid) return [];
+  const targetInstance = instanceName || DEFAULT_INSTANCE;
+  const endpoint = `${EVOLUTION_URL}/chat/findMessages/${targetInstance}`;
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      signal: AbortSignal.timeout(15000),
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: EVOLUTION_API_KEY,
+      },
+      body: JSON.stringify({ where: { key: { remoteJid } }, limit }),
+    });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => null);
+    const recordsRaw =
+      data?.messages?.records || data?.messages || data?.records || data?.data || data;
+    return Array.isArray(recordsRaw) ? recordsRaw : [];
+  } catch (err: any) {
+    console.warn('⚠️ [Auto Vendas] Erro ao listar mensagens do chat na Evolution API:', err?.message || err);
+    return [];
+  }
+}
+
+async function coletarFotosVizinhasComOcr(params: {
+  instanceName: string;
+  remoteJid: string;
+  messageId: string;
+  lojaId: string;
+  timestampRefMs?: number;
+  pushName?: string;
+  authorPhone?: string;
+  participant?: string;
+  janelaSegundos?: number;
+}): Promise<FotoRecenteCache[]> {
+  const {
+    instanceName,
+    remoteJid,
+    messageId,
+    lojaId,
+    timestampRefMs,
+    pushName,
+    authorPhone,
+    participant,
+    janelaSegundos = 300,
+  } = params;
+  const fotos: FotoRecenteCache[] = [];
+  const vizinhas = await buscarFotosVizinhasHistoricoEvolution(
+    instanceName,
+    remoteJid,
+    messageId,
+    timestampRefMs,
+    janelaSegundos
+  );
+  for (const fv of vizinhas) {
+    const snapFoto = await buscarSnapshotMensagemWebhook(supabase, remoteJid, fv.id);
+    if (snapFoto?.foto && (snapFoto.foto.imei || snapFoto.foto.modelo)) {
+      fotos.push(snapFoto.foto);
+      continue;
+    }
+    try {
+      const mediaViz = await buscarMidiaBase64Evolution(
+        instanceName,
+        fv.id,
+        fv.rawMessage,
+        remoteJid,
+        fv.mimeType
+      );
+      if (!mediaViz?.base64) continue;
+      const visionViz = await processImageVision(
+        mediaViz.base64,
+        mediaViz.mimetype || fv.mimeType
+      );
+      if (!visionViz) continue;
+      const imeiViz = visionViz.imei ? String(visionViz.imei).replace(/\D/g, '') : null;
+      const modeloViz = visionViz.modelo ? String(visionViz.modelo).trim() : null;
+      if (imeiViz || modeloViz) {
+        const fotoObj: FotoRecenteCache = {
+          imei: imeiViz,
+          modelo: modeloViz,
+          capacidade: visionViz.capacidade ? String(visionViz.capacidade).trim() : null,
+          cor: visionViz.cor ? String(visionViz.cor).trim() : null,
+          bateria: visionViz.saude_bateria ? Number(visionViz.saude_bateria) : null,
+          pushName,
+          timestamp: Date.now(),
+        };
+        fotos.push(fotoObj);
+        void salvarSnapshotMensagemWebhook(
+          supabase,
+          remoteJid,
+          fv.id,
+          {
+            texto: '',
+            hasImage: true,
+            foto: fotoObj,
+            pushName,
+            authorPhone,
+            participant,
+            fromMe: Boolean(fv.rawMessage?.key?.fromMe),
+            timestamp: Date.now(),
+          },
+          lojaId
+        );
+      }
+    } catch (err) {
+      console.warn('⚠️ [Auto Vendas] Erro no OCR de foto vizinha:', err);
+    }
+  }
+  return fotos;
+}
+
+interface ResultadoProcessamentoAutoVenda {
+  status: 'emitida' | 'reprovada' | 'erro_emissao' | 'simulada_ok' | 'simulada_erro';
+  cliente: string;
+  modelo: string;
+  valorTotal: number;
+  vendaId?: string;
+  motivos: string[];
+  auditoria: ResultadoAuditoriaVendaAuto;
+}
+
+async function processarVendaAutomaticaComAuditoria(params: {
+  instanceName: string;
+  remoteJid: string;
+  targetDestination: string;
+  lojaId: string;
+  nomeLojaFallback: string;
+  textoOriginal: string;
+  vendaDetectada: NonNullable<ReturnType<typeof detectarFormularioOuPedidoVenda>>;
+  origemReacao: OrigemReacaoNotinha;
+  fotosParaProposta: FotoRecenteCache[];
+  pushName?: string;
+  vendedorFallback?: string;
+  simular?: boolean;
+  silenciosoNoGrupo?: boolean;
+}): Promise<ResultadoProcessamentoAutoVenda> {
+  const {
+    instanceName,
+    remoteJid,
+    targetDestination,
+    lojaId,
+    nomeLojaFallback,
+    textoOriginal,
+    vendaDetectada,
+    origemReacao,
+    fotosParaProposta,
+    pushName,
+    vendedorFallback,
+    simular = false,
+    silenciosoNoGrupo = false,
+  } = params;
+
+  const { data: apsEstoque } = await supabase
+    .from('aparelhos')
+    .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
+    .eq('loja_id', lojaId)
+    .order('ativo', { ascending: false })
+    .order('dataCadastro', { ascending: false })
+    .limit(600);
+
+  const estoqueAtual = apsEstoque || [];
+  const proposta = construirPropostaNotinha({
+    id: `notinha-auto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    lojaId,
+    remoteJid,
+    origemReacao,
+    vendaDetectada,
+    estoque: estoqueAtual,
+    fotosRecentes: fotosParaProposta,
+    pushName,
+  });
+
+  const auditoria = await executarDuplaChecagemVendaAuto({
+    textoOriginal,
+    proposta,
+    vendaDetectada,
+    estoque: estoqueAtual,
+  });
+
+  const clienteResumo = proposta.clienteNome || 'Cliente não identificado';
+  const modeloResumo = proposta.modelo || 'Modelo não identificado';
+  const valorResumo = Number(proposta.valorTotal || 0);
+
+  if (!auditoria.aprovado) {
+    if (simular) {
+      return {
+        status: 'simulada_erro',
+        cliente: clienteResumo,
+        modelo: modeloResumo,
+        valorTotal: valorResumo,
+        motivos: auditoria.motivos,
+        auditoria,
+      };
+    }
+
+    await enviarReacaoWhatsApp(instanceName, origemReacao, '🚨');
+    await registrarReacaoMensagemCache(remoteJid, origemReacao.messageId, 'urgencia');
+
+    if (!silenciosoNoGrupo) {
+      const listaMotivos = auditoria.motivos.slice(0, 4).map((m) => `• ${m}`).join('\n');
+      await despacharMensagemWhatsApp(
+        instanceName,
+        targetDestination,
+        `🚨 *Nota pausada para revisão manual — ${clienteResumo}*\n${listaMotivos}`
+      );
+    }
+
+    return {
+      status: 'reprovada',
+      cliente: clienteResumo,
+      modelo: modeloResumo,
+      valorTotal: valorResumo,
+      motivos: auditoria.motivos,
+      auditoria,
+    };
+  }
+
+  if (simular) {
+    return {
+      status: 'simulada_ok',
+      cliente: clienteResumo,
+      modelo: modeloResumo,
+      valorTotal: valorResumo,
+      motivos: [],
+      auditoria,
+    };
+  }
+
+  // Emissão real: SEMPRE sem adicionar upgrade no estoque (`pularCadastroTrocaEstoque: true`),
+  // mantendo todos os detalhes do upgrade na `descricao` da venda, e travado em estoque ativo (`somenteEstoqueAtivo: true`).
+  const resultadoEmissao = await emitirNotinhaVenda(
+    supabase,
+    lojaId,
+    proposta,
+    vendedorFallback || pushName || 'Automação WhatsApp',
+    {
+      pularCadastroTrocaEstoque: true,
+      somenteEstoqueAtivo: true,
+      descricaoCustomizada: auditoria.descricaoVendaComUpgrade,
+    }
+  );
+
+  if (!resultadoEmissao.sucesso) {
+    await enviarReacaoWhatsApp(instanceName, origemReacao, '🚨');
+    await registrarReacaoMensagemCache(remoteJid, origemReacao.messageId, 'urgencia');
+    if (!silenciosoNoGrupo) {
+      await despacharMensagemWhatsApp(
+        instanceName,
+        targetDestination,
+        `🚨 *Falha ao registrar nota — ${clienteResumo}*\n• ${resultadoEmissao.mensagem}`
+      );
+    }
+    return {
+      status: 'erro_emissao',
+      cliente: clienteResumo,
+      modelo: modeloResumo,
+      valorTotal: valorResumo,
+      motivos: [resultadoEmissao.mensagem],
+      auditoria,
+    };
+  }
+
+  // Somente após confirmação de sucesso da API/banco, aplica reação ✅ na mensagem original!
+  await enviarReacaoWhatsApp(instanceName, origemReacao, '✅');
+  await registrarReacaoMensagemCache(remoteJid, origemReacao.messageId, 'done');
+
+  if (!silenciosoNoGrupo) {
+    // Entrega recibo/PDF ao cliente (se tiver telefone válido) e resumo discreto sem duplicar reação ✅
+    const propostaSemReacaoDuplicada: PropostaNotinha = { ...proposta, origemReacao: undefined };
+    await despacharPosEmissaoNotinha({
+      instanceName,
+      targetDestination,
+      lojaEfetivaId: lojaId,
+      nomeLojaFallback,
+      proposta: propostaSemReacaoDuplicada,
+      resultadoEmissao,
+      jidsLimpar: [remoteJid],
+      enviarTexto: despacharMensagemWhatsApp,
+    });
+  }
+
+  return {
+    status: 'emitida',
+    cliente: clienteResumo,
+    modelo: modeloResumo,
+    valorTotal: valorResumo,
+    vendaId: resultadoEmissao.vendaId,
+    motivos: [],
+    auditoria,
+  };
 }
 
 // ── AUXILIAR: Checagem de IMEI Roubado / Bloqueio de Segurança ──
@@ -3672,6 +4029,13 @@ export async function POST(request: Request) {
     if (reactionMessage && reactionMessage.key?.id) {
       const idMensagemReagida = String(reactionMessage.key.id);
       const emojiReacao = String(reactionMessage.text || '').trim();
+      const tipoBloqueioAuto = ehReacaoBloqueioAuto(emojiReacao);
+      if (tipoBloqueioAuto) {
+        const jidReacao = String(reactionMessage.key?.remoteJid || remoteJid || '');
+        if (jidReacao) {
+          void registrarReacaoMensagemCache(jidReacao, idMensagemReagida, tipoBloqueioAuto);
+        }
+      }
       const acaoReacao = interpretarReacaoNotinha(emojiReacao);
 
       if (acaoReacao) {
@@ -4248,7 +4612,7 @@ export async function POST(request: Request) {
           ? detectarFormularioOuPedidoVenda(captionText)
           : null;
 
-      if (modoChat === 'vendas' && ehEntradaNaFoto) {
+      if ((modoChat === 'vendas' || modoChat === 'auto') && ehEntradaNaFoto) {
         return NextResponse.json({ status: 'ok', message: 'Entrada de estoque ignorada no modo vendas.' }, { status: 200 });
       }
       if (modoChat === 'estoque' && vendaDetectadaNaFoto) {
@@ -4550,6 +4914,33 @@ export async function POST(request: Request) {
                       },
                     ]
                   : [];
+
+              if (modoChat === 'auto') {
+                const msgIdFoto = String(key?.id || '').trim();
+                const origemFotoAuto: OrigemReacaoNotinha = {
+                  remoteJid,
+                  messageId: msgIdFoto,
+                  fromMe: Boolean(key?.fromMe),
+                  ...(key?.participant ? { participant: String(key.participant) } : {}),
+                };
+                const resFotoAuto = await processarVendaAutomaticaComAuditoria({
+                  instanceName,
+                  remoteJid,
+                  targetDestination,
+                  lojaId,
+                  nomeLojaFallback: nomeLoja || 'Phone Center',
+                  textoOriginal: captionText,
+                  vendaDetectada: vendaDetectadaNaFoto,
+                  origemReacao: origemFotoAuto,
+                  fotosParaProposta: fotosLegenda,
+                  pushName,
+                  vendedorFallback: nomeUsuario || pushName || 'Automação WhatsApp',
+                });
+                return NextResponse.json(
+                  { status: 'ok', message: `Modo automático (foto+pedido): ${resFotoAuto.status} (${resFotoAuto.cliente}).` },
+                  { status: 200 }
+                );
+              }
 
               const proposta = construirPropostaNotinha({
                 id: `notinha-${Date.now()}`,
@@ -4908,7 +5299,7 @@ export async function POST(request: Request) {
 
             // No modo vendas/multiplo ou em grupos no modo padrão sem comando/legenda (e sem formulário ativo),
             // mantém a foto salva em `whatsapp_acoes_pendentes` (por 10 min) para quando o formulário chegar, sem poluir o chat.
-            if (modoChat === 'vendas' || modoChat === 'multiplo' || (modoChat === 'padrao' && isGroup && !ehOperacaoGrupo)) {
+            if (modoChat === 'vendas' || modoChat === 'multiplo' || modoChat === 'auto' || (modoChat === 'padrao' && isGroup && !ehOperacaoGrupo)) {
               return NextResponse.json({ status: 'ok', message: 'Foto salva no buffer aguardando formulário de venda.' }, { status: 200 });
             }
 
@@ -5070,15 +5461,17 @@ export async function POST(request: Request) {
       (await temFotoRecenteOuProcessando(supabase, remoteJid, authorPhone))
     );
 
+    const ehComandoProcessarAuto = Boolean(interpretarComandoProcessarAuto(textContent));
+
     if (modoChat === 'off') {
       // Se estiver desligado, só aceita comando de modo para religar
       if (!ehComandoModo) {
         return NextResponse.json({ status: 'ok', message: 'Chat desativado via !modo off.' }, { status: 200 });
       }
-    } else if (modoChat === 'vendas' || modoChat === 'multiplo') {
-      // ── MODO VENDAS / MODO MÚLTIPLO: Foco exclusivo em vendas/notinhas/atacado ──
+    } else if (modoChat === 'vendas' || modoChat === 'multiplo' || modoChat === 'auto') {
+      // ── MODO AUTO / VENDAS / MÚLTIPLO: Foco exclusivo em vendas/notinhas/atacado ──
       // O bot atende estritamente a:
-      // 1. Comando de modo (!modo / !config), !fechamento e !emprestados
+      // 1. Comando de modo (!modo / !config), !processar, !fechamento e !emprestados
       // 2. Formulários de venda / pedidos ou venda atacado por foto + nome (e múltiplos valores no !modo multiplo)
       // 3. Confirmações, cancelamentos ou correções quando HÁ notinha pendente, atacado pendente ou edição de valor de atacado recente
       // 4. Marcação do bot em mensagens de formulário ou etiquetas de aparelhos
@@ -5123,6 +5516,7 @@ export async function POST(request: Request) {
 
       const ehOperacaoVendaValida =
         ehComandoModo ||
+        ehComandoProcessarAuto ||
         ehComandoFechamento ||
         ehComandoEmprestados ||
         ehComandoPendentes ||
@@ -6246,6 +6640,68 @@ export async function POST(request: Request) {
           .limit(600),
       ]);
 
+      // ── MODO AUTOMÁTICO (!modo auto): Dupla checagem rigorosa (Regras + IA Gemini), sem entrada de upgrade no estoque, reação ✅ ou 🚨 ──
+      if (modoChat === 'auto') {
+        const msgIdAtual = String(key?.id || '').trim();
+        if (msgIdAtual) {
+          const reacoesCache = await buscarReacoesCacheDoChat(remoteJid);
+          const reacoesMsg = reacoesCache.get(msgIdAtual);
+          if (reacoesMsg && (reacoesMsg.has('done') || reacoesMsg.has('urgencia'))) {
+            return NextResponse.json(
+              { status: 'ignored', message: 'Mensagem já marcada com ✅ ou 🚨 anteriormente.' },
+              { status: 200 }
+            );
+          }
+        }
+
+        const fotosAuto: FotoRecenteCache[] = [...fotosRecentesVinculadas];
+        if (algumSemImei && fotosAuto.length === 0 && msgIdAtual) {
+          const fotosViz = await coletarFotosVizinhasComOcr({
+            instanceName,
+            remoteJid,
+            messageId: msgIdAtual,
+            lojaId,
+            timestampRefMs: Date.now(),
+            pushName,
+            authorPhone,
+            participant: key?.participant ? String(key.participant) : undefined,
+            janelaSegundos: 300,
+          });
+          fotosAuto.push(...fotosViz);
+        }
+
+        const origemAuto: OrigemReacaoNotinha = {
+          remoteJid,
+          messageId: msgIdAtual,
+          fromMe: Boolean(key?.fromMe),
+          ...(key?.participant ? { participant: String(key.participant) } : {}),
+        };
+
+        const resAuto = await processarVendaAutomaticaComAuditoria({
+          instanceName,
+          remoteJid,
+          targetDestination,
+          lojaId,
+          nomeLojaFallback: nomeLoja || 'Phone Center',
+          textoOriginal: textContent,
+          vendaDetectada,
+          origemReacao: origemAuto,
+          fotosParaProposta: fotosAuto,
+          pushName,
+          vendedorFallback: nomeUsuario || pushName || 'Automação WhatsApp',
+        });
+
+        return NextResponse.json(
+          {
+            status: 'ok',
+            message: `Modo automático: nota ${resAuto.status} (${resAuto.cliente}).`,
+            vendaId: resAuto.vendaId,
+            motivos: resAuto.motivos,
+          },
+          { status: 200 }
+        );
+      }
+
       const proposta = construirPropostaNotinha({
         id: `notinha-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         lojaId,
@@ -6285,7 +6741,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ status: 'ok', message: 'Prévia de notinha gerada com sucesso a partir de pedido.' }, { status: 200 });
     }
 
-    if ((modoChat === 'vendas' || modoChat === 'multiplo') && !ehComandoModo) {
+    if ((modoChat === 'vendas' || modoChat === 'multiplo' || modoChat === 'auto') && !ehComandoModo && !ehComandoProcessarAuto) {
       return NextResponse.json(
         { status: 'ignored', message: `Chat em modo ${modoChat}: mensagem sem formulário/atacado válido ignorada.` },
         { status: 200 }
@@ -7356,6 +7812,36 @@ Envie o modelo que deseja consultar no estoque:
       const partes = textContent.trim().split(/\s+/);
       const subComando = partes[1] ? partes[1].toLowerCase() : 'status';
 
+      if (
+        subComando === 'auto' ||
+        subComando === 'automatico' ||
+        subComando === 'automático' ||
+        subComando === 'piloto' ||
+        subComando === 'autovendas'
+      ) {
+        await definirModoChat(remoteJid, 'auto');
+        const msgModo = `⚙️ *Modo do Chat — Phone Center*
+
+🤖 Modo atualizado com sucesso para: *MODO AUTOMÁTICO (Emissão Auditada)*!
+
+🛡️ *Regras rígidas ativas neste grupo:*
+• Lê formulários de venda sem reação ✅ ou 🚨 e vincula fotos de IMEI vizinhas.
+• *Dupla checagem obrigatória:* valida estoque real, IMEI/Serial, cliente/contato e soma financeira + auditoria final via IA (Gemini) antes de lançar.
+• *Upgrade protegido:* NUNCA dá entrada de aparelho de troca no estoque — documenta tudo na observação/descrição da venda e no recibo.
+• Se passar 100% na auditoria → lança a venda e reage com ✅ na nota.
+• Se houver qualquer erro, conflito ou dúvida → *não lança* e reage com 🚨 para revisão manual.
+
+📋 *Varredura manual de notas pendentes:*
+• *!processar hoje* — Processa somente notas de hoje sem ✅ ou 🚨
+• *!processar ontem* — Processa notas de ontem sem ✅ ou 🚨
+• *!processar DD/MM* — Processa uma data específica
+• _Adicione *simular* no final (ex: \`!processar ontem simular\`) para auditar sem emitir nem reagir._
+
+💡 _Para voltar para prévia manual envie:_ *!modo vendas* ou *!modo off*`;
+        await enviarMensagemWhatsApp(instanceName, targetDestination, msgModo);
+        return NextResponse.json({ status: 'ok', message: 'Modo automático ativado.' }, { status: 200 });
+      }
+
       if (subComando === 'vendas' || subComando === 'venda' || subComando === 'notinhas' || subComando === 'notinha') {
         await definirModoChat(remoteJid, 'vendas');
         const msgModo = `⚙️ *Modo do Chat — Phone Center*
@@ -7368,7 +7854,7 @@ Envie o modelo que deseja consultar no estoque:
 • Responde apenas à marcação do bot em notas, confirmações (*SIM* / *CONFIRMAR* / ✅), cancelamentos (*CANCELAR* / ❌) ou correções de dados.
 • 🤫 *Ignora 100% das mensagens paralelas, entradas de estoque e consultas.*
 
-💡 _Para voltar ou trocar envie:_ *!modo estoque* ou *!modo completo*`;
+💡 _Para voltar ou trocar envie:_ *!modo auto*, *!modo estoque* ou *!modo completo*`;
         await enviarMensagemWhatsApp(instanceName, targetDestination, msgModo);
         return NextResponse.json({ status: 'ok', message: 'Modo vendas ativado.' }, { status: 200 });
       }
@@ -7460,7 +7946,7 @@ Envie o modelo que deseja consultar no estoque:
 
 Ele não responderá a nenhuma mensagem nem comando até você reativar.
 
-💡 _Para religar o bot envie:_ *!modo completo*, *!modo estoque* ou *!modo vendas*`;
+💡 _Para religar o bot envie:_ *!modo auto*, *!modo vendas* ou *!modo completo*`;
         await enviarMensagemWhatsApp(instanceName, targetDestination, msgModo);
         return NextResponse.json({ status: 'ok', message: 'Bot desativado no chat.' }, { status: 200 });
       }
@@ -7468,7 +7954,9 @@ Ele não responderá a nenhuma mensagem nem comando até você reativar.
       // Exibição de Status / Ajuda do !modo
       const modoAtual = await obterModoChat(remoteJid);
       const modoFormatado =
-        modoAtual === 'vendas'
+        modoAtual === 'auto'
+          ? '🤖 *MODO AUTOMÁTICO* (dupla checagem + IA Gemini, sem upgrade no estoque, ✅ ou 🚨)'
+          : modoAtual === 'vendas'
           ? '🧾 *MODO VENDAS* (lê apenas formulários, confirma e edita notinhas)'
           : modoAtual === 'multiplo'
           ? '📸 *MODO MÚLTIPLO* (teste de atacado em lote com múltiplas fotos + valores individuais)'
@@ -7488,7 +7976,8 @@ Ele não responderá a nenhuma mensagem nem comando até você reativar.
 🎯 *Modo Atual:* ${modoFormatado}
 
 *Como alternar entre os modos:*
-• *!modo vendas* — Lê apenas formulários, confirma e edita notinhas
+• *!modo auto* — Emissão automática com dupla checagem + IA (sem entrada de upgrade no estoque, ✅ ou 🚨)
+• *!modo vendas* — Lê apenas formulários, gera prévia manual para confirmar/editar
 • *!modo multiplo* — Teste de vendas de atacado em lote (múltiplas fotos + valores individuais)
 • *!modo estoque* — Entradas, saídas diretas, *!emprestados*, *!fechamento* e lista atualizada
 • *!modo teste* — Novas funções em desenvolvimento
@@ -7497,6 +7986,229 @@ Ele não responderá a nenhuma mensagem nem comando até você reativar.
 
       await enviarMensagemWhatsApp(instanceName, targetDestination, msgStatus);
       return NextResponse.json({ status: 'ok', message: 'Status do modo enviado.' }, { status: 200 });
+    }
+
+    // ── 10.3. COMANDO: !processar [hoje | ontem | DD/MM] [simular] (Varredura Auditada de Notas sem ✅ / 🚨) ──
+    const cmdProcessarAuto = interpretarComandoProcessarAuto(textContent);
+    if (cmdProcessarAuto) {
+      let isDonoOuMaster = ehModeradorMaster || papelUsuario === 'owner';
+      if (!isDonoOuMaster && lojaId) {
+        const permProc = await verificarPermissaoWhatsApp(lojaId, authorPhone, ['owner']);
+        isDonoOuMaster = permProc.autorizado;
+      }
+
+      if (!isDonoOuMaster) {
+        await enviarMensagemWhatsApp(
+          instanceName,
+          targetDestination,
+          '❌ *Acesso Restrito:* o comando `!processar` é permitido apenas ao dono da loja.'
+        );
+        return NextResponse.json({ status: 'ok', message: 'Sem permissão para !processar.' }, { status: 200 });
+      }
+
+      if (!lojaId) {
+        await enviarMensagemWhatsApp(
+          instanceName,
+          targetDestination,
+          '❌ Não consegui identificar a loja deste chat para rodar a automação.'
+        );
+        return NextResponse.json({ status: 'error', message: 'Loja não identificada.' }, { status: 200 });
+      }
+
+      await enviarMensagemWhatsApp(
+        instanceName,
+        targetDestination,
+        cmdProcessarAuto.simular
+          ? `🔎 *Simulação iniciada* para *${cmdProcessarAuto.labelData}*...\nVerificando notas sem ✅ ou 🚨 com dupla checagem (Regras + IA Gemini) sem emitir nada.`
+          : `🤖 *Automação iniciada* para *${cmdProcessarAuto.labelData}*...\nBuscando notas sem ✅ ou 🚨 com dupla checagem (Regras + IA Gemini) e sem dar entrada de upgrade no estoque.`
+      );
+
+      const [recordsHist, reacoesCache] = await Promise.all([
+        buscarMensagensRecentesChatEvolution(instanceName, remoteJid, 200),
+        buscarReacoesCacheDoChat(remoteJid),
+      ]);
+
+      const mapaReacoes = mapearReacoesDoHistoricoEvolution(recordsHist, reacoesCache);
+
+      const extrairTsMsRecord = (r: any): number => {
+        const raw = Number(r?.messageTimestamp || r?.timestamp || 0);
+        if (!raw) return 0;
+        return raw > 1e12 ? raw : raw * 1000;
+      };
+
+      const extrairTextoRecord = (r: any): string => {
+        const msg = r?.message || {};
+        const unwrapped =
+          msg.ephemeralMessage?.message ||
+          msg.viewOnceMessage?.message ||
+          msg.viewOnceMessageV2?.message ||
+          msg;
+        return String(
+          unwrapped?.conversation ||
+            unwrapped?.extendedTextMessage?.text ||
+            unwrapped?.imageMessage?.caption ||
+            unwrapped?.documentMessage?.caption ||
+            ''
+        ).trim();
+      };
+
+      // Ordena cronologicamente (mais antiga -> mais recente) para respeitar sequência de estoque
+      const ordenados = [...recordsHist].sort((a, b) => extrairTsMsRecord(a) - extrairTsMsRecord(b));
+
+      let puladasJaReagidas = 0;
+      const candidatas: Array<{
+        id: string;
+        tsMs: number;
+        texto: string;
+        pushName?: string;
+        participant?: string;
+        fromMe: boolean;
+        vendaDetectada: NonNullable<ReturnType<typeof detectarFormularioOuPedidoVenda>>;
+      }> = [];
+
+      for (const rec of ordenados) {
+        const msgId = String(rec?.key?.id || rec?.id || '').trim();
+        if (!msgId) continue;
+
+        const tsMs = extrairTsMsRecord(rec);
+        if (!tsMs) continue;
+
+        const dataMsgIso = obterDataBrasiliaDeTimestamp(tsMs);
+        if (dataMsgIso !== cmdProcessarAuto.dataIso) continue;
+
+        const textoRec = extrairTextoRecord(rec);
+        if (!textoRec || textoRec.length < 15) continue;
+
+        // Ignora mensagens geradas pelo próprio bot
+        if (/^(?:🧾\s*\*PR[ÉE]VIA|✅\s*\*NOTINHA|⚙️\s*\*Modo|🚨\s*\*Nota|🤖\s*\*(?:Automa[cç][aã]o|Relat[óo]rio)|🔎\s*\*Simula)/i.test(textoRec)) {
+          continue;
+        }
+
+        const vendaRec = detectarFormularioOuPedidoVenda(textoRec);
+        if (!vendaRec || !(vendaRec.aparelho?.modelo || vendaRec.valorTotal || vendaRec.cliente?.nome)) {
+          continue;
+        }
+
+        const reacoesMsg = mapaReacoes.get(msgId);
+        if (reacoesMsg && (reacoesMsg.has('done') || reacoesMsg.has('urgencia'))) {
+          puladasJaReagidas += 1;
+          continue;
+        }
+
+        candidatas.push({
+          id: msgId,
+          tsMs,
+          texto: textoRec,
+          pushName: rec?.pushName ? String(rec.pushName) : undefined,
+          participant: String(
+            rec?.key?.participantPn || rec?.participantPn || rec?.key?.participant || rec?.participant || ''
+          ) || undefined,
+          fromMe: Boolean(rec?.key?.fromMe),
+          vendaDetectada: vendaRec,
+        });
+      }
+
+      if (candidatas.length === 0) {
+        const msgVazio =
+          `🤖 *Relatório ${cmdProcessarAuto.simular ? '(Simulação)' : 'Automação'} — ${cmdProcessarAuto.labelData}*\n` +
+          `──────────────────────────\n` +
+          `• Notas pendentes encontradas: *0*\n` +
+          (puladasJaReagidas > 0
+            ? `• Notas já marcadas com ✅/🚨 ignoradas: *${puladasJaReagidas}*\n`
+            : '') +
+          `\n💡 _Para varrer outro dia, use *!processar ontem* ou *!processar DD/MM*._`;
+        await enviarMensagemWhatsApp(instanceName, targetDestination, msgVazio);
+        return NextResponse.json({ status: 'ok', message: 'Nenhuma nota pendente na data solicitada.' }, { status: 200 });
+      }
+
+      const aprovadas: ResultadoProcessamentoAutoVenda[] = [];
+      const reprovadas: ResultadoProcessamentoAutoVenda[] = [];
+
+      for (const item of candidatas) {
+        const listaAps =
+          Array.isArray(item.vendaDetectada.aparelhos) && item.vendaDetectada.aparelhos.length > 0
+            ? item.vendaDetectada.aparelhos
+            : [item.vendaDetectada.aparelho];
+        const faltaImei = listaAps.some((ap) => !ap?.imei);
+        const fotosItem = faltaImei
+          ? await coletarFotosVizinhasComOcr({
+              instanceName,
+              remoteJid,
+              messageId: item.id,
+              lojaId,
+              timestampRefMs: item.tsMs,
+              pushName: item.pushName,
+              participant: item.participant,
+              janelaSegundos: 300,
+            })
+          : [];
+
+        const origemItem: OrigemReacaoNotinha = {
+          remoteJid,
+          messageId: item.id,
+          fromMe: item.fromMe,
+          ...(item.participant ? { participant: item.participant } : {}),
+        };
+
+        const resItem = await processarVendaAutomaticaComAuditoria({
+          instanceName,
+          remoteJid,
+          targetDestination,
+          lojaId,
+          nomeLojaFallback: nomeLoja || 'Phone Center',
+          textoOriginal: item.texto,
+          vendaDetectada: item.vendaDetectada,
+          origemReacao: origemItem,
+          fotosParaProposta: fotosItem,
+          pushName: item.pushName,
+          vendedorFallback: item.pushName || nomeUsuario || 'Automação WhatsApp',
+          simular: cmdProcessarAuto.simular,
+          silenciosoNoGrupo: true,
+        });
+
+        if (resItem.status === 'emitida' || resItem.status === 'simulada_ok') {
+          aprovadas.push(resItem);
+        } else {
+          reprovadas.push(resItem);
+        }
+      }
+
+      const linhasRelatorio: string[] = [
+        `🤖 *Relatório ${cmdProcessarAuto.simular ? 'de Simulação' : 'da Automação'} — ${cmdProcessarAuto.labelData}*`,
+        `──────────────────────────`,
+        `📋 *Analisadas:* ${candidatas.length} | ✅ *${cmdProcessarAuto.simular ? 'Aprovadas' : 'Emitidas'}:* ${aprovadas.length} | 🚨 *Pausadas:* ${reprovadas.length}`,
+      ];
+      if (puladasJaReagidas > 0) {
+        linhasRelatorio.push(`⏭️ *Já marcadas (✅/🚨) ignoradas:* ${puladasJaReagidas}`);
+      }
+
+      if (aprovadas.length > 0) {
+        linhasRelatorio.push('');
+        linhasRelatorio.push(`✅ *${cmdProcessarAuto.simular ? 'Passariam na auditoria' : 'Emitidas (sem upgrade no estoque)'}:*`);
+        for (const ok of aprovadas) {
+          const valFmt = ok.valorTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+          const idTag = ok.vendaId ? ` (#${ok.vendaId})` : '';
+          linhasRelatorio.push(`• ${ok.cliente} — ${ok.modelo} (R$ ${valFmt})${idTag}`);
+        }
+      }
+
+      if (reprovadas.length > 0) {
+        linhasRelatorio.push('');
+        linhasRelatorio.push(`🚨 *Pausadas para revisão manual:*`);
+        for (const err of reprovadas) {
+          const motivoCurto = err.motivos.slice(0, 2).join(' | ') || 'Inconsistência na auditoria';
+          linhasRelatorio.push(`• *${err.cliente}* (${err.modelo}): ${motivoCurto}`);
+        }
+      }
+
+      await enviarMensagemWhatsApp(instanceName, targetDestination, linhasRelatorio.join('\n'));
+      return NextResponse.json(
+        {
+          status: 'ok',
+          message: `Varredura concluída (${aprovadas.length} aprovadas, ${reprovadas.length} pausadas).`,
+        },
+        { status: 200 }
+      );
     }
 
     // ── 11. COMANDO: !abater [lojista] [valor] (Gestão de Fiado/Atacado) ──
@@ -8465,7 +9177,7 @@ Digite: *!broadcast agora*`;
         resumoGarantiasAtivas,
         historicoChat,
         isGroup,
-        modoChat: modoChat === 'multiplo' ? 'vendas' : modoChat,
+        modoChat: modoChat === 'multiplo' || modoChat === 'auto' ? 'vendas' : modoChat,
       });
 
       if (respostaConversaIA.sucesso && respostaConversaIA.resposta) {
