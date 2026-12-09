@@ -36,7 +36,7 @@ import { ErroVenda, registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
 import { vendedorDaVendaBot } from '@/lib/whatsapp/vendedorBot';
 import { notificarSaidaVendaGrupoEstoque } from '@/lib/whatsapp/notificarSaidaEstoque';
 import { ehMensagemDeEntradaEstoque, ehRelatorioOuConferencia } from './entradaInteligente';
-import { buscarNomeDoGrupoWhatsApp, formatarTelefoneWhatsApp } from '@/lib/whatsappService';
+import { buscarNomeDoGrupoWhatsApp, formatarTelefoneWhatsApp, getEvolutionConfig } from '@/lib/whatsappService';
 import { espelharWebhookEvolutionParaCrm } from '@/lib/crm-bridge/lojaConfig';
 import { gerarRelatorioFechamentoDia } from './handlers/fechamentoDiaHandler';
 import {
@@ -129,6 +129,10 @@ import {
   executarDuplaChecagemVendaAuto,
   obterDataBrasiliaDeTimestamp,
   interpretarComandoProcessarAuto,
+  extrairTimestampMsEvolution,
+  extrairTextoMensagemEvolution,
+  escolherLojaPorTexto,
+  escolherGrupoVendasSaidas,
   ehReacaoBloqueioAuto,
   mapearReacoesDoHistoricoEvolution,
   type ResultadoAuditoriaVendaAuto,
@@ -1917,33 +1921,37 @@ async function buscarFotosVizinhasHistoricoEvolution(
   remoteJid: string,
   messageIdAlvo: string,
   timestampRefMs?: number,
-  janelaSegundos = 300
+  janelaSegundos = 300,
+  recordsPreCarregados?: any[]
 ): Promise<Array<{ id: string; rawMessage: any; mimeType: string; diffSeg: number }>> {
-  if (!EVOLUTION_URL || !EVOLUTION_API_KEY || !remoteJid) return [];
-  const targetInstance = instanceName || DEFAULT_INSTANCE;
-  const endpoint = `${EVOLUTION_URL}/chat/findMessages/${targetInstance}`;
+  if (!remoteJid) return [];
 
   try {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      signal: AbortSignal.timeout(12000),
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: EVOLUTION_API_KEY,
-      },
-      body: JSON.stringify({ where: { key: { remoteJid } }, limit: 50 }),
-    });
-    if (!res.ok) return [];
-    const data = await res.json().catch(() => null);
-    const recordsRaw =
-      data?.messages?.records || data?.messages || data?.records || data?.data || data;
-    const records: any[] = Array.isArray(recordsRaw) ? recordsRaw : [];
+    let records: any[] = Array.isArray(recordsPreCarregados) ? recordsPreCarregados : [];
+    if (records.length === 0) {
+      if (!EVOLUTION_URL || !EVOLUTION_API_KEY) return [];
+      const targetInstance = instanceName || DEFAULT_INSTANCE;
+      const endpoint = `${EVOLUTION_URL}/chat/findMessages/${targetInstance}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        signal: AbortSignal.timeout(12000),
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: EVOLUTION_API_KEY,
+        },
+        body: JSON.stringify({ where: { key: { remoteJid } }, page: 1, offset: 100, limit: 100 }),
+      });
+      if (!res.ok) return [];
+      const data = await res.json().catch(() => null);
+      const recordsRaw =
+        data?.messages?.records || data?.messages || data?.records || data?.data || data;
+      records = Array.isArray(recordsRaw) ? recordsRaw : [];
+    }
     if (records.length === 0) return [];
 
     const extrairTsSeg = (r: any): number => {
-      const raw = Number(r?.messageTimestamp || r?.timestamp || 0);
-      if (!raw) return 0;
-      return raw > 1e12 ? Math.floor(raw / 1000) : raw;
+      const ms = extrairTimestampMsEvolution(r);
+      return ms ? Math.floor(ms / 1000) : 0;
     };
 
     const alvo = records.find((r) => r?.key?.id === messageIdAlvo || r?.id === messageIdAlvo);
@@ -2135,30 +2143,73 @@ async function buscarReacoesCacheDoChat(remoteJid: string): Promise<Map<string, 
 async function buscarMensagensRecentesChatEvolution(
   instanceName: string,
   remoteJid: string,
-  limit = 200
+  opcoes?: { maxPaginas?: number; porPagina?: number; dataAlvoIso?: string }
 ): Promise<any[]> {
   if (!EVOLUTION_URL || !EVOLUTION_API_KEY || !remoteJid) return [];
   const targetInstance = instanceName || DEFAULT_INSTANCE;
   const endpoint = `${EVOLUTION_URL}/chat/findMessages/${targetInstance}`;
-  try {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      signal: AbortSignal.timeout(15000),
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: EVOLUTION_API_KEY,
-      },
-      body: JSON.stringify({ where: { key: { remoteJid } }, limit }),
-    });
-    if (!res.ok) return [];
-    const data = await res.json().catch(() => null);
-    const recordsRaw =
-      data?.messages?.records || data?.messages || data?.records || data?.data || data;
-    return Array.isArray(recordsRaw) ? recordsRaw : [];
-  } catch (err: any) {
-    console.warn('⚠️ [Auto Vendas] Erro ao listar mensagens do chat na Evolution API:', err?.message || err);
-    return [];
+  const maxPaginas = opcoes?.maxPaginas ?? 8;
+  const porPagina = opcoes?.porPagina ?? 100;
+  const dataAlvoIso = opcoes?.dataAlvoIso;
+
+  const vistos = new Set<string>();
+  const acumulado: any[] = [];
+
+  for (let page = 1; page <= maxPaginas; page++) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        signal: AbortSignal.timeout(15000),
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: EVOLUTION_API_KEY,
+        },
+        body: JSON.stringify({
+          where: { key: { remoteJid } },
+          page,
+          offset: porPagina,
+          limit: porPagina,
+        }),
+      });
+      if (!res.ok) break;
+      const data = await res.json().catch(() => null);
+      const recordsRaw =
+        data?.messages?.records || data?.messages || data?.records || data?.data || data;
+      const records: any[] = Array.isArray(recordsRaw) ? recordsRaw : [];
+      if (records.length === 0) break;
+
+      let novosNestaPagina = 0;
+      let maxDataPagina = '';
+      for (const r of records) {
+        const rid = String(r?.key?.id || r?.id || '').trim();
+        const chaveUnica = rid || `${extrairTimestampMsEvolution(r)}:${acumulado.length}`;
+        if (vistos.has(chaveUnica)) continue;
+        vistos.add(chaveUnica);
+        acumulado.push(r);
+        novosNestaPagina += 1;
+
+        const ts = extrairTimestampMsEvolution(r);
+        if (ts) {
+          const dt = obterDataBrasiliaDeTimestamp(ts);
+          if (dt && (!maxDataPagina || dt > maxDataPagina)) {
+            maxDataPagina = dt;
+          }
+        }
+      }
+
+      if (novosNestaPagina === 0) break;
+
+      const totalPages = Number(data?.messages?.pages || data?.pages || 0);
+      if (totalPages > 0 && page >= totalPages) break;
+      if (records.length < Math.min(porPagina, 20)) break;
+      if (dataAlvoIso && maxDataPagina && maxDataPagina < dataAlvoIso) break;
+    } catch (err: any) {
+      console.warn(`⚠️ [Auto Vendas] Erro ao listar página ${page} do chat na Evolution API:`, err?.message || err);
+      break;
+    }
   }
+
+  return acumulado;
 }
 
 async function coletarFotosVizinhasComOcr(params: {
@@ -2171,6 +2222,7 @@ async function coletarFotosVizinhasComOcr(params: {
   authorPhone?: string;
   participant?: string;
   janelaSegundos?: number;
+  recordsPreCarregados?: any[];
 }): Promise<FotoRecenteCache[]> {
   const {
     instanceName,
@@ -2182,6 +2234,7 @@ async function coletarFotosVizinhasComOcr(params: {
     authorPhone,
     participant,
     janelaSegundos = 300,
+    recordsPreCarregados,
   } = params;
   const fotos: FotoRecenteCache[] = [];
   const vizinhas = await buscarFotosVizinhasHistoricoEvolution(
@@ -2189,7 +2242,8 @@ async function coletarFotosVizinhasComOcr(params: {
     remoteJid,
     messageId,
     timestampRefMs,
-    janelaSegundos
+    janelaSegundos,
+    recordsPreCarregados
   );
   for (const fv of vizinhas) {
     const snapFoto = await buscarSnapshotMensagemWebhook(supabase, remoteJid, fv.id);
@@ -2427,6 +2481,390 @@ async function processarVendaAutomaticaComAuditoria(params: {
     motivos: [],
     auditoria,
   };
+}
+
+interface PendenciaSelecaoLojaPv {
+  tipo: 'processar' | 'fechamento';
+  dataIso: string;
+  labelData: string;
+  simular: boolean;
+  comandoOriginal: string;
+  lojas: Array<{ id: string; nome: string }>;
+  criadoEm: number;
+}
+
+const cacheSelecaoLojaPv = new Map<string, PendenciaSelecaoLojaPv>();
+
+async function listarLojasAtivasParaSelecao(): Promise<Array<{ id: string; nome: string }>> {
+  try {
+    const { data } = await supabase
+      .from('lojas')
+      .select('id, nome, ativo')
+      .order('nome', { ascending: true })
+      .limit(50);
+
+    return (data || [])
+      .filter((l: any) => l?.id && l?.nome && l?.ativo !== false)
+      .map((l: any) => ({ id: String(l.id), nome: String(l.nome).trim() }));
+  } catch (err) {
+    console.warn('⚠️ [Auto Vendas PV] Erro ao listar lojas:', err);
+    return [];
+  }
+}
+
+async function salvarSelecaoLojaPendentePv(
+  remoteJid: string,
+  lojaIdRef: string | null,
+  pendencia: PendenciaSelecaoLojaPv
+): Promise<void> {
+  if (!remoteJid) return;
+  const chave = `pv_selecao_loja_auto:${remoteJid}`;
+  cacheSelecaoLojaPv.set(chave, pendencia);
+  try {
+    await supabase.from('whatsapp_acoes_pendentes').upsert(
+      {
+        chave,
+        loja_id: lojaIdRef || pendencia.lojas[0]?.id || 'e2858e7b-3046-4211-ac06-3ad45e3ea6af',
+        tipo: 'clarificacao',
+        action: 'selecao_loja_auto',
+        params: pendencia as any,
+        resumo: `Seleção de loja para ${pendencia.tipo} (${pendencia.labelData})`,
+        criado_em: new Date(pendencia.criadoEm).toISOString(),
+      },
+      { onConflict: 'chave' }
+    );
+  } catch (err) {
+    console.warn('⚠️ [Auto Vendas PV] Erro ao persistir seleção de loja pendente:', err);
+  }
+}
+
+async function buscarSelecaoLojaPendentePv(remoteJid: string): Promise<PendenciaSelecaoLojaPv | null> {
+  if (!remoteJid) return null;
+  const chave = `pv_selecao_loja_auto:${remoteJid}`;
+  const agora = Date.now();
+  const TTL_MS = 10 * 60 * 1000;
+
+  const emMemoria = cacheSelecaoLojaPv.get(chave);
+  if (emMemoria) {
+    if (agora - emMemoria.criadoEm <= TTL_MS) return emMemoria;
+    cacheSelecaoLojaPv.delete(chave);
+  }
+
+  try {
+    const { data } = await supabase
+      .from('whatsapp_acoes_pendentes')
+      .select('params, criado_em')
+      .eq('chave', chave)
+      .maybeSingle();
+
+    if (data?.params) {
+      const p = data.params as PendenciaSelecaoLojaPv;
+      const criadoEm = Number(p.criadoEm || Date.parse(String(data.criado_em || '')) || 0);
+      if (criadoEm && agora - criadoEm <= TTL_MS) {
+        cacheSelecaoLojaPv.set(chave, p);
+        return p;
+      }
+    }
+  } catch (err) {
+    console.warn('⚠️ [Auto Vendas PV] Erro ao buscar seleção de loja pendente:', err);
+  }
+  return null;
+}
+
+async function limparSelecaoLojaPendentePv(remoteJid: string): Promise<void> {
+  if (!remoteJid) return;
+  const chave = `pv_selecao_loja_auto:${remoteJid}`;
+  cacheSelecaoLojaPv.delete(chave);
+  try {
+    await supabase.from('whatsapp_acoes_pendentes').delete().eq('chave', chave);
+  } catch {
+    // ignore
+  }
+}
+
+async function buscarGrupoVendasSaidasDaLoja(
+  instanceFallback: string,
+  lojaId: string,
+  nomeLoja: string
+): Promise<{ groupJid: string; groupName: string; instanceUsada: string; gruposDisponiveis: string[] } | null> {
+  const instanciasTestar: string[] = [];
+  try {
+    const cfg = await getEvolutionConfig(lojaId);
+    if (cfg?.instanceName) instanciasTestar.push(cfg.instanceName);
+  } catch {
+    // fallback para instância do webhook
+  }
+  if (instanceFallback && !instanciasTestar.includes(instanceFallback)) {
+    instanciasTestar.push(instanceFallback);
+  }
+  if (DEFAULT_INSTANCE && !instanciasTestar.includes(DEFAULT_INSTANCE)) {
+    instanciasTestar.push(DEFAULT_INSTANCE);
+  }
+
+  const nomesVistos: string[] = [];
+
+  for (const inst of instanciasTestar) {
+    if (!EVOLUTION_URL || !EVOLUTION_API_KEY) break;
+    try {
+      const endpoint = `${EVOLUTION_URL}/group/fetchAllGroups/${inst}?getParticipants=false`;
+      const res = await fetch(endpoint, {
+        method: 'GET',
+        headers: { apikey: EVOLUTION_API_KEY },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!res.ok) continue;
+      const payload = await res.json().catch(() => null);
+      const grupos: Array<{ id?: string; subject?: string; name?: string }> = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload?.groups)
+          ? payload.groups
+          : [];
+
+      for (const g of grupos) {
+        const nm = String(g?.subject || g?.name || '').trim();
+        if (nm && !nomesVistos.includes(nm)) nomesVistos.push(nm);
+      }
+
+      const escolhido = escolherGrupoVendasSaidas(grupos, nomeLoja);
+      if (escolhido) {
+        return {
+          groupJid: escolhido.id,
+          groupName: escolhido.nome,
+          instanceUsada: inst,
+          gruposDisponiveis: nomesVistos,
+        };
+      }
+    } catch (err: any) {
+      console.warn(`⚠️ [Auto Vendas PV] Erro ao listar grupos da instância ${inst}:`, err?.message || err);
+    }
+  }
+
+  return null;
+}
+
+async function executarVarreduraNotasGrupo(params: {
+  instanceNameGrupo: string;
+  groupJid: string;
+  groupName?: string;
+  instanceNameResposta: string;
+  destinoResposta: string;
+  lojaId: string;
+  nomeLoja: string;
+  dataIso: string;
+  labelData: string;
+  simular: boolean;
+  vendedorFallback: string;
+}): Promise<{ analisadas: number; aprovadas: number; reprovadas: number }> {
+  const {
+    instanceNameGrupo,
+    groupJid,
+    groupName,
+    instanceNameResposta,
+    destinoResposta,
+    lojaId,
+    nomeLoja,
+    dataIso,
+    labelData,
+    simular,
+    vendedorFallback,
+  } = params;
+
+  const tituloGrupo = groupName ? ` no grupo *${groupName}*` : '';
+  await despacharMensagemWhatsApp(
+    instanceNameResposta,
+    destinoResposta,
+    simular
+      ? `🔎 *Simulação iniciada* — *${nomeLoja}*${tituloGrupo} (*${labelData}*)\nVerificando notas sem ✅ ou 🚨 com dupla checagem (Regras + IA Gemini) sem emitir nada...`
+      : `🤖 *Fechamento automático iniciado* — *${nomeLoja}*${tituloGrupo} (*${labelData}*)\nLendo notas sem ✅ ou 🚨 com dupla checagem (Regras + IA Gemini) e sem dar entrada de upgrade no estoque...`
+  );
+
+  const [recordsHist, reacoesCache] = await Promise.all([
+    buscarMensagensRecentesChatEvolution(instanceNameGrupo, groupJid, {
+      maxPaginas: 8,
+      porPagina: 100,
+      dataAlvoIso: dataIso,
+    }),
+    buscarReacoesCacheDoChat(groupJid),
+  ]);
+
+  const mapaReacoes = mapearReacoesDoHistoricoEvolution(recordsHist, reacoesCache);
+  const ordenados = [...recordsHist].sort(
+    (a, b) => extrairTimestampMsEvolution(a) - extrairTimestampMsEvolution(b)
+  );
+
+  let minDataIso = '';
+  let maxDataIso = '';
+  let msgsNaDataAlvo = 0;
+  let puladasJaReagidas = 0;
+
+  const candidatas: Array<{
+    id: string;
+    tsMs: number;
+    texto: string;
+    pushName?: string;
+    participant?: string;
+    fromMe: boolean;
+    vendaDetectada: NonNullable<ReturnType<typeof detectarFormularioOuPedidoVenda>>;
+  }> = [];
+
+  for (const rec of ordenados) {
+    const msgId = String(rec?.key?.id || rec?.id || '').trim();
+    if (!msgId) continue;
+
+    const tsMs = extrairTimestampMsEvolution(rec);
+    if (!tsMs) continue;
+
+    const dataMsgIso = obterDataBrasiliaDeTimestamp(tsMs);
+    if (dataMsgIso) {
+      if (!minDataIso || dataMsgIso < minDataIso) minDataIso = dataMsgIso;
+      if (!maxDataIso || dataMsgIso > maxDataIso) maxDataIso = dataMsgIso;
+    }
+    if (dataMsgIso !== dataIso) continue;
+    msgsNaDataAlvo += 1;
+
+    const textoRec = extrairTextoMensagemEvolution(rec);
+    if (!textoRec || textoRec.length < 15) continue;
+
+    if (/^(?:🧾\s*\*PR[ÉE]VIA|✅\s*\*NOTINHA|⚙️\s*\*Modo|🚨\s*\*Nota|🤖\s*\*(?:Automa[cç][aã]o|Fechamento|Relat[óo]rio)|🔎\s*\*Simula)/i.test(textoRec)) {
+      continue;
+    }
+
+    const vendaRec = detectarFormularioOuPedidoVenda(textoRec);
+    if (!vendaRec || !(vendaRec.aparelho?.modelo || vendaRec.valorTotal || vendaRec.cliente?.nome)) {
+      continue;
+    }
+
+    const reacoesMsg = mapaReacoes.get(msgId);
+    if (reacoesMsg && (reacoesMsg.has('done') || reacoesMsg.has('urgencia'))) {
+      puladasJaReagidas += 1;
+      continue;
+    }
+
+    candidatas.push({
+      id: msgId,
+      tsMs,
+      texto: textoRec,
+      pushName: rec?.pushName ? String(rec.pushName) : undefined,
+      participant:
+        String(
+          rec?.key?.participantPn || rec?.participantPn || rec?.key?.participant || rec?.participant || ''
+        ) || undefined,
+      fromMe: Boolean(rec?.key?.fromMe),
+      vendaDetectada: vendaRec,
+    });
+  }
+
+  const fmtDataCurta = (iso: string) => {
+    if (!iso || iso.length < 10) return '--/--';
+    return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  };
+  const diagLinha =
+    `📊 _Histórico lido: ${recordsHist.length} msgs (${fmtDataCurta(minDataIso)} → ${fmtDataCurta(maxDataIso)}) · ${msgsNaDataAlvo} msgs em ${fmtDataCurta(dataIso)}_`;
+
+  if (candidatas.length === 0) {
+    const msgVazio =
+      `🤖 *Relatório ${simular ? '(Simulação)' : 'Automação'} — ${nomeLoja} (${labelData})*\n` +
+      (groupName ? `📍 *Grupo:* ${groupName}\n` : '') +
+      `──────────────────────────\n` +
+      `• Notas pendentes encontradas: *0*\n` +
+      (puladasJaReagidas > 0
+        ? `• Notas já marcadas com ✅/🚨 ignoradas: *${puladasJaReagidas}*\n`
+        : '') +
+      `${diagLinha}\n\n` +
+      `💡 _Para varrer outro dia, use *!processar ontem* ou *!processar DD/MM*._`;
+    await despacharMensagemWhatsApp(instanceNameResposta, destinoResposta, msgVazio);
+    return { analisadas: 0, aprovadas: 0, reprovadas: 0 };
+  }
+
+  const aprovadas: ResultadoProcessamentoAutoVenda[] = [];
+  const reprovadas: ResultadoProcessamentoAutoVenda[] = [];
+
+  for (const item of candidatas) {
+    const listaAps =
+      Array.isArray(item.vendaDetectada.aparelhos) && item.vendaDetectada.aparelhos.length > 0
+        ? item.vendaDetectada.aparelhos
+        : [item.vendaDetectada.aparelho];
+    const faltaImei = listaAps.some((ap) => !ap?.imei);
+    const fotosItem = faltaImei
+      ? await coletarFotosVizinhasComOcr({
+          instanceName: instanceNameGrupo,
+          remoteJid: groupJid,
+          messageId: item.id,
+          lojaId,
+          timestampRefMs: item.tsMs,
+          pushName: item.pushName,
+          participant: item.participant,
+          janelaSegundos: 300,
+          recordsPreCarregados: recordsHist,
+        })
+      : [];
+
+    const origemItem: OrigemReacaoNotinha = {
+      remoteJid: groupJid,
+      messageId: item.id,
+      fromMe: item.fromMe,
+      ...(item.participant ? { participant: item.participant } : {}),
+    };
+
+    const resItem = await processarVendaAutomaticaComAuditoria({
+      instanceName: instanceNameGrupo,
+      remoteJid: groupJid,
+      targetDestination: destinoResposta,
+      lojaId,
+      nomeLojaFallback: nomeLoja || 'Phone Center',
+      textoOriginal: item.texto,
+      vendaDetectada: item.vendaDetectada,
+      origemReacao: origemItem,
+      fotosParaProposta: fotosItem,
+      pushName: item.pushName,
+      vendedorFallback: item.pushName || vendedorFallback || 'Automação WhatsApp',
+      simular,
+      silenciosoNoGrupo: true,
+    });
+
+    if (resItem.status === 'emitida' || resItem.status === 'simulada_ok') {
+      aprovadas.push(resItem);
+    } else {
+      reprovadas.push(resItem);
+    }
+  }
+
+  const linhasRelatorio: string[] = [
+    `🤖 *Relatório ${simular ? 'de Simulação' : 'da Automação'} — ${nomeLoja} (${labelData})*`,
+  ];
+  if (groupName) linhasRelatorio.push(`📍 *Grupo:* ${groupName}`);
+  linhasRelatorio.push(`──────────────────────────`);
+  linhasRelatorio.push(
+    `📋 *Analisadas:* ${candidatas.length} | ✅ *${simular ? 'Aprovadas' : 'Emitidas'}:* ${aprovadas.length} | 🚨 *Pausadas:* ${reprovadas.length}`
+  );
+  if (puladasJaReagidas > 0) {
+    linhasRelatorio.push(`⏭️ *Já marcadas (✅/🚨) ignoradas:* ${puladasJaReagidas}`);
+  }
+  linhasRelatorio.push(diagLinha);
+
+  if (aprovadas.length > 0) {
+    linhasRelatorio.push('');
+    linhasRelatorio.push(
+      `✅ *${simular ? 'Passariam na auditoria' : 'Emitidas (sem upgrade no estoque)'}:*`
+    );
+    for (const ok of aprovadas) {
+      const valFmt = ok.valorTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+      const idTag = ok.vendaId ? ` (#${ok.vendaId})` : '';
+      linhasRelatorio.push(`• ${ok.cliente} — ${ok.modelo} (R$ ${valFmt})${idTag}`);
+    }
+  }
+
+  if (reprovadas.length > 0) {
+    linhasRelatorio.push('');
+    linhasRelatorio.push(`🚨 *Pausadas para revisão manual:*`);
+    for (const err of reprovadas) {
+      const motivoCurto = err.motivos.slice(0, 2).join(' | ') || 'Inconsistência na auditoria';
+      linhasRelatorio.push(`• *${err.cliente}* (${err.modelo}): ${motivoCurto}`);
+    }
+  }
+
+  await despacharMensagemWhatsApp(instanceNameResposta, destinoResposta, linhasRelatorio.join('\n'));
+  return { analisadas: candidatas.length, aprovadas: aprovadas.length, reprovadas: reprovadas.length };
 }
 
 // ── AUXILIAR: Checagem de IMEI Roubado / Bloqueio de Segurança ──
@@ -3753,7 +4191,7 @@ export async function POST(request: Request) {
         msgData.message?.ephemeralMessage?.message?.extendedTextMessage?.text ||
         ''
     ).trim();
-    const ehComandoAdminFromMe = /^!(?:modo|config|processar|rodarauto|varrer|autonotas)\b/i.test(textoPreviewFromMe);
+    const ehComandoAdminFromMe = /^!(?:modo|config|processar|rodarauto|varrer|autonotas|fecharnotas|fecharvendas|fechamento|fechamentodia|resumodia)\b/i.test(textoPreviewFromMe);
     const remoteJid = String(key.remoteJid || reactionMessagePreview?.key?.remoteJid || '');
 
     // Ignora chamadas de status broadcast ou mensagens enviadas pelo próprio bot (fromMe),
@@ -5439,6 +5877,79 @@ export async function POST(request: Request) {
     const ehComandoModo = lowerText.startsWith('!modo') || lowerText.startsWith('!config');
     const ehComandoProcessarAuto = Boolean(interpretarComandoProcessarAuto(textContent));
 
+    // ── CONTINUAÇÃO NO PRIVADO: RESPOSTA À PERGUNTA "PARA QUAL LOJA?" (!processar / !fechamento no PV) ──
+    if (!isGroup && !ehComandoExplicito) {
+      const pendenciaLojaPv = await buscarSelecaoLojaPendentePv(remoteJid);
+      if (pendenciaLojaPv) {
+        if (/^(?:cancelar|cancela|nao|n[aã]o|sair|desistir|abortar)$/i.test(lowerText)) {
+          await limparSelecaoLojaPendentePv(remoteJid);
+          await enviarMensagemWhatsApp(instanceName, targetDestination, '❌ Operação cancelada.');
+          return NextResponse.json({ status: 'ok', message: 'Seleção de loja no PV cancelada.' }, { status: 200 });
+        }
+
+        const lojaEscolhida = escolherLojaPorTexto(textContent, pendenciaLojaPv.lojas);
+        if (!lojaEscolhida) {
+          const listaNumerada = pendenciaLojaPv.lojas.map((l, i) => `${i + 1}. ${l.nome}`).join('\n');
+          await enviarMensagemWhatsApp(
+            instanceName,
+            targetDestination,
+            `❓ Não reconheci a loja *"${textContent.trim()}"*.\n\nEscolha respondendo o *nome* ou o *número*:\n${listaNumerada}\n\n_(Ou responda *cancelar*)_`
+          );
+          return NextResponse.json({ status: 'ok', message: 'Aguardando seleção válida de loja no PV.' }, { status: 200 });
+        }
+
+        await limparSelecaoLojaPendentePv(remoteJid);
+
+        if (pendenciaLojaPv.tipo === 'fechamento') {
+          const relatorioFechamento = await gerarRelatorioFechamentoDia(
+            supabase,
+            lojaEscolhida.id,
+            lojaEscolhida.nome,
+            pendenciaLojaPv.comandoOriginal
+          );
+          await enviarMensagemWhatsApp(instanceName, targetDestination, relatorioFechamento);
+          return NextResponse.json({ status: 'ok', message: `Fechamento de ${lojaEscolhida.nome} enviado no PV.` }, { status: 200 });
+        }
+
+        const grupoEncontrado = await buscarGrupoVendasSaidasDaLoja(
+          instanceName,
+          lojaEscolhida.id,
+          lojaEscolhida.nome
+        );
+
+        if (!grupoEncontrado) {
+          await enviarMensagemWhatsApp(
+            instanceName,
+            targetDestination,
+            `❌ Não encontrei o grupo *VENDAS - SAÍDAS* para a loja *${lojaEscolhida.nome}* na instância conectada.\n\nVerifique se o bot está adicionado ao grupo de vendas da loja e tente novamente.`
+          );
+          return NextResponse.json({ status: 'error', message: 'Grupo VENDAS - SAÍDAS não encontrado.' }, { status: 200 });
+        }
+
+        const resVarredura = await executarVarreduraNotasGrupo({
+          instanceNameGrupo: grupoEncontrado.instanceUsada,
+          groupJid: grupoEncontrado.groupJid,
+          groupName: grupoEncontrado.groupName,
+          instanceNameResposta: instanceName,
+          destinoResposta: targetDestination,
+          lojaId: lojaEscolhida.id,
+          nomeLoja: lojaEscolhida.nome,
+          dataIso: pendenciaLojaPv.dataIso,
+          labelData: pendenciaLojaPv.labelData,
+          simular: pendenciaLojaPv.simular,
+          vendedorFallback: nomeUsuario || pushName || 'Automação WhatsApp',
+        });
+
+        return NextResponse.json(
+          {
+            status: 'ok',
+            message: `Varredura PV concluída para ${lojaEscolhida.nome} (${resVarredura.aprovadas} aprovadas, ${resVarredura.reprovadas} pausadas).`,
+          },
+          { status: 200 }
+        );
+      }
+    }
+
     if (modoChat === 'off' && !ehComandoModo && !ehComandoProcessarAuto) {
       return NextResponse.json({ status: 'ok', message: 'Chat desativado via !modo off.' }, { status: 200 });
     }
@@ -6536,6 +7047,41 @@ export async function POST(request: Request) {
 
     // ── 3.3d. FECHAMENTO RÁPIDO DO DIA (!fechamento / !fechamentodia / !resumodia) ──
     if (ehComandoFechamento) {
+      if (!isGroup && (ehModeradorMaster || papelUsuario === 'owner' || Boolean(key.fromMe))) {
+        const lojasDisponiveis = await listarLojasAtivasParaSelecao();
+        if (lojasDisponiveis.length > 0) {
+          const textoSemCmd = textContent
+            .replace(/^!(?:fechamento|fechamentodia|resumodia)\b/i, '')
+            .replace(/\b(?:hoje|ontem|dia|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/gi, '')
+            .trim();
+          const lojaInline = textoSemCmd ? escolherLojaPorTexto(textoSemCmd, lojasDisponiveis) : null;
+
+          if (lojaInline) {
+            const relatorioFechamento = await gerarRelatorioFechamentoDia(supabase, lojaInline.id, lojaInline.nome, textContent);
+            await enviarMensagemWhatsApp(instanceName, targetDestination, relatorioFechamento);
+            return NextResponse.json({ status: 'ok', message: `Fechamento de ${lojaInline.nome} enviado no PV.` }, { status: 200 });
+          }
+
+          await salvarSelecaoLojaPendentePv(remoteJid, lojaId, {
+            tipo: 'fechamento',
+            dataIso: obterDataBrasiliaDeTimestamp(Date.now()),
+            labelData: 'fechamento',
+            simular: false,
+            comandoOriginal: textContent,
+            lojas: lojasDisponiveis,
+            criadoEm: Date.now(),
+          });
+
+          const listaNumerada = lojasDisponiveis.map((l, i) => `${i + 1}. ${l.nome}`).join('\n');
+          await enviarMensagemWhatsApp(
+            instanceName,
+            targetDestination,
+            `🏪 *Para qual loja deseja gerar o fechamento?*\n\n${listaNumerada}\n\n💬 _Responda com o *nome da loja* (ex: Lucas Imports) ou o *número*._\n💡 _Para varrer e emitir as notas do grupo VENDAS - SAÍDAS use *!processar hoje* ou *!processar ontem*._`
+          );
+          return NextResponse.json({ status: 'ok', message: 'Aguardando escolha de loja para !fechamento no PV.' }, { status: 200 });
+        }
+      }
+
       if (!lojaId) {
         await enviarMensagemWhatsApp(instanceName, targetDestination, '❌ Não consegui identificar sua loja para gerar o fechamento do dia.');
         return NextResponse.json({ status: 'error', message: 'Loja não identificada' }, { status: 200 });
@@ -8018,6 +8564,79 @@ Ele não responderá a nenhuma mensagem nem comando até você reativar.
         return NextResponse.json({ status: 'ok', message: 'Sem permissão para !processar.' }, { status: 200 });
       }
 
+      // No PRIVADO (PV): pergunta qual loja (ou aceita o nome direto no comando) e varre o grupo VENDAS - SAÍDAS dela!
+      if (!isGroup) {
+        const lojasDisponiveis = await listarLojasAtivasParaSelecao();
+        if (lojasDisponiveis.length === 0) {
+          await enviarMensagemWhatsApp(
+            instanceName,
+            targetDestination,
+            '❌ Não encontrei lojas ativas cadastradas para iniciar a varredura.'
+          );
+          return NextResponse.json({ status: 'error', message: 'Nenhuma loja ativa encontrada.' }, { status: 200 });
+        }
+
+        const textoSemCmd = textContent
+          .replace(/^!(?:processar|rodarauto|varrer|autonotas|fecharnotas|fecharvendas)\b/i, '')
+          .replace(/\b(?:hoje|ontem|simular|simulacao|simula[cç][aã]o|dry|teste|preview|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/gi, '')
+          .trim();
+        const lojaInline = textoSemCmd ? escolherLojaPorTexto(textoSemCmd, lojasDisponiveis) : null;
+
+        if (!lojaInline) {
+          await salvarSelecaoLojaPendentePv(remoteJid, lojaId, {
+            tipo: 'processar',
+            dataIso: cmdProcessarAuto.dataIso,
+            labelData: cmdProcessarAuto.labelData,
+            simular: cmdProcessarAuto.simular,
+            comandoOriginal: textContent,
+            lojas: lojasDisponiveis,
+            criadoEm: Date.now(),
+          });
+
+          const listaNumerada = lojasDisponiveis.map((l, i) => `${i + 1}. ${l.nome}`).join('\n');
+          await enviarMensagemWhatsApp(
+            instanceName,
+            targetDestination,
+            `🏪 *Para qual loja deseja ${cmdProcessarAuto.simular ? 'simular' : 'processar'} as notas de ${cmdProcessarAuto.labelData}?*\n\n${listaNumerada}\n\n💬 _Responda com o *nome da loja* (ex: Lucas Imports) ou o *número* da lista._\n_(O bot vai ler o grupo *VENDAS - SAÍDAS* dessa loja e mandar o relatório aqui no seu privado!)_`
+          );
+          return NextResponse.json({ status: 'ok', message: 'Aguardando escolha de loja no PV para !processar.' }, { status: 200 });
+        }
+
+        const grupoEncontrado = await buscarGrupoVendasSaidasDaLoja(
+          instanceName,
+          lojaInline.id,
+          lojaInline.nome
+        );
+        if (!grupoEncontrado) {
+          await enviarMensagemWhatsApp(
+            instanceName,
+            targetDestination,
+            `❌ Não encontrei o grupo *VENDAS - SAÍDAS* para a loja *${lojaInline.nome}* na instância conectada.`
+          );
+          return NextResponse.json({ status: 'error', message: 'Grupo VENDAS - SAÍDAS não encontrado.' }, { status: 200 });
+        }
+
+        const resPv = await executarVarreduraNotasGrupo({
+          instanceNameGrupo: grupoEncontrado.instanceUsada,
+          groupJid: grupoEncontrado.groupJid,
+          groupName: grupoEncontrado.groupName,
+          instanceNameResposta: instanceName,
+          destinoResposta: targetDestination,
+          lojaId: lojaInline.id,
+          nomeLoja: lojaInline.nome,
+          dataIso: cmdProcessarAuto.dataIso,
+          labelData: cmdProcessarAuto.labelData,
+          simular: cmdProcessarAuto.simular,
+          vendedorFallback: nomeUsuario || pushName || 'Automação WhatsApp',
+        });
+
+        return NextResponse.json(
+          { status: 'ok', message: `Varredura PV concluída (${resPv.aprovadas} aprovadas, ${resPv.reprovadas} pausadas).` },
+          { status: 200 }
+        );
+      }
+
+      // Dentro de um GRUPO: varre o próprio grupo
       if (!lojaId) {
         await enviarMensagemWhatsApp(
           instanceName,
@@ -8027,197 +8646,23 @@ Ele não responderá a nenhuma mensagem nem comando até você reativar.
         return NextResponse.json({ status: 'error', message: 'Loja não identificada.' }, { status: 200 });
       }
 
-      await enviarMensagemWhatsApp(
-        instanceName,
-        targetDestination,
-        cmdProcessarAuto.simular
-          ? `🔎 *Simulação iniciada* para *${cmdProcessarAuto.labelData}*...\nVerificando notas sem ✅ ou 🚨 com dupla checagem (Regras + IA Gemini) sem emitir nada.`
-          : `🤖 *Automação iniciada* para *${cmdProcessarAuto.labelData}*...\nBuscando notas sem ✅ ou 🚨 com dupla checagem (Regras + IA Gemini) e sem dar entrada de upgrade no estoque.`
-      );
+      const resGrupo = await executarVarreduraNotasGrupo({
+        instanceNameGrupo: instanceName,
+        groupJid: remoteJid,
+        instanceNameResposta: instanceName,
+        destinoResposta: targetDestination,
+        lojaId,
+        nomeLoja: nomeLoja || 'Phone Center',
+        dataIso: cmdProcessarAuto.dataIso,
+        labelData: cmdProcessarAuto.labelData,
+        simular: cmdProcessarAuto.simular,
+        vendedorFallback: nomeUsuario || pushName || 'Automação WhatsApp',
+      });
 
-      const [recordsHist, reacoesCache] = await Promise.all([
-        buscarMensagensRecentesChatEvolution(instanceName, remoteJid, 200),
-        buscarReacoesCacheDoChat(remoteJid),
-      ]);
-
-      const mapaReacoes = mapearReacoesDoHistoricoEvolution(recordsHist, reacoesCache);
-
-      const extrairTsMsRecord = (r: any): number => {
-        const raw = Number(r?.messageTimestamp || r?.timestamp || 0);
-        if (!raw) return 0;
-        return raw > 1e12 ? raw : raw * 1000;
-      };
-
-      const extrairTextoRecord = (r: any): string => {
-        const msg = r?.message || {};
-        const unwrapped =
-          msg.ephemeralMessage?.message ||
-          msg.viewOnceMessage?.message ||
-          msg.viewOnceMessageV2?.message ||
-          msg;
-        return String(
-          unwrapped?.conversation ||
-            unwrapped?.extendedTextMessage?.text ||
-            unwrapped?.imageMessage?.caption ||
-            unwrapped?.documentMessage?.caption ||
-            ''
-        ).trim();
-      };
-
-      // Ordena cronologicamente (mais antiga -> mais recente) para respeitar sequência de estoque
-      const ordenados = [...recordsHist].sort((a, b) => extrairTsMsRecord(a) - extrairTsMsRecord(b));
-
-      let puladasJaReagidas = 0;
-      const candidatas: Array<{
-        id: string;
-        tsMs: number;
-        texto: string;
-        pushName?: string;
-        participant?: string;
-        fromMe: boolean;
-        vendaDetectada: NonNullable<ReturnType<typeof detectarFormularioOuPedidoVenda>>;
-      }> = [];
-
-      for (const rec of ordenados) {
-        const msgId = String(rec?.key?.id || rec?.id || '').trim();
-        if (!msgId) continue;
-
-        const tsMs = extrairTsMsRecord(rec);
-        if (!tsMs) continue;
-
-        const dataMsgIso = obterDataBrasiliaDeTimestamp(tsMs);
-        if (dataMsgIso !== cmdProcessarAuto.dataIso) continue;
-
-        const textoRec = extrairTextoRecord(rec);
-        if (!textoRec || textoRec.length < 15) continue;
-
-        // Ignora mensagens geradas pelo próprio bot
-        if (/^(?:🧾\s*\*PR[ÉE]VIA|✅\s*\*NOTINHA|⚙️\s*\*Modo|🚨\s*\*Nota|🤖\s*\*(?:Automa[cç][aã]o|Relat[óo]rio)|🔎\s*\*Simula)/i.test(textoRec)) {
-          continue;
-        }
-
-        const vendaRec = detectarFormularioOuPedidoVenda(textoRec);
-        if (!vendaRec || !(vendaRec.aparelho?.modelo || vendaRec.valorTotal || vendaRec.cliente?.nome)) {
-          continue;
-        }
-
-        const reacoesMsg = mapaReacoes.get(msgId);
-        if (reacoesMsg && (reacoesMsg.has('done') || reacoesMsg.has('urgencia'))) {
-          puladasJaReagidas += 1;
-          continue;
-        }
-
-        candidatas.push({
-          id: msgId,
-          tsMs,
-          texto: textoRec,
-          pushName: rec?.pushName ? String(rec.pushName) : undefined,
-          participant: String(
-            rec?.key?.participantPn || rec?.participantPn || rec?.key?.participant || rec?.participant || ''
-          ) || undefined,
-          fromMe: Boolean(rec?.key?.fromMe),
-          vendaDetectada: vendaRec,
-        });
-      }
-
-      if (candidatas.length === 0) {
-        const msgVazio =
-          `🤖 *Relatório ${cmdProcessarAuto.simular ? '(Simulação)' : 'Automação'} — ${cmdProcessarAuto.labelData}*\n` +
-          `──────────────────────────\n` +
-          `• Notas pendentes encontradas: *0*\n` +
-          (puladasJaReagidas > 0
-            ? `• Notas já marcadas com ✅/🚨 ignoradas: *${puladasJaReagidas}*\n`
-            : '') +
-          `\n💡 _Para varrer outro dia, use *!processar ontem* ou *!processar DD/MM*._`;
-        await enviarMensagemWhatsApp(instanceName, targetDestination, msgVazio);
-        return NextResponse.json({ status: 'ok', message: 'Nenhuma nota pendente na data solicitada.' }, { status: 200 });
-      }
-
-      const aprovadas: ResultadoProcessamentoAutoVenda[] = [];
-      const reprovadas: ResultadoProcessamentoAutoVenda[] = [];
-
-      for (const item of candidatas) {
-        const listaAps =
-          Array.isArray(item.vendaDetectada.aparelhos) && item.vendaDetectada.aparelhos.length > 0
-            ? item.vendaDetectada.aparelhos
-            : [item.vendaDetectada.aparelho];
-        const faltaImei = listaAps.some((ap) => !ap?.imei);
-        const fotosItem = faltaImei
-          ? await coletarFotosVizinhasComOcr({
-              instanceName,
-              remoteJid,
-              messageId: item.id,
-              lojaId,
-              timestampRefMs: item.tsMs,
-              pushName: item.pushName,
-              participant: item.participant,
-              janelaSegundos: 300,
-            })
-          : [];
-
-        const origemItem: OrigemReacaoNotinha = {
-          remoteJid,
-          messageId: item.id,
-          fromMe: item.fromMe,
-          ...(item.participant ? { participant: item.participant } : {}),
-        };
-
-        const resItem = await processarVendaAutomaticaComAuditoria({
-          instanceName,
-          remoteJid,
-          targetDestination,
-          lojaId,
-          nomeLojaFallback: nomeLoja || 'Phone Center',
-          textoOriginal: item.texto,
-          vendaDetectada: item.vendaDetectada,
-          origemReacao: origemItem,
-          fotosParaProposta: fotosItem,
-          pushName: item.pushName,
-          vendedorFallback: item.pushName || nomeUsuario || 'Automação WhatsApp',
-          simular: cmdProcessarAuto.simular,
-          silenciosoNoGrupo: true,
-        });
-
-        if (resItem.status === 'emitida' || resItem.status === 'simulada_ok') {
-          aprovadas.push(resItem);
-        } else {
-          reprovadas.push(resItem);
-        }
-      }
-
-      const linhasRelatorio: string[] = [
-        `🤖 *Relatório ${cmdProcessarAuto.simular ? 'de Simulação' : 'da Automação'} — ${cmdProcessarAuto.labelData}*`,
-        `──────────────────────────`,
-        `📋 *Analisadas:* ${candidatas.length} | ✅ *${cmdProcessarAuto.simular ? 'Aprovadas' : 'Emitidas'}:* ${aprovadas.length} | 🚨 *Pausadas:* ${reprovadas.length}`,
-      ];
-      if (puladasJaReagidas > 0) {
-        linhasRelatorio.push(`⏭️ *Já marcadas (✅/🚨) ignoradas:* ${puladasJaReagidas}`);
-      }
-
-      if (aprovadas.length > 0) {
-        linhasRelatorio.push('');
-        linhasRelatorio.push(`✅ *${cmdProcessarAuto.simular ? 'Passariam na auditoria' : 'Emitidas (sem upgrade no estoque)'}:*`);
-        for (const ok of aprovadas) {
-          const valFmt = ok.valorTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
-          const idTag = ok.vendaId ? ` (#${ok.vendaId})` : '';
-          linhasRelatorio.push(`• ${ok.cliente} — ${ok.modelo} (R$ ${valFmt})${idTag}`);
-        }
-      }
-
-      if (reprovadas.length > 0) {
-        linhasRelatorio.push('');
-        linhasRelatorio.push(`🚨 *Pausadas para revisão manual:*`);
-        for (const err of reprovadas) {
-          const motivoCurto = err.motivos.slice(0, 2).join(' | ') || 'Inconsistência na auditoria';
-          linhasRelatorio.push(`• *${err.cliente}* (${err.modelo}): ${motivoCurto}`);
-        }
-      }
-
-      await enviarMensagemWhatsApp(instanceName, targetDestination, linhasRelatorio.join('\n'));
       return NextResponse.json(
         {
           status: 'ok',
-          message: `Varredura concluída (${aprovadas.length} aprovadas, ${reprovadas.length} pausadas).`,
+          message: `Varredura concluída (${resGrupo.aprovadas} aprovadas, ${resGrupo.reprovadas} pausadas).`,
         },
         { status: 200 }
       );

@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   construirDescricaoVendaComUpgrade,
+  escolherGrupoVendasSaidas,
+  escolherLojaPorTexto,
   executarDuplaChecagemVendaAuto,
+  extrairTextoMensagemEvolution,
+  extrairTimestampMsEvolution,
   interpretarComandoProcessarAuto,
   mapearReacoesDoHistoricoEvolution,
   obterDataBrasiliaDeTimestamp,
@@ -259,4 +263,41 @@ test('mapeia reacoes ✅ e 🚨 do historico Evolution e interpreta comando !pro
     true
   );
   assert.equal(descSimples, 'Venda WhatsApp - iPhone 17 para Maria');
+});
+
+test('extrai timestamps protobuf/ISO, seleciona loja por ditado (Lucas importas) e encontra grupo VENDAS - SAÍDAS', () => {
+  // Timestamps em segundos, string, protobuf Long e ISO
+  assert.equal(extrairTimestampMsEvolution({ messageTimestamp: 1765200000 }), 1765200000000);
+  assert.equal(extrairTimestampMsEvolution({ messageTimestamp: '1765200000' }), 1765200000000);
+  assert.equal(extrairTimestampMsEvolution({ messageTimestamp: { low: 1765200000, high: 0 } }), 1765200000000);
+  assert.equal(
+    obterDataBrasiliaDeTimestamp(extrairTimestampMsEvolution({ createdAt: '2026-12-08T15:00:00.000Z' })),
+    '2026-12-08'
+  );
+
+  // Texto em ephemeral / edited
+  assert.equal(
+    extrairTextoMensagemEvolution({
+      message: { ephemeralMessage: { message: { extendedTextMessage: { text: 'Pedido 123' } } } },
+    }),
+    'Pedido 123'
+  );
+
+  // Seleção de loja tolerando número e erro de ditado
+  const lojas = [
+    { id: 'l1', nome: 'Lucas Imports' },
+    { id: 'l2', nome: 'Phone Center BH' },
+  ];
+  assert.equal(escolherLojaPorTexto('1', lojas)?.id, 'l1');
+  assert.equal(escolherLojaPorTexto('Lucas Imports', lojas)?.id, 'l1');
+  assert.equal(escolherLojaPorTexto('Lucas importas', lojas)?.id, 'l1');
+  assert.equal(escolherLojaPorTexto('Phone Center', lojas)?.id, 'l2');
+
+  // Seleção do grupo VENDAS - SAÍDAS (ignorando ESTOQUE e ATACADO)
+  const grupos = [
+    { id: 'g-est@g.us', subject: 'ESTOQUE - ENTRADAS' },
+    { id: 'g-ata@g.us', subject: 'SAIDAS ATACADO' },
+    { id: 'g-ven@g.us', subject: 'VENDAS - SAÍDAS' },
+  ];
+  assert.equal(escolherGrupoVendasSaidas(grupos, 'Lucas Imports')?.id, 'g-ven@g.us');
 });

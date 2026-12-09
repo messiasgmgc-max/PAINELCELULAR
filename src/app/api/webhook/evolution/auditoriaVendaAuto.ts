@@ -672,7 +672,7 @@ export function interpretarComandoProcessarAuto(
   agoraRef: Date = new Date()
 ): { dataIso: string; labelData: string; simular: boolean } | null {
   const limpo = texto.trim();
-  if (!/^!(?:processar|rodarauto|varrer|autonotas)\b/i.test(limpo)) {
+  if (!/^!(?:processar|rodarauto|varrer|autonotas|fecharnotas|fecharvendas)\b/i.test(limpo)) {
     return null;
   }
 
@@ -715,6 +715,187 @@ export function interpretarComandoProcessarAuto(
     labelData: `hoje (${String(diaHoje).padStart(2, '0')}/${String(mesHoje).padStart(2, '0')}/${anoHoje})`,
     simular,
   };
+}
+
+/**
+ * Extrai timestamp em milissegundos de qualquer formato retornado pela Evolution API / Baileys / Prisma:
+ * número (segundos ou ms), string numérica, Long protobuf `{ low, high }` ou string ISO (`createdAt`).
+ */
+export function extrairTimestampMsEvolution(r: any): number {
+  const candidatos = [r?.messageTimestamp, r?.timestamp, r?.message?.messageTimestamp, r?.createdAt, r?.updatedAt];
+  for (const val of candidatos) {
+    if (val === null || val === undefined) continue;
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+      return val > 1e12 ? val : val * 1000;
+    }
+    if (typeof val === 'string') {
+      const s = val.trim();
+      if (!s) continue;
+      if (/^\d+$/.test(s)) {
+        const n = Number(s);
+        if (Number.isFinite(n) && n > 0) return n > 1e12 ? n : n * 1000;
+      }
+      const parsed = Date.parse(s);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    if (typeof val === 'object') {
+      if (typeof (val as any).toNumber === 'function') {
+        const n = Number((val as any).toNumber());
+        if (Number.isFinite(n) && n > 0) return n > 1e12 ? n : n * 1000;
+      }
+      if (typeof (val as any).low === 'number' && (val as any).low > 0) {
+        const n = Number((val as any).low);
+        return n > 1e12 ? n : n * 1000;
+      }
+    }
+  }
+  return 0;
+}
+
+/**
+ * Extrai o texto útil de uma mensagem do histórico Evolution API (incluindo efêmeras,
+ * editadas, legendas de imagem/documento e `extendedTextMessage`).
+ */
+export function extrairTextoMensagemEvolution(r: any): string {
+  const msg = r?.message || {};
+  const unwrapped =
+    msg.ephemeralMessage?.message ||
+    msg.viewOnceMessage?.message ||
+    msg.viewOnceMessageV2?.message ||
+    msg.documentWithCaptionMessage?.message ||
+    msg;
+  const editada =
+    unwrapped?.editedMessage?.message?.protocolMessage?.editedMessage ||
+    unwrapped?.protocolMessage?.editedMessage ||
+    null;
+  const alvo = editada || unwrapped;
+
+  return String(
+    alvo?.conversation ||
+      alvo?.extendedTextMessage?.text ||
+      alvo?.imageMessage?.caption ||
+      alvo?.videoMessage?.caption ||
+      alvo?.documentMessage?.caption ||
+      r?.body ||
+      r?.text ||
+      ''
+  ).trim();
+}
+
+function normalizarTextoMatch(s: string): string {
+  return String(s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Escolhe uma loja a partir da resposta do usuário no privado (por número "1", nome exato,
+ * parcial ou tolerante a erros leves de ditado como "Lucas importas" -> "Lucas Imports").
+ */
+export function escolherLojaPorTexto(
+  texto: string,
+  lojas: Array<{ id: string; nome: string }>
+): { id: string; nome: string } | null {
+  if (!texto || !Array.isArray(lojas) || lojas.length === 0) return null;
+  const limpo = texto.trim();
+
+  // 1. Número da lista ("1", "2"...)
+  const mNum = limpo.match(/^#?(\d{1,2})\.?$/);
+  if (mNum) {
+    const idx = Number(mNum[1]) - 1;
+    if (idx >= 0 && idx < lojas.length) return lojas[idx];
+  }
+
+  const alvoNorm = normalizarTextoMatch(limpo);
+  if (!alvoNorm) return null;
+
+  // 2. Match exato normalizado
+  const exato = lojas.find((l) => normalizarTextoMatch(l.nome) === alvoNorm);
+  if (exato) return exato;
+
+  // 3. Match de inclusão (ex: "lucas" -> "Lucas Imports" ou "processar ontem lucas imports")
+  const inclusao = lojas.find((l) => {
+    const ln = normalizarTextoMatch(l.nome);
+    return ln.length >= 3 && (ln.includes(alvoNorm) || alvoNorm.includes(ln));
+  });
+  if (inclusao) return inclusao;
+
+  // 4. Match por tokens / prefixo de palavras (tolera ditado: "lucas importas" -> "lucas imports")
+  const tokensAlvo = alvoNorm.split(' ').filter((t) => t.length >= 3);
+  if (tokensAlvo.length === 0) return null;
+
+  let melhor: { loja: { id: string; nome: string }; score: number } | null = null;
+  for (const loja of lojas) {
+    const tokensLoja = normalizarTextoMatch(loja.nome).split(' ').filter((t) => t.length >= 3);
+    if (tokensLoja.length === 0) continue;
+    let acertos = 0;
+    for (const tl of tokensLoja) {
+      const pref = tl.slice(0, Math.min(4, tl.length));
+      if (tokensAlvo.some((ta) => ta === tl || ta.startsWith(pref) || tl.startsWith(ta.slice(0, Math.min(4, ta.length))))) {
+        acertos += 1;
+      }
+    }
+    const score = acertos / tokensLoja.length;
+    if (acertos >= 1 && score >= 0.5 && (!melhor || score > melhor.score)) {
+      melhor = { loja, score };
+    }
+  }
+
+  return melhor ? melhor.loja : null;
+}
+
+/**
+ * Seleciona o grupo de vendas/saídas (ex.: "VENDAS - SAÍDAS") na lista de grupos
+ * retornada pela Evolution API, evitando confundir com grupos de ESTOQUE ou ATACADO.
+ */
+export function escolherGrupoVendasSaidas(
+  grupos: Array<{ id?: string; subject?: string; name?: string }>,
+  nomeLoja?: string | null
+): { id: string; nome: string } | null {
+  const validos = (grupos || [])
+    .filter((g): g is { id: string; subject?: string; name?: string } => typeof g?.id === 'string' && g.id.endsWith('@g.us'))
+    .map((g) => ({
+      id: g.id,
+      nome: String(g.subject || g.name || '').trim(),
+      norm: normalizarTextoMatch(g.subject || g.name || ''),
+    }))
+    .filter((g) => Boolean(g.norm));
+
+  if (validos.length === 0) return null;
+
+  const lojaTokens = normalizarTextoMatch(nomeLoja || '')
+    .split(' ')
+    .filter((t) => t.length >= 4);
+
+  const temNomeLoja = (norm: string) => lojaTokens.length > 0 && lojaTokens.some((t) => norm.includes(t));
+
+  // Pontua cada candidato: prioriza "VENDAS - SAÍDAS" e desempata pelo nome da loja se houver mais de um
+  const candidatos = validos
+    .map((g) => {
+      let score = 0;
+      const temVendas = /\bvendas?\b/.test(g.norm);
+      const temSaidas = /\bsaidas?\b/.test(g.norm);
+      const ehEstoque = /\bestoque\b/.test(g.norm) && !temVendas;
+      const ehAtacado = /\batacado\b/.test(g.norm) && !temVendas;
+
+      if (ehEstoque || ehAtacado) return { ...g, score: -1 };
+      if (g.norm === 'vendas saidas' || g.norm === 'vendas e saidas') score += 100;
+      else if (temVendas && temSaidas) score += 80;
+      else if (temVendas) score += 45;
+      else if (temSaidas) score += 30;
+
+      if (score > 0 && temNomeLoja(g.norm)) score += 25;
+      return { ...g, score };
+    })
+    .filter((g) => g.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  if (candidatos.length === 0) return null;
+  return { id: candidatos[0].id, nome: candidatos[0].nome };
 }
 
 /**
