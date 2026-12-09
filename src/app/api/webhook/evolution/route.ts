@@ -1979,6 +1979,12 @@ async function buscarFotosVizinhasHistoricoEvolution(
       const ehImagem = Boolean(imgObj || /^imageMessage$/i.test(String(r?.messageType || '')));
       if (!ehImagem) continue;
 
+      // Não rouba foto que já é a imagem+legenda de outro formulário de pedido diferente
+      const legendaFoto = String(imgObj?.caption || '').trim();
+      if (legendaFoto.length >= 40 && detectarFormularioOuPedidoVenda(legendaFoto)) {
+        continue;
+      }
+
       const tsSeg = extrairTsSeg(r);
       if (!tsSeg) continue;
       const diffSeg = Math.abs(tsSeg - tsAlvoSeg);
@@ -2709,6 +2715,7 @@ async function executarVarreduraNotasGrupo(params: {
     pushName?: string;
     participant?: string;
     fromMe: boolean;
+    rawMessage: any;
     vendaDetectada: NonNullable<ReturnType<typeof detectarFormularioOuPedidoVenda>>;
   }> = [];
 
@@ -2758,6 +2765,7 @@ async function executarVarreduraNotasGrupo(params: {
           rec?.key?.participantPn || rec?.participantPn || rec?.key?.participant || rec?.participant || ''
         ) || undefined,
       fromMe: Boolean(rec?.key?.fromMe),
+      rawMessage: rec,
       vendaDetectada: vendaRec,
     });
   }
@@ -2794,8 +2802,84 @@ async function executarVarreduraNotasGrupo(params: {
         ? item.vendaDetectada.aparelhos
         : [item.vendaDetectada.aparelho];
     const faltaImei = listaAps.some((ap) => !ap?.imei);
-    const fotosItem = faltaImei
-      ? await coletarFotosVizinhasComOcr({
+    const fotosItem: FotoRecenteCache[] = [];
+
+    if (faltaImei) {
+      // 1. Prioridade absoluta: se a PRÓPRIA mensagem do formulário for imagem+legenda, lê o IMEI dela primeiro!
+      const rawMsg = item.rawMessage?.message || {};
+      const unwrappedItem =
+        rawMsg.ephemeralMessage?.message ||
+        rawMsg.viewOnceMessage?.message ||
+        rawMsg.viewOnceMessageV2?.message ||
+        rawMsg;
+      const imgPropria =
+        unwrappedItem?.imageMessage ||
+        item.rawMessage?.imageMessage ||
+        (String(unwrappedItem?.documentMessage?.mimetype || '').startsWith('image/')
+          ? unwrappedItem.documentMessage
+          : null);
+      const temFotoPropria = Boolean(
+        imgPropria || /^imageMessage$/i.test(String(item.rawMessage?.messageType || ''))
+      );
+
+      if (temFotoPropria) {
+        const snapPropria = await buscarSnapshotMensagemWebhook(supabase, groupJid, item.id);
+        if (snapPropria?.foto && (snapPropria.foto.imei || snapPropria.foto.modelo)) {
+          fotosItem.push(snapPropria.foto);
+        } else {
+          try {
+            const mimePropria = String(imgPropria?.mimetype || 'image/jpeg');
+            const mediaPropria = await buscarMidiaBase64Evolution(
+              instanceNameGrupo,
+              item.id,
+              item.rawMessage,
+              groupJid,
+              mimePropria
+            );
+            if (mediaPropria?.base64) {
+              const visionPropria = await processImageVision(
+                mediaPropria.base64,
+                mediaPropria.mimetype || mimePropria
+              );
+              const imeiProp = visionPropria?.imei ? String(visionPropria.imei).replace(/\D/g, '') : null;
+              const modeloProp = visionPropria?.modelo ? String(visionPropria.modelo).trim() : null;
+              if (imeiProp || modeloProp) {
+                const fotoObj: FotoRecenteCache = {
+                  imei: imeiProp,
+                  modelo: modeloProp,
+                  capacidade: visionPropria?.capacidade ? String(visionPropria.capacidade).trim() : null,
+                  cor: visionPropria?.cor ? String(visionPropria.cor).trim() : null,
+                  bateria: visionPropria?.saude_bateria ? Number(visionPropria.saude_bateria) : null,
+                  pushName: item.pushName,
+                  timestamp: Date.now(),
+                };
+                fotosItem.push(fotoObj);
+                void salvarSnapshotMensagemWebhook(
+                  supabase,
+                  groupJid,
+                  item.id,
+                  {
+                    texto: item.texto,
+                    hasImage: true,
+                    foto: fotoObj,
+                    pushName: item.pushName,
+                    participant: item.participant,
+                    fromMe: item.fromMe,
+                    timestamp: Date.now(),
+                  },
+                  lojaId
+                );
+              }
+            }
+          } catch (errProp) {
+            console.warn('⚠️ [Auto Vendas] Erro no OCR da foto própria do formulário:', errProp);
+          }
+        }
+      }
+
+      // 2. Se ainda faltar foto (ex.: formulário de texto com foto enviada em mensagem separada acima/abaixo), busca fotos vizinhas sem legenda de pedido
+      if (fotosItem.length < listaAps.length) {
+        const fotosVizinhas = await coletarFotosVizinhasComOcr({
           instanceName: instanceNameGrupo,
           remoteJid: groupJid,
           messageId: item.id,
@@ -2805,8 +2889,14 @@ async function executarVarreduraNotasGrupo(params: {
           participant: item.participant,
           janelaSegundos: 1800,
           recordsPreCarregados: recordsHist,
-        })
-      : [];
+        });
+        for (const fv of fotosVizinhas) {
+          if (!fotosItem.some((f) => f.imei && fv.imei && f.imei === fv.imei)) {
+            fotosItem.push(fv);
+          }
+        }
+      }
+    }
     totalFotosImeiLidas += fotosItem.filter((f) => Boolean(f.imei)).length;
 
     const origemItem: OrigemReacaoNotinha = {
