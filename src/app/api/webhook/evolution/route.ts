@@ -135,6 +135,8 @@ import {
   escolherGrupoVendasSaidas,
   ehReacaoBloqueioAuto,
   mapearReacoesDoHistoricoEvolution,
+  formatarMensagemPendenciaGarantiaGrupo,
+  interpretarRespostaEnvioPendenciasPv,
   type ResultadoAuditoriaVendaAuto,
 } from './auditoriaVendaAuto';
 
@@ -318,6 +320,64 @@ async function despacharMensagemWhatsAppComRetorno(
 async function despacharMensagemWhatsApp(instanceName: string, destination: string, text: string): Promise<boolean> {
   const res = await despacharMensagemWhatsAppComRetorno(instanceName, destination, text);
   return res.ok;
+}
+
+// ── AUXILIAR: Enviar Mensagem Respondendo (Reply/Quote) a uma Mensagem Específica via Evolution API ──
+async function despacharMensagemWhatsAppComReply(
+  instanceName: string,
+  destination: string,
+  text: string,
+  origem: OrigemReacaoNotinha
+): Promise<{ ok: boolean; messageId?: string }> {
+  if (!EVOLUTION_URL || !EVOLUTION_API_KEY) return { ok: false };
+  if (!origem?.messageId || !origem?.remoteJid) {
+    return despacharMensagemWhatsAppComRetorno(instanceName, destination, text);
+  }
+
+  const isGroup = destination.endsWith('@g.us');
+  const normDest = normalizarTelefoneOuLid(destination);
+  const cleanDestination = isGroup ? destination : normDest.replace(/\D/g, '');
+  if (!cleanDestination) return { ok: false };
+
+  const cleanText = sanitizarTextoWhatsApp(text);
+  const targetInstance = instanceName || DEFAULT_INSTANCE;
+  const endpoint = `${EVOLUTION_URL}/message/sendText/${targetInstance}`;
+  const quotedKey = {
+    remoteJid: origem.remoteJid,
+    fromMe: Boolean(origem.fromMe),
+    id: origem.messageId,
+    ...(origem.participant ? { participant: origem.participant } : {}),
+  };
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      signal: AbortSignal.timeout(15000),
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: EVOLUTION_API_KEY,
+      },
+      body: JSON.stringify({
+        number: cleanDestination,
+        text: cleanText,
+        quoted: { key: quotedKey },
+      }),
+    });
+
+    if (response.ok) {
+      const resJson = await response.json().catch(() => ({}));
+      const messageId = resJson?.key?.id || resJson?.id || undefined;
+      console.log(`✅ Reply ${messageId || ''} enviado citando ${origem.messageId} em ${cleanDestination}`);
+      return { ok: true, messageId };
+    }
+
+    const errText = await response.text().catch(() => response.statusText);
+    console.warn(`⚠️ [Reply Evolution] Falha ao citar ${origem.messageId} (${response.status}), tentando envio simples:`, errText.slice(0, 180));
+  } catch (err: any) {
+    console.warn(`⚠️ [Reply Evolution] Exceção ao citar ${origem.messageId}:`, err?.message || err);
+  }
+
+  return despacharMensagemWhatsAppComRetorno(instanceName, destination, text);
 }
 
 // ── AUXILIAR: Enviar Documento/PDF via Evolution API (com retry 12/13 dígitos e timeout) ──
@@ -2320,6 +2380,7 @@ interface ResultadoProcessamentoAutoVenda {
   valorTotal: number;
   vendaId?: string;
   motivos: string[];
+  origemReacao: OrigemReacaoNotinha;
   auditoria: ResultadoAuditoriaVendaAuto;
 }
 
@@ -2393,6 +2454,7 @@ async function processarVendaAutomaticaComAuditoria(params: {
         modelo: modeloResumo,
         valorTotal: valorResumo,
         motivos: auditoria.motivos,
+        origemReacao,
         auditoria,
       };
     }
@@ -2401,12 +2463,29 @@ async function processarVendaAutomaticaComAuditoria(params: {
     await registrarReacaoMensagemCache(remoteJid, origemReacao.messageId, 'urgencia');
 
     if (!silenciosoNoGrupo) {
-      const listaMotivos = auditoria.motivos.slice(0, 4).map((m) => `• ${m}`).join('\n');
-      await despacharMensagemWhatsApp(
+      await despacharMensagemWhatsAppComReply(
         instanceName,
         targetDestination,
-        `🚨 *Nota pausada para revisão manual — ${clienteResumo}*\n${listaMotivos}`
+        formatarMensagemPendenciaGarantiaGrupo({
+          cliente: clienteResumo,
+          modelo: modeloResumo,
+          motivos: auditoria.motivos,
+        }),
+        origemReacao
       );
+      await salvarPendenciasGarantiaNoGrupo(remoteJid, lojaId, [
+        {
+          messageId: origemReacao.messageId,
+          origemReacao,
+          cliente: clienteResumo,
+          modelo: modeloResumo,
+          valorTotal: valorResumo,
+          motivos: auditoria.motivos,
+          dataIso: obterDataBrasiliaDeTimestamp(Date.now()),
+          criadoEm: Date.now(),
+          notificadaNoGrupo: true,
+        },
+      ]);
     }
 
     return {
@@ -2415,6 +2494,7 @@ async function processarVendaAutomaticaComAuditoria(params: {
       modelo: modeloResumo,
       valorTotal: valorResumo,
       motivos: auditoria.motivos,
+      origemReacao,
       auditoria,
     };
   }
@@ -2426,6 +2506,7 @@ async function processarVendaAutomaticaComAuditoria(params: {
       modelo: modeloResumo,
       valorTotal: valorResumo,
       motivos: [],
+      origemReacao,
       auditoria,
     };
   }
@@ -2448,10 +2529,15 @@ async function processarVendaAutomaticaComAuditoria(params: {
     await enviarReacaoWhatsApp(instanceName, origemReacao, '🚨');
     await registrarReacaoMensagemCache(remoteJid, origemReacao.messageId, 'urgencia');
     if (!silenciosoNoGrupo) {
-      await despacharMensagemWhatsApp(
+      await despacharMensagemWhatsAppComReply(
         instanceName,
         targetDestination,
-        `🚨 *Falha ao registrar nota — ${clienteResumo}*\n• ${resultadoEmissao.mensagem}`
+        formatarMensagemPendenciaGarantiaGrupo({
+          cliente: clienteResumo,
+          modelo: modeloResumo,
+          motivos: [resultadoEmissao.mensagem],
+        }),
+        origemReacao
       );
     }
     return {
@@ -2460,6 +2546,7 @@ async function processarVendaAutomaticaComAuditoria(params: {
       modelo: modeloResumo,
       valorTotal: valorResumo,
       motivos: [resultadoEmissao.mensagem],
+      origemReacao,
       auditoria,
     };
   }
@@ -2467,6 +2554,7 @@ async function processarVendaAutomaticaComAuditoria(params: {
   // Somente após confirmação de sucesso da API/banco, aplica reação ✅ na mensagem original!
   await enviarReacaoWhatsApp(instanceName, origemReacao, '✅');
   await registrarReacaoMensagemCache(remoteJid, origemReacao.messageId, 'done');
+  await removerPendenciaGarantiaResolvida(remoteJid, origemReacao.messageId);
 
   if (!silenciosoNoGrupo) {
     // Entrega recibo/PDF ao cliente (se tiver telefone válido) e resumo discreto sem duplicar reação ✅
@@ -2490,8 +2578,213 @@ async function processarVendaAutomaticaComAuditoria(params: {
     valorTotal: valorResumo,
     vendaId: resultadoEmissao.vendaId,
     motivos: [],
+    origemReacao,
     auditoria,
   };
+}
+
+interface PendenciaGarantiaItem {
+  messageId: string;
+  origemReacao: OrigemReacaoNotinha;
+  cliente: string;
+  modelo: string;
+  valorTotal: number;
+  motivos: string[];
+  dataIso: string;
+  criadoEm: number;
+  notificadaNoGrupo: boolean;
+}
+
+interface ConfirmacaoEnvioPendenciasPv {
+  lojaId: string;
+  nomeLoja: string;
+  groupJid: string;
+  groupName: string;
+  instanceNameGrupo: string;
+  labelData: string;
+  itens: PendenciaGarantiaItem[];
+  criadoEm: number;
+}
+
+const cacheConfirmacaoPendenciasPv = new Map<string, ConfirmacaoEnvioPendenciasPv>();
+
+function chavesConfirmacaoPendenciasPv(remoteJid: string, destinoResposta?: string): string[] {
+  const jids = Array.from(new Set([remoteJid, destinoResposta].filter((x): x is string => Boolean(x))));
+  const chaves = new Set<string>();
+  for (const j of jids) {
+    chaves.add(`pv_pendencias_garantia_confirm:${j}`);
+    const dig = j.replace(/@.*$/, '').replace(/\D/g, '');
+    if (dig && !j.endsWith('@g.us')) {
+      chaves.add(`pv_pendencias_garantia_confirm:${dig}`);
+      chaves.add(`pv_pendencias_garantia_confirm:${dig}@s.whatsapp.net`);
+    }
+  }
+  return Array.from(chaves);
+}
+
+async function salvarConfirmacaoPendenciasPv(
+  destinoResposta: string,
+  dados: ConfirmacaoEnvioPendenciasPv
+): Promise<void> {
+  const chaves = chavesConfirmacaoPendenciasPv(destinoResposta);
+  for (const ch of chaves) cacheConfirmacaoPendenciasPv.set(ch, dados);
+  try {
+    await Promise.all(
+      chaves.map((chave) =>
+        supabase.from('whatsapp_acoes_pendentes').upsert(
+          {
+            chave,
+            loja_id: dados.lojaId,
+            tipo: 'confirmacao',
+            action: 'enviar_pendencias_garantia_grupo',
+            params: dados as any,
+            resumo: `Enviar ${dados.itens.length} pendência(s) de garantia no grupo ${dados.groupName}`,
+            criado_em: new Date(dados.criadoEm).toISOString(),
+          },
+          { onConflict: 'chave' }
+        )
+      )
+    );
+  } catch (err) {
+    console.warn('⚠️ [Pendências Garantia] Erro ao salvar confirmação no PV:', err);
+  }
+}
+
+async function buscarConfirmacaoPendenciasPv(
+  remoteJid: string,
+  destinoResposta?: string
+): Promise<ConfirmacaoEnvioPendenciasPv | null> {
+  const chaves = chavesConfirmacaoPendenciasPv(remoteJid, destinoResposta);
+  const agora = Date.now();
+  const TTL_MS = 30 * 60 * 1000;
+
+  for (const ch of chaves) {
+    const emMem = cacheConfirmacaoPendenciasPv.get(ch);
+    if (emMem) {
+      if (agora - emMem.criadoEm <= TTL_MS) return emMem;
+      cacheConfirmacaoPendenciasPv.delete(ch);
+    }
+  }
+
+  try {
+    const { data } = await supabase
+      .from('whatsapp_acoes_pendentes')
+      .select('params, criado_em')
+      .in('chave', chaves)
+      .order('criado_em', { ascending: false })
+      .limit(1);
+
+    const row = data?.[0];
+    if (row?.params) {
+      const p = row.params as ConfirmacaoEnvioPendenciasPv;
+      const criadoEm = Number(p.criadoEm || Date.parse(String(row.criado_em || '')) || 0);
+      if (criadoEm && agora - criadoEm <= TTL_MS) {
+        for (const ch of chaves) cacheConfirmacaoPendenciasPv.set(ch, p);
+        return p;
+      }
+    }
+  } catch (err) {
+    console.warn('⚠️ [Pendências Garantia] Erro ao buscar confirmação no PV:', err);
+  }
+  return null;
+}
+
+async function limparConfirmacaoPendenciasPv(remoteJid: string, destinoResposta?: string): Promise<void> {
+  const chaves = chavesConfirmacaoPendenciasPv(remoteJid, destinoResposta);
+  for (const ch of chaves) cacheConfirmacaoPendenciasPv.delete(ch);
+  try {
+    await supabase.from('whatsapp_acoes_pendentes').delete().in('chave', chaves);
+  } catch {
+    // ignore
+  }
+}
+
+async function listarPendenciasGarantiaDoGrupo(groupJid: string): Promise<PendenciaGarantiaItem[]> {
+  if (!groupJid) return [];
+  const chave = `garantia_pendencias_grupo:${groupJid}`;
+  try {
+    const { data } = await supabase
+      .from('whatsapp_acoes_pendentes')
+      .select('params')
+      .eq('chave', chave)
+      .maybeSingle();
+    const itens = (data?.params as any)?.itens;
+    return Array.isArray(itens) ? (itens as PendenciaGarantiaItem[]) : [];
+  } catch (err) {
+    console.warn('⚠️ [Pendências Garantia] Erro ao listar pendências salvas do grupo:', err);
+    return [];
+  }
+}
+
+async function salvarPendenciasGarantiaNoGrupo(
+  groupJid: string,
+  lojaId: string,
+  novosItens: PendenciaGarantiaItem[]
+): Promise<PendenciaGarantiaItem[]> {
+  if (!groupJid || novosItens.length === 0) return [];
+  const existentes = await listarPendenciasGarantiaDoGrupo(groupJid);
+  const mapa = new Map<string, PendenciaGarantiaItem>();
+  for (const it of existentes) {
+    if (it?.messageId) mapa.set(it.messageId, it);
+  }
+  for (const it of novosItens) {
+    if (it?.messageId) mapa.set(it.messageId, it);
+  }
+  const listaFinal = Array.from(mapa.values()).sort((a, b) => a.criadoEm - b.criadoEm);
+  const chave = `garantia_pendencias_grupo:${groupJid}`;
+  try {
+    await supabase.from('whatsapp_acoes_pendentes').upsert(
+      {
+        chave,
+        loja_id: lojaId,
+        tipo: 'confirmacao',
+        action: 'pendencias_garantia_grupo',
+        params: { groupJid, lojaId, itens: listaFinal, atualizadoEm: Date.now() } as any,
+        resumo: `${listaFinal.length} pendência(s) de garantia em aberto no grupo`,
+        criado_em: new Date().toISOString(),
+      },
+      { onConflict: 'chave' }
+    );
+  } catch (err) {
+    console.warn('⚠️ [Pendências Garantia] Erro ao salvar pendências no grupo:', err);
+  }
+  return listaFinal;
+}
+
+async function removerPendenciaGarantiaResolvida(groupJid: string, messageId: string): Promise<void> {
+  if (!groupJid || !messageId) return;
+  try {
+    const existentes = await listarPendenciasGarantiaDoGrupo(groupJid);
+    if (existentes.length === 0) return;
+    const restantes = existentes.filter((it) => it.messageId !== messageId);
+    if (restantes.length === existentes.length) return;
+    const chave = `garantia_pendencias_grupo:${groupJid}`;
+    if (restantes.length === 0) {
+      await supabase.from('whatsapp_acoes_pendentes').delete().eq('chave', chave);
+    } else {
+      await supabase
+        .from('whatsapp_acoes_pendentes')
+        .update({
+          params: { groupJid, itens: restantes, atualizadoEm: Date.now() } as any,
+          resumo: `${restantes.length} pendência(s) de garantia em aberto no grupo`,
+        })
+        .eq('chave', chave);
+    }
+  } catch (err) {
+    console.warn('⚠️ [Pendências Garantia] Erro ao remover pendência resolvida:', err);
+  }
+}
+
+async function limparPendenciasGarantiaDoGrupo(groupJid: string): Promise<void> {
+  if (!groupJid) return;
+  try {
+    await supabase
+      .from('whatsapp_acoes_pendentes')
+      .delete()
+      .eq('chave', `garantia_pendencias_grupo:${groupJid}`);
+  } catch {
+    // ignore
+  }
 }
 
 interface PendenciaSelecaoLojaPv {
@@ -2967,6 +3260,41 @@ async function executarVarreduraNotasGrupo(params: {
     for (const err of reprovadas) {
       const motivoCurto = err.motivos.slice(0, 2).join(' | ') || 'Inconsistência na auditoria';
       linhasRelatorio.push(`• *${err.cliente}* (${err.modelo}): ${motivoCurto}`);
+    }
+
+    if (!simular) {
+      const itensPendencia: PendenciaGarantiaItem[] = reprovadas.map((err) => ({
+        messageId: err.origemReacao.messageId,
+        origemReacao: err.origemReacao,
+        cliente: err.cliente,
+        modelo: err.modelo,
+        valorTotal: err.valorTotal,
+        motivos: err.motivos,
+        dataIso,
+        criadoEm: Date.now(),
+        notificadaNoGrupo: false,
+      }));
+
+      await salvarConfirmacaoPendenciasPv(destinoResposta, {
+        lojaId,
+        nomeLoja,
+        groupJid,
+        groupName: groupName || 'VENDAS - SAÍDAS',
+        instanceNameGrupo,
+        labelData,
+        itens: itensPendencia,
+        criadoEm: Date.now(),
+      });
+
+      linhasRelatorio.push('');
+      linhasRelatorio.push(`──────────────────────────`);
+      linhasRelatorio.push(
+        `📢 *Deseja mandar essas ${reprovadas.length} pendência(s) de garantia no grupo ${groupName || 'VENDAS - SAÍDAS'}?*`
+      );
+      linhasRelatorio.push(
+        `👉 Responda *"MANDAR PENDÊNCIAS"* (ou *"SIM"*) para o bot dar *1 reply em cada notinha pausada* lá no grupo avisando o que falta e salvar no controle.`
+      );
+      linhasRelatorio.push(`👉 Ou responda *"IGNORAR"* (ou *"NÃO"*) para manter apenas aqui.`);
     }
   }
 
@@ -4094,7 +4422,9 @@ async function despacharPosEmissaoNotinha(params: {
     tarefas.push(
       enviarReacaoWhatsApp(instanceName, proposta.origemReacao, '✅').catch((errReac) => {
         console.warn('[Reação Confirmação] Falha ao reagir com ✅ na mensagem original:', errReac);
-      })
+      }),
+      registrarReacaoMensagemCache(proposta.origemReacao.remoteJid, proposta.origemReacao.messageId, 'done'),
+      removerPendenciaGarantiaResolvida(proposta.origemReacao.remoteJid, proposta.origemReacao.messageId)
     );
   }
 
@@ -4298,7 +4628,7 @@ export async function POST(request: Request) {
         msgData.message?.ephemeralMessage?.message?.extendedTextMessage?.text ||
         ''
     ).trim();
-    const ehComandoAdminFromMe = /^!(?:modo|config|processar|rodarauto|varrer|autonotas|fecharnotas|fecharvendas|fechamento|fechamentodia|resumodia)\b/i.test(textoPreviewFromMe);
+    const ehComandoAdminFromMe = /^!(?:modo|config|processar|rodarauto|varrer|autonotas|fecharnotas|fecharvendas|fechamento|fechamentodia|resumodia|pendencias|pend[êe]ncias|pendenciasgarantia|garantiaspendentes)\b/i.test(textoPreviewFromMe);
     const remoteJid = String(key.remoteJid || reactionMessagePreview?.key?.remoteJid || '');
 
     // Ignora chamadas de status broadcast ou mensagens enviadas pelo próprio bot (fromMe),
@@ -5983,6 +6313,65 @@ export async function POST(request: Request) {
     const ehComandoExplicito = textContent.trim().startsWith('!');
     const ehComandoModo = lowerText.startsWith('!modo') || lowerText.startsWith('!config');
     const ehComandoProcessarAuto = Boolean(interpretarComandoProcessarAuto(textContent));
+    const ehComandoPendenciasGarantia = /^!(?:pendencias|pend[êe]ncias|pendenciasgarantia|garantiaspendentes)\b/i.test(lowerText);
+
+    // ── CONTINUAÇÃO: CONFIRMAÇÃO PARA DISPARAR 1 REPLY POR NOTINHA PAUSADA NO GRUPO (PENDÊNCIAS DE GARANTIA) ──
+    if (!ehComandoExplicito) {
+      const acaoPendencias = interpretarRespostaEnvioPendenciasPv(textContent);
+      if (acaoPendencias) {
+        const confirmPendencias = await buscarConfirmacaoPendenciasPv(remoteJid, targetDestination);
+        if (confirmPendencias) {
+          await limparConfirmacaoPendenciasPv(remoteJid, targetDestination);
+
+          if (acaoPendencias === 'ignorar') {
+            await enviarMensagemWhatsApp(
+              instanceName,
+              targetDestination,
+              '👍 Certo! As pendências de garantia não foram enviadas no grupo e ficaram apenas aqui.'
+            );
+            return NextResponse.json({ status: 'ok', message: 'Envio de pendências no grupo ignorado pelo dono.' }, { status: 200 });
+          }
+
+          let enviadosOk = 0;
+          const itensNotificados: PendenciaGarantiaItem[] = [];
+          for (const item of confirmPendencias.itens) {
+            await enviarReacaoWhatsApp(confirmPendencias.instanceNameGrupo, item.origemReacao, '🚨');
+            const textoReply = formatarMensagemPendenciaGarantiaGrupo({
+              cliente: item.cliente,
+              modelo: item.modelo,
+              motivos: item.motivos,
+            });
+            const resReply = await despacharMensagemWhatsAppComReply(
+              confirmPendencias.instanceNameGrupo,
+              confirmPendencias.groupJid,
+              textoReply,
+              item.origemReacao
+            );
+            if (resReply.ok) enviadosOk += 1;
+            itensNotificados.push({ ...item, notificadaNoGrupo: resReply.ok });
+          }
+
+          const totalAbertasGrupo = await salvarPendenciasGarantiaNoGrupo(
+            confirmPendencias.groupJid,
+            confirmPendencias.lojaId,
+            itensNotificados
+          );
+
+          await enviarMensagemWhatsApp(
+            instanceName,
+            targetDestination,
+            `✅ *Pendências de garantia enviadas no grupo ${confirmPendencias.groupName}!*\n` +
+              `• Replies enviados (1 por notinha): *${enviadosOk}/${confirmPendencias.itens.length}*\n` +
+              `• Total de pendências salvas em aberto no grupo: *${totalAbertasGrupo.length}*\n\n` +
+              `💡 _Assim que os meninos corrigirem, você pode resolver reagindo com 🧾 na notinha ou usando *!pendencias* para ver o que ainda está em aberto._`
+          );
+          return NextResponse.json(
+            { status: 'ok', message: `${enviadosOk} pendência(s) de garantia enviadas no grupo.` },
+            { status: 200 }
+          );
+        }
+      }
+    }
 
     // ── CONTINUAÇÃO NO PRIVADO: RESPOSTA À PERGUNTA "PARA QUAL LOJA?" (!processar / !fechamento no PV) ──
     if (!isGroup && !ehComandoExplicito) {
@@ -6058,7 +6447,7 @@ export async function POST(request: Request) {
       }
     }
 
-    if (modoChat === 'off' && !ehComandoModo && !ehComandoProcessarAuto) {
+    if (modoChat === 'off' && !ehComandoModo && !ehComandoProcessarAuto && !ehComandoPendenciasGarantia) {
       return NextResponse.json({ status: 'ok', message: 'Chat desativado via !modo off.' }, { status: 200 });
     }
 
@@ -6094,14 +6483,14 @@ export async function POST(request: Request) {
     );
 
     if (modoChat === 'off') {
-      // Se estiver desligado, aceita apenas comando de modo para religar ou !processar explícito do dono
-      if (!ehComandoModo && !ehComandoProcessarAuto) {
+      // Se estiver desligado, aceita apenas comando de modo para religar ou !processar/!pendencias explícito do dono
+      if (!ehComandoModo && !ehComandoProcessarAuto && !ehComandoPendenciasGarantia) {
         return NextResponse.json({ status: 'ok', message: 'Chat desativado via !modo off.' }, { status: 200 });
       }
     } else if (modoChat === 'vendas' || modoChat === 'multiplo' || modoChat === 'auto') {
       // ── MODO AUTO / VENDAS / MÚLTIPLO: Foco exclusivo em vendas/notinhas/atacado ──
       // O bot atende estritamente a:
-      // 1. Comando de modo (!modo / !config), !processar, !fechamento e !emprestados
+      // 1. Comando de modo (!modo / !config), !processar, !pendencias, !fechamento e !emprestados
       // 2. Formulários de venda / pedidos ou venda atacado por foto + nome (e múltiplos valores no !modo multiplo)
       // 3. Confirmações, cancelamentos ou correções quando HÁ notinha pendente, atacado pendente ou edição de valor de atacado recente
       // 4. Marcação do bot em mensagens de formulário ou etiquetas de aparelhos
@@ -6147,6 +6536,7 @@ export async function POST(request: Request) {
       const ehOperacaoVendaValida =
         ehComandoModo ||
         ehComandoProcessarAuto ||
+        ehComandoPendenciasGarantia ||
         ehComandoFechamento ||
         ehComandoEmprestados ||
         ehComandoPendentes ||
@@ -6191,7 +6581,7 @@ export async function POST(request: Request) {
         );
       }
 
-      const comandoEstoquePermitido = /^!\s*(?:modo|config|processar|rodarauto|varrer|autonotas|ajuda|menu|estoque|lista(?:atacado)?|entradas?|importar|checarimei|etiquetas?|manutencao|manuten[cç][aã]o|baixa|emprestados?|emprestar|devolver|devolvido|fechamento|fechamentodia|resumodia|limparestoque|conferencia|buscar|modelo)(?=\s|$)/i.test(
+      const comandoEstoquePermitido = /^!\s*(?:modo|config|processar|rodarauto|varrer|autonotas|pendencias|pend[êe]ncias|ajuda|menu|estoque|lista(?:atacado)?|entradas?|importar|checarimei|etiquetas?|manutencao|manuten[cç][aã]o|baixa|emprestados?|emprestar|devolver|devolvido|fechamento|fechamentodia|resumodia|limparestoque|conferencia|buscar|modelo)(?=\s|$)/i.test(
         lowerText
       );
       if (ehComandoExplicito && !comandoEstoquePermitido) {
@@ -6205,6 +6595,7 @@ export async function POST(request: Request) {
       const ehOperacaoEstoque =
         ehComandoModo ||
         ehComandoProcessarAuto ||
+        ehComandoPendenciasGarantia ||
         ehComandoFechamento ||
         ehComandoEmprestados ||
         comandoEstoquePermitido ||
@@ -7407,7 +7798,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ status: 'ok', message: 'Prévia de notinha gerada com sucesso a partir de pedido.' }, { status: 200 });
     }
 
-    if ((modoChat === 'vendas' || modoChat === 'multiplo' || modoChat === 'auto') && !ehComandoModo && !ehComandoProcessarAuto) {
+    if ((modoChat === 'vendas' || modoChat === 'multiplo' || modoChat === 'auto') && !ehComandoModo && !ehComandoProcessarAuto && !ehComandoPendenciasGarantia) {
       return NextResponse.json(
         { status: 'ignored', message: `Chat em modo ${modoChat}: mensagem sem formulário/atacado válido ignorada.` },
         { status: 200 }
@@ -8777,6 +9168,74 @@ Ele não responderá a nenhuma mensagem nem comando até você reativar.
         },
         { status: 200 }
       );
+    }
+
+    // ── 10.4. COMANDO: !pendencias [limpar] (Consulta/Limpeza das Pendências de Garantia salvas no grupo) ──
+    if (ehComandoPendenciasGarantia) {
+      let groupAlvo = isGroup ? remoteJid : '';
+      let nomeGrupoAlvo = isGroup ? 'este grupo' : 'VENDAS - SAÍDAS';
+
+      if (!groupAlvo && lojaId) {
+        const grp = await buscarGrupoVendasSaidasDaLoja(instanceName, lojaId, nomeLoja || '');
+        if (grp) {
+          groupAlvo = grp.groupJid;
+          nomeGrupoAlvo = grp.groupName;
+        }
+      }
+
+      if (!groupAlvo) {
+        await enviarMensagemWhatsApp(
+          instanceName,
+          targetDestination,
+          '❌ Não encontrei o grupo *VENDAS - SAÍDAS* vinculado para consultar as pendências de garantia.'
+        );
+        return NextResponse.json({ status: 'ok', message: 'Grupo não encontrado para !pendencias.' }, { status: 200 });
+      }
+
+      if (/\b(limpar|zerar|limpa|clear)\b/i.test(lowerText)) {
+        const isDonoOuMaster = ehModeradorMaster || papelUsuario === 'owner' || Boolean(key.fromMe);
+        if (!isDonoOuMaster) {
+          await enviarMensagemWhatsApp(
+            instanceName,
+            targetDestination,
+            '❌ *Acesso Restrito:* apenas o dono da loja pode limpar as pendências de garantia.'
+          );
+          return NextResponse.json({ status: 'ok', message: 'Sem permissão para limpar pendências.' }, { status: 200 });
+        }
+        await limparPendenciasGarantiaDoGrupo(groupAlvo);
+        await enviarMensagemWhatsApp(
+          instanceName,
+          targetDestination,
+          `🧹 Pendências de garantia salvas para *${nomeGrupoAlvo}* foram limpas.`
+        );
+        return NextResponse.json({ status: 'ok', message: 'Pendências de garantia limpas.' }, { status: 200 });
+      }
+
+      const listaAbertas = await listarPendenciasGarantiaDoGrupo(groupAlvo);
+      if (listaAbertas.length === 0) {
+        await enviarMensagemWhatsApp(
+          instanceName,
+          targetDestination,
+          `✅ *Nenhuma pendência de garantia em aberto* para *${nomeGrupoAlvo}*!`
+        );
+        return NextResponse.json({ status: 'ok', message: 'Sem pendências de garantia em aberto.' }, { status: 200 });
+      }
+
+      const linhasPend = [
+        `🚨 *Pendências de Garantia em Aberto — ${nomeGrupoAlvo}* (${listaAbertas.length})`,
+        `──────────────────────────`,
+      ];
+      for (let i = 0; i < listaAbertas.length; i++) {
+        const it = listaAbertas[i];
+        const dataFmt = it.dataIso && it.dataIso.length >= 10 ? `${it.dataIso.slice(8, 10)}/${it.dataIso.slice(5, 7)}` : '';
+        const motivoResumo = (it.motivos || []).slice(0, 2).join(' | ');
+        linhasPend.push(`${i + 1}. *${it.cliente}* (${it.modelo}${dataFmt ? ` · ${dataFmt}` : ''})\n   ↳ ${motivoResumo}`);
+      }
+      linhasPend.push('');
+      linhasPend.push(`💡 _Quando emitir a nota (via 🧾 ou *!processar ... reprocessar*), ela sai automaticamente desta lista. Para zerar manualmente, use *!pendencias limpar*._`);
+
+      await enviarMensagemWhatsApp(instanceName, targetDestination, linhasPend.join('\n'));
+      return NextResponse.json({ status: 'ok', message: `Listadas ${listaAbertas.length} pendências de garantia.` }, { status: 200 });
     }
 
     // ── 11. COMANDO: !abater [lojista] [valor] (Gestão de Fiado/Atacado) ──

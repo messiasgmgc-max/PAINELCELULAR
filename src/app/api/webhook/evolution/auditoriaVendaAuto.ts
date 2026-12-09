@@ -1005,3 +1005,115 @@ export function mapearReacoesDoHistoricoEvolution(
 
   return mapa;
 }
+
+/**
+ * Converte um motivo técnico da auditoria em uma instrução clara e amigável
+ * para a equipe corrigir diretamente no grupo VENDAS - SAÍDAS.
+ */
+export function humanizarMotivoPendenciaGarantia(motivoBruto: string): string {
+  const m = String(motivoBruto || '').trim();
+  if (!m) return 'Conferir os dados desta notinha.';
+
+  const mEmail = m.match(/e-mail com erro de digita[çc][aã]o ou inv[aá]lido\s*\(([^)]+)\)/i);
+  if (mEmail) {
+    return `Corrigir o *e-mail* do cliente (está \`${mEmail[1].trim()}\`).`;
+  }
+  if (/telefone do cliente ausente/i.test(m)) {
+    return 'Informar o *telefone/WhatsApp* do cliente (com DDD).';
+  }
+  if (/telefone incompleto ou inv[aá]lido/i.test(m)) {
+    return 'Corrigir o *telefone/WhatsApp* do cliente (está incompleto, precisa de DDD + número).';
+  }
+  if (/cpf\/cnpj inv[aá]lido/i.test(m)) {
+    return 'Conferir o *CPF/CNPJ* do cliente (quantidade de dígitos incorreta).';
+  }
+  if (/nome do cliente ausente/i.test(m)) {
+    return 'Informar o *nome completo* do cliente.';
+  }
+  if (/valor total da venda ausente ou zerado/i.test(m)) {
+    return 'Informar o *Valor total* da venda.';
+  }
+  if (/inconsist[êe]ncia financeira/i.test(m)) {
+    return `Conferir os *valores da venda* (${m.replace(/^inconsist[êe]ncia financeira:\s*/i, '')}).`;
+  }
+  if (/existem \d+ aparelhos deste modelo no estoque|sem imei v[aá]lido/i.test(m)) {
+    return 'Enviar *foto legível da etiqueta/IMEI* (ou digitar o IMEI) do aparelho vendido para identificar qual unidade dar baixa.';
+  }
+  if (/j[aá] est[aá] indispon[íi]vel\/vendido|j[aá] consta como vendido/i.test(m)) {
+    return 'Conferir o *IMEI* enviado — este aparelho já consta como vendido no sistema.';
+  }
+  if (/imei\/serial inv[aá]lido ou com d[íi]gitos faltando/i.test(m)) {
+    return 'Conferir o *IMEI/Serial* do aparelho (está incompleto ou com dígitos faltando).';
+  }
+  if (/modelo do aparelho ausente ou incompleto/i.test(m)) {
+    return 'Informar o *modelo completo* do aparelho vendido.';
+  }
+  if (/forma de pagamento ausente/i.test(m)) {
+    return 'Marcar a *forma de pagamento* da venda.';
+  }
+  return m;
+}
+
+/**
+ * Monta a mensagem de reply individual que o bot envia respondendo a notinha
+ * original no grupo VENDAS - SAÍDAS quando o dono confirma o disparo das pendências.
+ */
+export function formatarMensagemPendenciaGarantiaGrupo(params: {
+  cliente: string;
+  modelo: string;
+  motivos: string[];
+}): string {
+  const cliente = (params.cliente || 'Cliente').trim();
+  const modelo = (params.modelo || 'Aparelho').trim();
+  const itensUnicos = Array.from(
+    new Set(
+      (params.motivos || [])
+        .map((m) => humanizarMotivoPendenciaGarantia(m))
+        .filter(Boolean)
+    )
+  ).slice(0, 4);
+
+  const lista =
+    itensUnicos.length > 0
+      ? itensUnicos.map((i) => `• ${i}`).join('\n')
+      : '• Conferir os dados faltantes/incorretos desta venda.';
+
+  return (
+    `🚨 *Pendência para emissão da garantia — ${cliente}*\n` +
+    `📱 *Aparelho:* ${modelo}\n\n` +
+    `*O que precisa ajustar:*\n` +
+    `${lista}\n\n` +
+    `_Assim que corrigirem/enviarem a informação aqui, avisem para emitirmos a notinha._`
+  );
+}
+
+/**
+ * Interpreta a resposta do dono no PV após receber o relatório de notas pausadas:
+ * - 'enviar' → dispara 1 reply por notinha no grupo VENDAS - SAÍDAS e salva as pendências
+ * - 'ignorar' → mantém apenas no privado e limpa a pergunta pendente
+ */
+export function interpretarRespostaEnvioPendenciasPv(texto: string): 'enviar' | 'ignorar' | null {
+  const limpo = String(texto || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (!limpo) return null;
+
+  if (
+    /^(?:1|sim|s|ok|manda|mandar|enviar|envia|cobrar|cobra|pode mandar|pode enviar|mandar pendencias|enviar pendencias|cobrar pendencias|cobrar no grupo|avisar no grupo|avisar equipe|manda no grupo|mandar no grupo|manda la)$/.test(
+      limpo
+    ) ||
+    /\b(?:mandar|enviar|cobrar)\s+(?:as\s+)?pendencias\b/.test(limpo)
+  ) {
+    return 'enviar';
+  }
+
+  if (/^(?:2|nao|n|ignorar|cancelar|cancela|deixa|deixar|agora nao|depois|so aqui|manter no privado)$/.test(limpo)) {
+    return 'ignorar';
+  }
+
+  return null;
+}
+

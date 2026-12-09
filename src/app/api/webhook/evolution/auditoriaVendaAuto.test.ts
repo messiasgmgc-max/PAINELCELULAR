@@ -7,7 +7,9 @@ import {
   executarDuplaChecagemVendaAuto,
   extrairTextoMensagemEvolution,
   extrairTimestampMsEvolution,
+  formatarMensagemPendenciaGarantiaGrupo,
   interpretarComandoProcessarAuto,
+  interpretarRespostaEnvioPendenciasPv,
   mapearReacoesDoHistoricoEvolution,
   obterDataBrasiliaDeTimestamp,
   type ChamadorAuditoriaIA,
@@ -346,4 +348,25 @@ Modelo: IPhone 18 pro Max 256 + AirPods Pro 3`;
   assert.equal(saidas[0].permitidoLancarDiretoNaNota, true);
   assert.equal(saidas[1].ehAcessorio, true);
   assert.equal(saidas[1].permitidoLancarDiretoNaNota, true);
+});
+
+test('formata reply claro de pendencia de garantia por notinha e interpreta confirmacao no PV', () => {
+  const msg = formatarMensagemPendenciaGarantiaGrupo({
+    cliente: 'Renata Kely da silva',
+    modelo: 'iPhone 18 Pro',
+    motivos: [
+      'E-mail com erro de digitação ou inválido (natybrrodrigues05@gmail com).',
+      'Aparelho sem IMEI válido e não vinculado a um item único disponível no estoque (Existem 5 aparelhos deste modelo no estoque.).',
+    ],
+  });
+  assert.match(msg, /Pendência para emissão da garantia — Renata Kely da silva/);
+  assert.match(msg, /Corrigir o \*e-mail\* do cliente/);
+  assert.match(msg, /foto legível da etiqueta\/IMEI/);
+
+  assert.equal(interpretarRespostaEnvioPendenciasPv('MANDAR PENDÊNCIAS'), 'enviar');
+  assert.equal(interpretarRespostaEnvioPendenciasPv('sim'), 'enviar');
+  assert.equal(interpretarRespostaEnvioPendenciasPv('1'), 'enviar');
+  assert.equal(interpretarRespostaEnvioPendenciasPv('ignorar'), 'ignorar');
+  assert.equal(interpretarRespostaEnvioPendenciasPv('não'), 'ignorar');
+  assert.equal(interpretarRespostaEnvioPendenciasPv('bom dia'), null);
 });
