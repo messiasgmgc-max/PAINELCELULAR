@@ -887,7 +887,18 @@ export function sanitizarECompletarVendaParsed(
       valor: somaValorTrocas || (result.tradeIn?.valor ?? 0),
     };
   } else if (result.isUpgrade && result.tradeIn) {
-    result.tradeIns = [result.tradeIn];
+    if (!result.tradeIns || result.tradeIns.length === 0) {
+      result.tradeIns = [result.tradeIn];
+    } else if (result.tradeIns.length > 1) {
+      const formatarResumoTradeIn = (t: ParsedTradeIn) =>
+        [t.modelo, t.capacidade, t.cor].filter(Boolean).join(' ').trim();
+      const somaValorTrocas = result.tradeIns.reduce((acc, t) => acc + Number(t.valor || 0), 0);
+      result.tradeIn = {
+        ...result.tradeIns[0],
+        modelo: result.tradeIns.map(formatarResumoTradeIn).join(' + '),
+        valor: somaValorTrocas || (result.tradeIn?.valor ?? 0),
+      };
+    }
     if (aparelhosExtraidos.length === 1 && !aparelhosExtraidos[0].tradeIn) {
       aparelhosExtraidos[0].tradeIn = result.tradeIn;
     }
