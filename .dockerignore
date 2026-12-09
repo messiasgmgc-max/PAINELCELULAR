@@ -2,14 +2,12 @@ node_modules
 .next
 .git
 .github
-.claude
 .vercel
 .vscode
 .pnpm-store
 android
 ios
 electron
-Claude outputs
 supabase
 scripts
 *.log
