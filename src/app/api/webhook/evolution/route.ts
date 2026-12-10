@@ -3036,7 +3036,13 @@ async function executarVarreduraNotasGrupo(params: {
     if (dataMsgIso !== dataIso) continue;
     msgsNaDataAlvo += 1;
 
-    const textoRec = mapaEdicoes.get(msgId) || extrairTextoMensagemEvolution(rec);
+    let textoRec = mapaEdicoes.get(msgId) || extrairTextoMensagemEvolution(rec);
+    if (!mapaEdicoes.has(msgId) && textoRec.length >= 15 && /valor\s+total|formul[aá]rio|dados\s+pessoais/i.test(textoRec)) {
+      const snapEdit = await buscarSnapshotMensagemWebhook(supabase, groupJid, msgId);
+      if (snapEdit?.texto && snapEdit.texto.length > textoRec.length) {
+        textoRec = snapEdit.texto;
+      }
+    }
     if (!textoRec || textoRec.length < 15) continue;
 
     if (/^(?:🧾\s*\*PR[ÉE]VIA|✅\s*\*NOTINHA|⚙️\s*\*Modo|🚨\s*\*Nota|🤖\s*\*(?:Automa[cç][aã]o|Fechamento|Relat[óo]rio)|🔎\s*\*Simula)/i.test(textoRec)) {
@@ -4642,6 +4648,29 @@ export async function POST(request: Request) {
     ).trim();
     const ehComandoAdminFromMe = /^!(?:modo|config|processar|rodarauto|varrer|autonotas|fecharnotas|fecharvendas|fechamento|fechamentodia|resumodia|pendencias|pend[êe]ncias|pendenciasgarantia|garantiaspendentes)\b/i.test(textoPreviewFromMe);
     const remoteJid = String(key.remoteJid || reactionMessagePreview?.key?.remoteJid || '');
+
+    // 3.1 Captura edições de mensagem no WhatsApp (ex: "Editada 14:41") e atualiza o snapshot da mensagem original
+    const msgBrutoWebhook = msgData.message || payload.data?.update?.message || {};
+    const protoEditWebhook =
+      msgBrutoWebhook?.editedMessage?.message?.protocolMessage ||
+      msgBrutoWebhook?.protocolMessage ||
+      null;
+    const targetEditId = String(protoEditWebhook?.key?.id || '').trim();
+    const textoEditadoWebhook = protoEditWebhook?.editedMessage
+      ? extrairTextoMensagemEvolution({ message: protoEditWebhook.editedMessage })
+      : msgBrutoWebhook?.editedMessage?.message
+        ? extrairTextoMensagemEvolution({ message: msgBrutoWebhook.editedMessage.message })
+        : '';
+    if (remoteJid && targetEditId && textoEditadoWebhook) {
+      const snapAnterior = await buscarSnapshotMensagemWebhook(supabase, remoteJid, targetEditId);
+      await salvarSnapshotMensagemWebhook(supabase, remoteJid, targetEditId, {
+        texto: textoEditadoWebhook,
+        pushName: msgData.pushName || snapAnterior?.pushName || null,
+        foto: snapAnterior?.foto || null,
+      });
+      console.log(`✏️ [Webhook Edição] Snapshot atualizado para msg ${targetEditId} (${textoEditadoWebhook.length} chars)`);
+      return NextResponse.json({ status: 'ok', message: 'Edição de mensagem sincronizada.' }, { status: 200 });
+    }
 
     // Ignora chamadas de status broadcast ou mensagens enviadas pelo próprio bot (fromMe),
     // exceto reação humana (🧾/✅/🚨) ou comando administrativo explícito (!modo / !processar) enviado pelo dono no próprio aparelho.
