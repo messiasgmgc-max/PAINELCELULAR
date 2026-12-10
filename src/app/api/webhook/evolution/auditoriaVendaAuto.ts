@@ -840,6 +840,78 @@ export function extrairTextoMensagemEvolution(r: any): string {
   ).trim();
 }
 
+/**
+ * Retorna true quando o registro do histórico Evolution é apenas um evento de edição
+ * (protocolMessage.editedMessage) apontando para outra mensagem original.
+ */
+export function ehRegistroApenasEdicaoEvolution(r: any): boolean {
+  const msg = r?.message || {};
+  const unwrapped =
+    msg.ephemeralMessage?.message ||
+    msg.viewOnceMessage?.message ||
+    msg.viewOnceMessageV2?.message ||
+    msg;
+  const proto = unwrapped?.editedMessage?.message?.protocolMessage || unwrapped?.protocolMessage;
+  return Boolean(proto?.editedMessage && proto?.key?.id);
+}
+
+/**
+ * Mapeia edições de mensagens no WhatsApp (ex: mensagem marcada como "Editada 14:41")
+ * devolvendo o texto mais recente para cada `messageId` original.
+ */
+export function mapearEdicoesDoHistoricoEvolution(records: any[]): Map<string, string> {
+  const mapa = new Map<string, { tsMs: number; texto: string }>();
+
+  for (const r of records || []) {
+    const msg = r?.message || {};
+    const unwrapped =
+      msg.ephemeralMessage?.message ||
+      msg.viewOnceMessage?.message ||
+      msg.viewOnceMessageV2?.message ||
+      msg;
+
+    // 1. Formato Evolution/Baileys: protocolMessage com key.id da mensagem original + editedMessage
+    const proto = unwrapped?.editedMessage?.message?.protocolMessage || unwrapped?.protocolMessage;
+    if (proto?.editedMessage && proto?.key?.id) {
+      const targetId = String(proto.key.id).trim();
+      const novoTexto = extrairTextoMensagemEvolution({ message: proto.editedMessage });
+      if (targetId && novoTexto) {
+        const tsMs = extrairTimestampMsEvolution(r) || Date.now();
+        const atual = mapa.get(targetId);
+        if (!atual || tsMs >= atual.tsMs) {
+          mapa.set(targetId, { tsMs, texto: novoTexto });
+        }
+      }
+    }
+
+    // 2. Formato alternativo: array de `MessageUpdate` / `updates` embutido no próprio registro
+    const updates = Array.isArray(r?.MessageUpdate)
+      ? r.MessageUpdate
+      : Array.isArray(r?.updates)
+        ? r.updates
+        : [];
+    const ownId = String(r?.key?.id || r?.id || '').trim();
+    if (ownId && updates.length > 0) {
+      for (const up of updates) {
+        const textoUp = extrairTextoMensagemEvolution(up?.update || up);
+        if (textoUp) {
+          const tsMs = extrairTimestampMsEvolution(up) || extrairTimestampMsEvolution(r) || Date.now();
+          const atual = mapa.get(ownId);
+          if (!atual || tsMs >= atual.tsMs) {
+            mapa.set(ownId, { tsMs, texto: textoUp });
+          }
+        }
+      }
+    }
+  }
+
+  const resultado = new Map<string, string>();
+  for (const [id, info] of mapa.entries()) {
+    resultado.set(id, info.texto);
+  }
+  return resultado;
+}
+
 function normalizarTextoMatch(s: string): string {
   return String(s || '')
     .toLowerCase()

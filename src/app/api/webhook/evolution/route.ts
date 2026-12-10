@@ -131,6 +131,8 @@ import {
   interpretarComandoProcessarAuto,
   extrairTimestampMsEvolution,
   extrairTextoMensagemEvolution,
+  ehRegistroApenasEdicaoEvolution,
+  mapearEdicoesDoHistoricoEvolution,
   escolherLojaPorTexto,
   escolherGrupoVendasSaidas,
   ehReacaoBloqueioAuto,
@@ -2996,6 +2998,7 @@ async function executarVarreduraNotasGrupo(params: {
   ]);
 
   const mapaReacoes = mapearReacoesDoHistoricoEvolution(recordsHist, reacoesCache);
+  const mapaEdicoes = mapearEdicoesDoHistoricoEvolution(recordsHist);
   const ordenados = [...recordsHist].sort(
     (a, b) => extrairTimestampMsEvolution(a) - extrairTimestampMsEvolution(b)
   );
@@ -3017,6 +3020,8 @@ async function executarVarreduraNotasGrupo(params: {
   }> = [];
 
   for (const rec of ordenados) {
+    if (ehRegistroApenasEdicaoEvolution(rec)) continue;
+
     const msgId = String(rec?.key?.id || rec?.id || '').trim();
     if (!msgId) continue;
 
@@ -3031,7 +3036,7 @@ async function executarVarreduraNotasGrupo(params: {
     if (dataMsgIso !== dataIso) continue;
     msgsNaDataAlvo += 1;
 
-    const textoRec = extrairTextoMensagemEvolution(rec);
+    const textoRec = mapaEdicoes.get(msgId) || extrairTextoMensagemEvolution(rec);
     if (!textoRec || textoRec.length < 15) continue;
 
     if (/^(?:🧾\s*\*PR[ÉE]VIA|✅\s*\*NOTINHA|⚙️\s*\*Modo|🚨\s*\*Nota|🤖\s*\*(?:Automa[cç][aã]o|Fechamento|Relat[óo]rio)|🔎\s*\*Simula)/i.test(textoRec)) {

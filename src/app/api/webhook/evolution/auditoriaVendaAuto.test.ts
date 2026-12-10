@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   construirDescricaoVendaComUpgrade,
+  ehRegistroApenasEdicaoEvolution,
   escolherGrupoVendasSaidas,
   escolherLojaPorTexto,
   executarDuplaChecagemVendaAuto,
@@ -10,6 +11,7 @@ import {
   formatarMensagemPendenciaGarantiaGrupo,
   interpretarComandoProcessarAuto,
   interpretarRespostaEnvioPendenciasPv,
+  mapearEdicoesDoHistoricoEvolution,
   mapearReacoesDoHistoricoEvolution,
   obterDataBrasiliaDeTimestamp,
   type ChamadorAuditoriaIA,
@@ -556,5 +558,57 @@ Modelo: iPhone 17 Pro Max 256GB Laranja`;
   )!;
   assert.equal(vendaParc.valorTotal, 7500);
 });
+
+test('mescla mensagem editada no WhatsApp ("Editada 14:41" - caso Leticia) sobre o texto original sem valor', () => {
+  const legendaOriginalSemValor = `📋 FORMULÁRIO DE PEDIDO — Lucas Imports
+Nome completo: Letícia Luciara Santos Fonseca
+CPF: 08710453628
+Telefone / WhatsApp: 31997793005
+E-mail: Letícia.luciara@hotmail.com
+Valor total:
+Forma de pagamento:
+( X ) Pix
+COD: IPHONE 17 Pro Max 256gb Laranja`;
+
+  const legendaEditadaComValor = `📋 FORMULÁRIO DE PEDIDO — Lucas Imports
+Nome completo: Letícia Luciara Santos Fonseca
+CPF: 08710453628
+Telefone / WhatsApp: 31997793005
+E-mail: Letícia.luciara@hotmail.com
+Valor total: R$8349,99
+Forma de pagamento:
+( X ) Pix R$8349,99
+COD: IPHONE 17 Pro Max 256gb Laranja`;
+
+  const records = [
+    {
+      key: { id: 'MSG-LETICIA' },
+      messageTimestamp: 1765290000,
+      message: { imageMessage: { caption: legendaOriginalSemValor } },
+    },
+    {
+      key: { id: 'EDIT-LETICIA' },
+      messageTimestamp: 1765291260,
+      message: {
+        protocolMessage: {
+          key: { id: 'MSG-LETICIA' },
+          type: 14,
+          editedMessage: { imageMessage: { caption: legendaEditadaComValor } },
+        },
+      },
+    },
+  ];
+
+  assert.equal(ehRegistroApenasEdicaoEvolution(records[0]), false);
+  assert.equal(ehRegistroApenasEdicaoEvolution(records[1]), true);
+
+  const mapaEdicoes = mapearEdicoesDoHistoricoEvolution(records);
+  const textoFinal = mapaEdicoes.get('MSG-LETICIA') || extrairTextoMensagemEvolution(records[0]);
+  const venda = detectarFormularioOuPedidoVenda(textoFinal)!;
+  assert.ok(venda);
+  assert.equal(venda.valorTotal, 8349.99);
+  assert.equal(venda.cliente.email, 'Letícia.luciara@hotmail.com');
+});
+
 
 
