@@ -106,19 +106,21 @@ export async function registrarSaidaPelaFotoDoGrupo(e: EntradaSaidaPeloGrupo): P
     return { tipo: 'pendente', motivo, fotoCaminho, mensagem: mensagemSaidaPendente({ lojista, preco, leitura, motivo, quantos }) };
   };
 
-  // Saída nova com aparelho do estoque ou item anotado, e a foto do post junto.
+  // Saída nova com aparelho do estoque ou item(ns) anotado(s), e a foto do post junto.
   const registrar = async (entrada: {
     aparelho?: AparelhoCandidato;
     avulso?: ReturnType<typeof itemAvulsoDaSaida>;
+    avulsos?: ReturnType<typeof itemAvulsoDaSaida>[];
     /** Vai no histórico da saída (ex.: perfume em lote que precisa de baixa no painel). */
     nota?: string;
   }): Promise<ResultadoSaidaPeloGrupo> => {
+    const listaAvulsos = entrada.avulsos?.length ? entrada.avulsos : entrada.avulso ? [entrada.avulso] : [];
     const r = await criarSaidaAtacado(supabase, {
       lojaId,
       lojista,
       aparelhos: entrada.aparelho ? [entrada.aparelho] : [],
       precos: entrada.aparelho ? { [entrada.aparelho.id]: preco } : {},
-      avulsos: entrada.avulso ? [entrada.avulso] : [],
+      avulsos: listaAvulsos,
       criadoPor: { id: null, nome: quem },
       complementoEvento: `(foto no grupo do WhatsApp)${entrada.nota ? ` · ${entrada.nota}` : ''}`,
     });
@@ -128,8 +130,12 @@ export async function registrarSaidaPelaFotoDoGrupo(e: EntradaSaidaPeloGrupo): P
     if (caminho) {
       await anexarFotoNaSaida(supabase, { lojaId, saidaId: r.saida.id, caminho, por: quem, detalhe: 'Foto do grupo do WhatsApp' });
     }
-    const item = r.saida.itens[0];
-    const descricao = `${item?.descricao || 'Item'}${item?.imei ? ` (IMEI ${item.imei})` : ''}`;
+    const itensRegistrados = r.saida.itens || [];
+    const item = itensRegistrados[0];
+    const descricao =
+      itensRegistrados.length > 1
+        ? `${itensRegistrados.length} itens: ${itensRegistrados.map((i) => i.descricao).join(' + ')}`
+        : `${item?.descricao || 'Item'}${item?.imei ? ` (IMEI ${item.imei})` : ''}`;
     await logDaSaida(
       lojaId,
       quem,
@@ -137,8 +143,35 @@ export async function registrarSaidaPelaFotoDoGrupo(e: EntradaSaidaPeloGrupo): P
       `Saída #${numeroDaSaida(r.saida.id)} para ${lojista} pela foto no grupo: ${descricao}${preco > 0 ? ` · R$ ${preco.toFixed(2)}` : ' · sem preço'}${item?.semEstoque ? ' · anotada sem tirar do estoque' : ''}`,
       r.saida
     );
-    return { tipo: 'registrada', saida: r.saida, descricao: item?.descricao || 'Item', semEstoque: Boolean(item?.semEstoque) };
+    return { tipo: 'registrada', saida: r.saida, descricao, semEstoque: Boolean(item?.semEstoque) };
   };
+
+  // Múltiplos itens na mesma foto (ex: 1 capinha transparente + 1 película 3D na mesma mão):
+  // registra cada item separadamente dentro da mesma saída de atacado.
+  if (Array.isArray(leitura.itens) && leitura.itens.length > 0 && !leitura.imei) {
+    const expandidos: Array<{ categoria: 'aparelho' | 'acessorio' | 'perfume'; descricao: string }> = [];
+    for (const it of leitura.itens) {
+      const cat = it.categoria === 'acessorio' || it.categoria === 'perfume' ? it.categoria : 'aparelho';
+      const qtd = Math.max(1, Math.trunc(it.quantidade || 1));
+      for (let k = 0; k < qtd; k++) {
+        expandidos.push({ categoria: cat, descricao: it.descricao });
+      }
+    }
+    if (expandidos.length >= 2) {
+      const precoUnit = preco > 0 ? Number((preco / expandidos.length).toFixed(2)) : 0;
+      const avulsos = expandidos.map((it, idx) => ({
+        ...itemAvulsoDaSaida({
+          descricao: it.descricao,
+          preco:
+            preco > 0 && idx === expandidos.length - 1
+              ? Number((preco - precoUnit * (expandidos.length - 1)).toFixed(2))
+              : precoUnit,
+          categoria: it.categoria,
+        }),
+      }));
+      return registrar({ avulsos });
+    }
+  }
 
   // Perfume: sai do estoque se estiver lá (unidade avulsa, pelo nome e tamanho); se não
   // estiver, a saída é registrada do mesmo jeito, anotada, sem perguntar nada no grupo.

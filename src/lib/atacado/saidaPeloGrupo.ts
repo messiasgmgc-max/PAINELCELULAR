@@ -13,6 +13,12 @@ import { estaNoEstoque, type EstadoCicloAparelho } from '@/lib/estoque/ciclo';
 
 export type CategoriaFoto = 'aparelho' | 'acessorio' | 'perfume' | 'outro';
 
+export interface ItemFotoSaida {
+  categoria: CategoriaFoto;
+  descricao: string;
+  quantidade: number;
+}
+
 export interface LeituraFotoSaida {
   categoria: CategoriaFoto;
   /** O que aparece na foto, em poucas palavras ("Capa de silicone iPhone 14 Pro branca"). */
@@ -21,6 +27,8 @@ export interface LeituraFotoSaida {
   modelo: string | null;
   capacidade: string | null;
   cor: string | null;
+  /** Preenchido quando a foto contém 2+ itens distintos (ex: capinha + película na mesma mão). */
+  itens?: ItemFotoSaida[];
 }
 
 function texto(valor: unknown): string | null {
@@ -38,16 +46,59 @@ export function imeiValido(valor: unknown): string | null {
   return (d.length >= 4 && d.length <= 6) || (d.length >= 14 && d.length <= 16) ? d : null;
 }
 
+function normalizarCategoriaItem(raw: unknown): CategoriaFoto {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (s.startsWith('perf')) return 'perfume';
+  if (s.startsWith('acess')) return 'acessorio';
+  if (s === 'aparelho') return 'aparelho';
+  return 'outro';
+}
+
+function extrairItensMultiplosDaFoto(vision: Record<string, unknown>): ItemFotoSaida[] | undefined {
+  const rawList = Array.isArray(vision.itens_foto) ? vision.itens_foto : [];
+  if (rawList.length === 0) return undefined;
+
+  const itens: ItemFotoSaida[] = [];
+  for (const raw of rawList) {
+    if (!raw || typeof raw !== 'object') continue;
+    const r = raw as Record<string, unknown>;
+    const desc = texto(r.descricao_item ?? r.descricao);
+    if (!desc) continue;
+    const qtdNum = Number(r.quantidade);
+    const quantidade = Number.isFinite(qtdNum) && qtdNum >= 1 ? Math.min(20, Math.trunc(qtdNum)) : 1;
+    itens.push({
+      categoria: normalizarCategoriaItem(r.categoria_item ?? r.categoria ?? vision.categoria_item),
+      descricao: desc,
+      quantidade,
+    });
+  }
+
+  const totalUnidades = itens.reduce((acc, it) => acc + it.quantidade, 0);
+  return totalUnidades >= 2 ? itens : undefined;
+}
+
 /**
  * Junta o que a leitura da foto (OCR) devolveu num formato só. Perfume vem primeiro (o
  * código de barras da caixa não é IMEI); fora isso o IMEI manda: com ele é aparelho.
  */
 export function lerFotoDaSaida(vision: Record<string, unknown> | null | undefined): LeituraFotoSaida {
   const v = vision || {};
+  const itensMultiplos = extrairItensMultiplosDaFoto(v);
   const bruta = String(v.categoria_item ?? '').toLowerCase();
   if (bruta.startsWith('perf')) {
-    const descricao = texto(v.descricao_item) || [texto(v.modelo), texto(v.capacidade)].filter(Boolean).join(' ');
-    return { categoria: 'perfume', descricao, imei: null, modelo: null, capacidade: null, cor: null };
+    const descricao =
+      texto(v.descricao_item) ||
+      (itensMultiplos ? itensMultiplos.map((i) => i.descricao).join(' + ') : '') ||
+      [texto(v.modelo), texto(v.capacidade)].filter(Boolean).join(' ');
+    return {
+      categoria: 'perfume',
+      descricao,
+      imei: null,
+      modelo: null,
+      capacidade: null,
+      cor: null,
+      ...(itensMultiplos ? { itens: itensMultiplos } : {}),
+    };
   }
 
   const imei = imeiValido(v.imei);
@@ -59,12 +110,23 @@ export function lerFotoDaSaida(vision: Record<string, unknown> | null | undefine
   if (imei) categoria = 'aparelho';
   else if (bruta.startsWith('acess')) categoria = 'acessorio';
   else if (bruta === 'aparelho' || modelo) categoria = 'aparelho';
+  else if (itensMultiplos && itensMultiplos.length > 0) categoria = itensMultiplos[0].categoria;
   else categoria = 'outro';
 
-  const doAparelho = [modelo, capacidade, cor].filter(Boolean).join(' ');
-  const descricao = (categoria === 'aparelho' ? doAparelho || texto(v.descricao_item) : texto(v.descricao_item) || doAparelho) || '';
+  const descricao =
+    texto(v.descricao_item) ||
+    (itensMultiplos ? itensMultiplos.map((i) => i.descricao).join(' + ') : '') ||
+    [modelo, capacidade, cor].filter(Boolean).join(' ');
 
-  return { categoria, descricao, imei, modelo, capacidade, cor };
+  return {
+    categoria,
+    descricao,
+    imei: categoria === 'aparelho' ? imei : null,
+    modelo: categoria === 'aparelho' ? modelo : null,
+    capacidade: categoria === 'aparelho' ? capacidade : null,
+    cor: categoria === 'aparelho' ? cor : null,
+    ...(itensMultiplos ? { itens: itensMultiplos } : {}),
+  };
 }
 
 export interface AparelhoCandidato extends EstadoCicloAparelho {

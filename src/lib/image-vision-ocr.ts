@@ -100,9 +100,15 @@ Regras Cruciais:
  */
 export const PROMPT_VISION_SAIDA_ATACADO = `${DEFAULT_VISION_PROMPT}
 
-Contexto desta foto: ela veio do grupo de SAÍDAS DE ATACADO da loja (a mercadoria que um lojista está levando). Inclua SEMPRE estes dois campos no JSON, em qualquer caso:
+Contexto desta foto: ela veio do grupo de SAÍDAS DE ATACADO da loja (a mercadoria que um lojista está levando). Inclua SEMPRE estes campos no JSON, em qualquer caso:
   "categoria_item": "aparelho" se a foto mostra um celular, tablet, relógio ou notebook (o próprio aparelho, a caixa dele, a etiqueta ou o adesivo dele); "perfume" se mostra um perfume (o frasco ou a caixa: marcas como Lattafa, Armaf, Afnan, Al Wataniah, Dior, Carolina Herrera, Paco Rabanne, Natura, Boticário); "acessorio" se mostra capa, película, carregador, fonte, cabo, fone ou outro acessório (inclusive na embalagem); "outro" se não der para saber,
   "descricao_item": descrição curta em português do que aparece (ex: "Capa de silicone iPhone 14 Pro branca", "Carregador USB-C 20W", "iPhone 17 Pro Max 256GB laranja"). Para perfume: marca, nome da fragrância, tipo e tamanho, como está escrito na caixa ou no frasco (ex: "Lattafa Khamrah Eau de Parfum 100ml", "Armaf Club de Nuit Intense Man EDT 105ml").
+  "itens_foto": IMPORTANTE — se a foto mostrar MAIS DE 1 ITEM na mesma mão/mesa (ex: 1 capinha transparente + 1 película 3D C-SALTO, ou 2 fontes, ou 2 perfumes, ou 1 capa + 1 cabo), liste CADA ITEM SEPARADAMENTE neste array:
+    [
+      { "categoria_item": "acessorio" | "perfume" | "aparelho" | "outro", "descricao_item": "descrição curta e específica do item (incluindo marca/modelo compatível escrito na embalagem, ex: Capinha transparente iPhone 17 Pro Max)", "quantidade": 1 },
+      { "categoria_item": "acessorio" | "perfume" | "aparelho" | "outro", "descricao_item": "ex: Película 3D C-SALTO iPhone 17 Pro Max", "quantidade": 1 }
+    ]
+    Se houver apenas 1 item na foto, pode retornar "itens_foto": [] ou omitir.
 Se "categoria_item" for "acessorio", deixe "modelo", "capacidade" e "imei" como null: o modelo escrito na embalagem é de qual aparelho o acessório serve, não de um aparelho vendido.
 Se "categoria_item" for "perfume", deixe "modelo", "capacidade", "cor" e "imei" como null: o número do código de barras da caixa não é IMEI.`;
 
