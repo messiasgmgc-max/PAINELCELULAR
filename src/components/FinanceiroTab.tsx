@@ -901,6 +901,7 @@ function SecaoComissoes({ fin, mes, acao, avisoVendedor }: { fin: Financeiro; me
     valor_fixo_venda: string;
     acessorio_percentual: string;
     acessorio_base: BaseComissao;
+    incluir_atacado: boolean;
   } | null>(null);
   const [salvando, setSalvando] = useState(false);
 
@@ -926,6 +927,7 @@ function SecaoComissoes({ fin, mes, acao, avisoVendedor }: { fin: Financeiro; me
         valor_fixo_venda: valorFixo ?? 0,
         acessorio_percentual: acessorioPct,
         acessorio_base: regra.acessorio_base,
+        incluir_atacado: regra.incluir_atacado,
       });
       toast.success('Comissão atualizada.');
       setRegra(null);
@@ -991,6 +993,7 @@ function SecaoComissoes({ fin, mes, acao, avisoVendedor }: { fin: Financeiro; me
                                 valor_fixo_venda: String(c.valor_fixo_venda || 0).replace('.', ','),
                                 acessorio_percentual: String(c.acessorio_percentual || 0).replace('.', ','),
                                 acessorio_base: c.acessorio_base,
+                                incluir_atacado: c.incluir_atacado !== false,
                               })
                             }
                             className="inline-flex items-center gap-1 text-cyan-500 hover:underline cursor-pointer"
@@ -1101,6 +1104,19 @@ function SecaoComissoes({ fin, mes, acao, avisoVendedor }: { fin: Financeiro; me
               </div>
               <p className="text-[11px] text-slate-400">Deixe 0 para não aplicar regra separada em acessórios.</p>
             </div>
+
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-2.5 cursor-pointer">
+              <div>
+                <p className="text-sm font-medium text-slate-100">Contar vendas de atacado</p>
+                <p className="text-[11px] text-slate-400">Desmarque para calcular comissão apenas sobre vendas de varejo.</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={regra.incluir_atacado}
+                onChange={(e) => setRegra({ ...regra, incluir_atacado: e.target.checked })}
+                className="h-4 w-4 accent-cyan-500 cursor-pointer"
+              />
+            </label>
 
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setRegra(null)} className="h-10 px-4 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer">

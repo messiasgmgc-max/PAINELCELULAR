@@ -282,6 +282,33 @@ describe('Comissões', () => {
     assert.equal(c.comissaoAcessorios, 30);
     assert.equal(c.comissao, 90);
   });
+
+  it('ignora vendas de atacado quando incluir_atacado está desmarcado', () => {
+    const [c] = calcularComissoes(
+      [
+        venda({ vendedor: 'Edgard', valor: 5000, descricao: 'iPhone 16 Pro 256GB' }),
+        venda({ vendedor: 'Edgard', valor: 4200, tipoEntrega: 'atacado', descricao: 'Atacado WhatsApp' }),
+        venda({ vendedor: 'Edgard', valor: 3800, descricao: 'Venda atacado para lojista' }),
+      ],
+      [
+        {
+          vendedor: 'Edgard',
+          percentual: 0,
+          base: 'faturamento',
+          tipo_calculo: 'valor_fixo_venda',
+          valor_fixo_venda: 30,
+          incluir_atacado: false,
+        },
+      ],
+      '2026-12-01',
+      '2026-12-31'
+    );
+
+    assert.equal(c.quantidade, 1);
+    assert.equal(c.faturamento, 5000);
+    assert.equal(c.comissao, 30);
+    assert.equal(c.incluir_atacado, false);
+  });
 });
 
 describe('Caixa', () => {

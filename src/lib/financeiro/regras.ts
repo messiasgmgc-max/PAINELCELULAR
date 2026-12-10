@@ -62,6 +62,7 @@ export interface VendaFinanceiro extends VendaParaResumo {
   vendedor?: string | null;
   ativo?: boolean | null;
   descricao?: string | null;
+  tipoEntrega?: string | null;
   itens?: Array<{
     tipo?: string | null;
     categoria?: string | null;
@@ -411,6 +412,8 @@ export interface RegraComissao {
   acessorio_percentual?: number | string | null;
   /** Base de cálculo da comissão de acessórios ('faturamento' ou 'lucro'). */
   acessorio_base?: BaseComissao | null;
+  /** Se false, vendas de atacado não entram no cálculo de comissão deste vendedor. Padrão: true. */
+  incluir_atacado?: boolean | null;
 }
 
 export interface ComissaoVendedor {
@@ -425,6 +428,7 @@ export interface ComissaoVendedor {
   valor_fixo_venda: number;
   acessorio_percentual: number;
   acessorio_base: BaseComissao;
+  incluir_atacado: boolean;
   vendasEletronicos: number;
   faturamentoAcessorios: number;
   comissaoEletronicos: number;
@@ -436,6 +440,12 @@ export const SEM_VENDEDOR = 'Sem vendedor';
 
 export function chaveVendedor(nome: unknown): string {
   return typeof nome === 'string' ? nome.trim().toLowerCase() : '';
+}
+
+export function ehVendaAtacadoComissao(venda: Pick<VendaFinanceiro, 'tipoEntrega' | 'descricao'>): boolean {
+  const tipo = String(venda.tipoEntrega || '').toLowerCase();
+  const desc = String(venda.descricao || '').toLowerCase();
+  return tipo.includes('atacado') || desc.includes('atacado');
 }
 
 const REGEX_ACESSORIO_COMISSAO =
@@ -464,7 +474,7 @@ export function ehItemAcessorioComissao(item: {
   return REGEX_ACESSORIO_COMISSAO.test(texto);
 }
 
-export function resumirRegraComissao(c: Pick<ComissaoVendedor, 'tipo_calculo' | 'percentual' | 'base' | 'valor_fixo_venda' | 'acessorio_percentual' | 'acessorio_base'>): string {
+export function resumirRegraComissao(c: Pick<ComissaoVendedor, 'tipo_calculo' | 'percentual' | 'base' | 'valor_fixo_venda' | 'acessorio_percentual' | 'acessorio_base' | 'incluir_atacado'>): string {
   const partes: string[] = [];
   if (c.tipo_calculo === 'valor_fixo_venda') {
     if (c.valor_fixo_venda > 0) {
@@ -475,6 +485,9 @@ export function resumirRegraComissao(c: Pick<ComissaoVendedor, 'tipo_calculo' | 
   }
   if (c.acessorio_percentual > 0) {
     partes.push(`+${c.acessorio_percentual.toLocaleString('pt-BR')}% acess.${c.acessorio_base === 'lucro' ? ' (lucro)' : ''}`);
+  }
+  if (partes.length > 0 && c.incluir_atacado === false) {
+    partes.push('(sem atacado)');
   }
   return partes.length > 0 ? partes.join(' ') : 'Definir';
 }
@@ -502,6 +515,8 @@ export function calcularComissoes(
     if (!ativo(venda) || !vendaEntraNoResumo(venda, inicio, fim)) continue;
     const chave = chaveVendedor(venda.vendedor);
     const regra = regraPor.get(chave);
+    const incluirAtacado = regra?.incluir_atacado !== false;
+    if (!incluirAtacado && ehVendaAtacadoComissao(venda)) continue;
     const tipoCalculo: TipoCalculoComissao =
       regra?.tipo_calculo === 'valor_fixo_venda' ? 'valor_fixo_venda' : 'percentual';
     const grupo = grupos.get(chave) || {
@@ -515,6 +530,7 @@ export function calcularComissoes(
       valor_fixo_venda: regra ? Math.max(0, numeroSeguro(regra.valor_fixo_venda)) : 0,
       acessorio_percentual: regra ? Math.max(0, numeroSeguro(regra.acessorio_percentual)) : 0,
       acessorio_base: regra?.acessorio_base === 'lucro' ? 'lucro' : 'faturamento',
+      incluir_atacado: incluirAtacado,
       vendasEletronicos: 0,
       faturamentoEletronicos: 0,
       lucroEletronicos: 0,
@@ -626,6 +642,7 @@ export function calcularComissoes(
         valor_fixo_venda: g.valor_fixo_venda,
         acessorio_percentual: g.acessorio_percentual,
         acessorio_base: g.acessorio_base,
+        incluir_atacado: g.incluir_atacado,
         vendasEletronicos: g.vendasEletronicos,
         faturamentoAcessorios: arredondar(g.faturamentoAcessorios),
         comissaoEletronicos,

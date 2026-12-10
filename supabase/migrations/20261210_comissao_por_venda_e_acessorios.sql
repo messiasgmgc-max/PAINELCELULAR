@@ -5,7 +5,8 @@ alter table public.financeiro_comissoes_regras
   add column if not exists tipo_calculo text not null default 'percentual',
   add column if not exists valor_fixo_venda numeric(10,2) not null default 0,
   add column if not exists acessorio_percentual numeric(6,2) not null default 0,
-  add column if not exists acessorio_base text not null default 'faturamento';
+  add column if not exists acessorio_base text not null default 'faturamento',
+  add column if not exists incluir_atacado boolean not null default true;
 
 do $$
 begin

@@ -22,7 +22,7 @@ import {
   type VendaEmAberto,
 } from '@/lib/financeiro/regras';
 
-const COLUNAS_VENDA = 'id, valor, custo, lucro, taxa_cartao, status, ativo, "dataPagamento", vendedor, metodo, pagamentos, descricao, itens';
+const COLUNAS_VENDA = 'id, valor, custo, lucro, taxa_cartao, status, ativo, "dataPagamento", vendedor, metodo, pagamentos, descricao, itens, "tipoEntrega"';
 const SESSOES_NO_HISTORICO = 30;
 
 /** Tabela ainda não criada no Supabase (migration 20261204_financeiro.sql não aplicada). */
@@ -369,6 +369,7 @@ export function useFinanceiro(mes: string) {
         valor_fixo_venda?: number;
         acessorio_percentual?: number;
         acessorio_base?: BaseComissao;
+        incluir_atacado?: boolean;
       }
     ) => {
       const loja = exigirLoja();
@@ -380,6 +381,7 @@ export function useFinanceiro(mes: string) {
         valor_fixo_venda: opcoes?.valor_fixo_venda ?? 0,
         acessorio_percentual: opcoes?.acessorio_percentual ?? 0,
         acessorio_base: opcoes?.acessorio_base ?? 'faturamento',
+        incluir_atacado: opcoes?.incluir_atacado ?? true,
       };
       const { error: erro } = existente?.id
         ? await supabase
