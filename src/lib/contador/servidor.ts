@@ -19,7 +19,7 @@ import {
   type Solicitacao,
 } from './regras';
 
-const COLUNAS_VENDA = 'id, valor, custo, lucro, taxa_cartao, status, ativo, "dataPagamento", vendedor, metodo, pagamentos';
+const COLUNAS_VENDA = 'id, valor, custo, lucro, taxa_cartao, status, ativo, "dataPagamento", vendedor, metodo, pagamentos, descricao, itens';
 
 /** Tabela ainda não criada (migration 20261205_contador_equipe.sql não aplicada). */
 export function tabelaInexistente(erro: unknown): boolean {

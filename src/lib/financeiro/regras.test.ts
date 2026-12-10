@@ -232,6 +232,56 @@ describe('Comissões', () => {
     );
     assert.equal(c.comissao, 0);
   });
+
+  it('calcula comissão fixa por venda de celulares/eletrônicos (R$ 30) + percentual separado em acessórios (5%)', () => {
+    const [c] = calcularComissoes(
+      [
+        // Venda mista: 1 iPhone (eletrônico = R$ 30) + 1 Capinha e Película (acessório R$ 200 -> 5% = R$ 10)
+        venda({
+          vendedor: 'Carlos',
+          valor: 5200,
+          lucro: 1000,
+          itens: [
+            { tipo: 'aparelho', descricao: 'iPhone 16 Pro 256GB', quantidade: 1, total: 5000, custo: 4100 },
+            { tipo: 'acessorio', descricao: 'Capinha MagSafe + Película', quantidade: 1, total: 200, custo: 100 },
+          ],
+        }),
+        // Venda só de acessório (sem itens detalhados, via descrição): R$ 400 -> 5% = R$ 20 (NÃO soma R$ 30 de celular)
+        venda({
+          vendedor: 'Carlos',
+          valor: 400,
+          lucro: 200,
+          descricao: 'Fonte 20W + Cabo USB-C',
+        }),
+        // Venda de 1 celular sem itens detalhados: soma R$ 30
+        venda({
+          vendedor: 'Carlos',
+          valor: 3500,
+          lucro: 700,
+          descricao: 'iPhone 15 128GB Preto',
+        }),
+      ],
+      [
+        {
+          vendedor: 'Carlos',
+          percentual: 0,
+          base: 'faturamento',
+          tipo_calculo: 'valor_fixo_venda',
+          valor_fixo_venda: 30,
+          acessorio_percentual: 5,
+          acessorio_base: 'faturamento',
+        },
+      ],
+      '2026-12-01',
+      '2026-12-31'
+    );
+
+    assert.equal(c.vendasEletronicos, 2);
+    assert.equal(c.comissaoEletronicos, 60);
+    assert.equal(c.faturamentoAcessorios, 600);
+    assert.equal(c.comissaoAcessorios, 30);
+    assert.equal(c.comissao, 90);
+  });
 });
 
 describe('Caixa', () => {

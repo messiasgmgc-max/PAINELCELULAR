@@ -15,13 +15,14 @@ import {
   type OsFinanceiro,
   type RegraComissao,
   type SessaoCaixa,
+  type TipoCalculoComissao,
   type VendaFinanceiro,
   vendasComoRecebiveis,
   type RecebimentoDinheiro,
   type VendaEmAberto,
 } from '@/lib/financeiro/regras';
 
-const COLUNAS_VENDA = 'id, valor, custo, lucro, taxa_cartao, status, ativo, "dataPagamento", vendedor, metodo, pagamentos';
+const COLUNAS_VENDA = 'id, valor, custo, lucro, taxa_cartao, status, ativo, "dataPagamento", vendedor, metodo, pagamentos, descricao, itens';
 const SESSOES_NO_HISTORICO = 30;
 
 /** Tabela ainda não criada no Supabase (migration 20261204_financeiro.sql não aplicada). */
@@ -359,16 +360,34 @@ export function useFinanceiro(mes: string) {
   // ---- Comissões ----------------------------------------------------------
 
   const salvarRegraComissao = useCallback(
-    async (vendedor: string, percentual: number, base: BaseComissao) => {
+    async (
+      vendedor: string,
+      percentual: number,
+      base: BaseComissao,
+      opcoes?: {
+        tipo_calculo?: TipoCalculoComissao;
+        valor_fixo_venda?: number;
+        acessorio_percentual?: number;
+        acessorio_base?: BaseComissao;
+      }
+    ) => {
       const loja = exigirLoja();
       const existente = regras.find((r) => chaveVendedor(r.vendedor) === chaveVendedor(vendedor));
+      const payload = {
+        percentual,
+        base,
+        tipo_calculo: opcoes?.tipo_calculo ?? 'percentual',
+        valor_fixo_venda: opcoes?.valor_fixo_venda ?? 0,
+        acessorio_percentual: opcoes?.acessorio_percentual ?? 0,
+        acessorio_base: opcoes?.acessorio_base ?? 'faturamento',
+      };
       const { error: erro } = existente?.id
         ? await supabase
             .from('financeiro_comissoes_regras')
-            .update({ percentual, base, updated_at: new Date().toISOString() })
+            .update({ ...payload, updated_at: new Date().toISOString() })
             .eq('id', existente.id)
             .eq('loja_id', loja)
-        : await supabase.from('financeiro_comissoes_regras').insert([{ loja_id: loja, vendedor: vendedor.trim(), percentual, base }]);
+        : await supabase.from('financeiro_comissoes_regras').insert([{ loja_id: loja, vendedor: vendedor.trim(), ...payload }]);
       if (erro) throw erro;
       await carregar();
     },

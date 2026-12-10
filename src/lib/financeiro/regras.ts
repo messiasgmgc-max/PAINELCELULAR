@@ -61,6 +61,18 @@ export interface VendaFinanceiro extends VendaParaResumo {
   id?: string;
   vendedor?: string | null;
   ativo?: boolean | null;
+  descricao?: string | null;
+  itens?: Array<{
+    tipo?: string | null;
+    categoria?: string | null;
+    descricao?: string | null;
+    modelo?: string | null;
+    quantidade?: number | string | null;
+    valorUnitario?: number | string | null;
+    valor?: number | string | null;
+    total?: number | string | null;
+    custo?: number | string | null;
+  }> | null;
 }
 
 export const CATEGORIAS_DESPESA = [
@@ -384,12 +396,21 @@ export function fluxoProjetado(
 // ---------------------------------------------------------------------------
 
 export type BaseComissao = 'faturamento' | 'lucro';
+export type TipoCalculoComissao = 'percentual' | 'valor_fixo_venda';
 
 export interface RegraComissao {
   id?: string;
   vendedor: string;
   percentual: number | string;
   base: BaseComissao;
+  /** 'percentual' (% sobre faturamento/lucro) ou 'valor_fixo_venda' (R$ fixo por celular/eletrônico vendido). */
+  tipo_calculo?: TipoCalculoComissao | null;
+  /** Valor fixo em R$ por venda/unidade de celulares e eletrônicos (ex: R$ 30,00). */
+  valor_fixo_venda?: number | string | null;
+  /** Percentual separado para venda de acessórios (ex: 5%). */
+  acessorio_percentual?: number | string | null;
+  /** Base de cálculo da comissão de acessórios ('faturamento' ou 'lucro'). */
+  acessorio_base?: BaseComissao | null;
 }
 
 export interface ComissaoVendedor {
@@ -400,6 +421,14 @@ export interface ComissaoVendedor {
   lucro: number;
   percentual: number;
   base: BaseComissao;
+  tipo_calculo: TipoCalculoComissao;
+  valor_fixo_venda: number;
+  acessorio_percentual: number;
+  acessorio_base: BaseComissao;
+  vendasEletronicos: number;
+  faturamentoAcessorios: number;
+  comissaoEletronicos: number;
+  comissaoAcessorios: number;
   comissao: number;
 }
 
@@ -407,6 +436,47 @@ export const SEM_VENDEDOR = 'Sem vendedor';
 
 export function chaveVendedor(nome: unknown): string {
   return typeof nome === 'string' ? nome.trim().toLowerCase() : '';
+}
+
+const REGEX_ACESSORIO_COMISSAO =
+  /\b(acess[oó]rios?|capinha|capa|case|pel[ií]cula|cabo|fonte|carregador|fone|fones|airpods|earpods|magsafe|suporte|adaptador|power\s*bank|pulseira|bateria\s*externa|airtag|pencil|bra[cç]adeira|pelicula)\b/i;
+
+export function ehItemAcessorioComissao(item: {
+  tipo?: string | null;
+  categoria?: string | null;
+  descricao?: string | null;
+  modelo?: string | null;
+}): boolean {
+  const tipo = String(item.tipo || '').trim().toLowerCase();
+  const cat = String(item.categoria || '').trim().toLowerCase();
+  if (tipo === 'acessorio' || tipo === 'acessório' || cat === 'acessorio' || cat === 'acessório') {
+    return true;
+  }
+  const texto = `${item.descricao || ''} ${item.modelo || ''}`.trim();
+  if (!texto) return false;
+  // Se mencionar claramente um smartphone/tablet/notebook junto, só é acessório se for explicitamente capa/película/cabo/fonte
+  const temEletronico = /\b(iphone|galaxy|samsung|xiaomi|redmi|poco|motorola|ipad|macbook|apple\s*watch|notebook|playstation|ps5|xbox|nintendo)\b/i.test(
+    texto
+  );
+  if (temEletronico) {
+    return /\b(capinha|capa|case|pel[ií]cula|pelicula|cabo|fonte|carregador|suporte|pulseira|adaptador)\b/i.test(texto);
+  }
+  return REGEX_ACESSORIO_COMISSAO.test(texto);
+}
+
+export function resumirRegraComissao(c: Pick<ComissaoVendedor, 'tipo_calculo' | 'percentual' | 'base' | 'valor_fixo_venda' | 'acessorio_percentual' | 'acessorio_base'>): string {
+  const partes: string[] = [];
+  if (c.tipo_calculo === 'valor_fixo_venda') {
+    if (c.valor_fixo_venda > 0) {
+      partes.push(`R$ ${c.valor_fixo_venda.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}/venda`);
+    }
+  } else if (c.percentual > 0) {
+    partes.push(`${c.percentual.toLocaleString('pt-BR')}% ${c.base === 'lucro' ? 'do lucro' : 'do faturamento'}`);
+  }
+  if (c.acessorio_percentual > 0) {
+    partes.push(`+${c.acessorio_percentual.toLocaleString('pt-BR')}% acess.${c.acessorio_base === 'lucro' ? ' (lucro)' : ''}`);
+  }
+  return partes.length > 0 ? partes.join(' ') : 'Definir';
 }
 
 export function calcularComissoes(
@@ -421,11 +491,19 @@ export function calcularComissoes(
     if (chave) regraPor.set(chave, regra);
   }
 
-  const grupos = new Map<string, ComissaoVendedor>();
+  interface AcumuladorComissao extends ComissaoVendedor {
+    faturamentoEletronicos: number;
+    lucroEletronicos: number;
+    lucroAcessorios: number;
+  }
+
+  const grupos = new Map<string, AcumuladorComissao>();
   for (const venda of vendas) {
     if (!ativo(venda) || !vendaEntraNoResumo(venda, inicio, fim)) continue;
     const chave = chaveVendedor(venda.vendedor);
     const regra = regraPor.get(chave);
+    const tipoCalculo: TipoCalculoComissao =
+      regra?.tipo_calculo === 'valor_fixo_venda' ? 'valor_fixo_venda' : 'percentual';
     const grupo = grupos.get(chave) || {
       vendedor: chave ? String(venda.vendedor).trim() : SEM_VENDEDOR,
       quantidade: 0,
@@ -433,25 +511,127 @@ export function calcularComissoes(
       lucro: 0,
       percentual: regra ? numeroSeguro(regra.percentual) : 0,
       base: regra?.base === 'lucro' ? 'lucro' : 'faturamento',
+      tipo_calculo: tipoCalculo,
+      valor_fixo_venda: regra ? Math.max(0, numeroSeguro(regra.valor_fixo_venda)) : 0,
+      acessorio_percentual: regra ? Math.max(0, numeroSeguro(regra.acessorio_percentual)) : 0,
+      acessorio_base: regra?.acessorio_base === 'lucro' ? 'lucro' : 'faturamento',
+      vendasEletronicos: 0,
+      faturamentoEletronicos: 0,
+      lucroEletronicos: 0,
+      faturamentoAcessorios: 0,
+      lucroAcessorios: 0,
+      comissaoEletronicos: 0,
+      comissaoAcessorios: 0,
       comissao: 0,
     };
+
     const valor = numeroSeguro(venda.valor);
-    const lucroBruto = venda.lucro === null || venda.lucro === undefined ? valor - numeroSeguro(venda.custo) : numeroSeguro(venda.lucro);
+    const lucroBruto =
+      venda.lucro === null || venda.lucro === undefined ? valor - numeroSeguro(venda.custo) : numeroSeguro(venda.lucro);
+    const lucroLiquido = lucroBruto - numeroSeguro(venda.taxa_cartao);
+
     grupo.quantidade += 1;
     grupo.faturamento += valor;
-    grupo.lucro += lucroBruto - numeroSeguro(venda.taxa_cartao);
+    grupo.lucro += lucroLiquido;
+
+    // Separa eletrônicos vs acessórios quando há itens detalhados ou pela descrição da venda
+    const itens = Array.isArray(venda.itens) && venda.itens.length > 0 ? venda.itens : null;
+    if (itens) {
+      let fatEle = 0;
+      let fatAcess = 0;
+      let qtdEle = 0;
+      let lucroEleBruto = 0;
+      let lucroAcessBruto = 0;
+
+      for (const it of itens) {
+        const qtd = Math.max(1, Math.trunc(numeroSeguro(it.quantidade)) || 1);
+        const totalItem =
+          it.total !== undefined && it.total !== null
+            ? numeroSeguro(it.total)
+            : (numeroSeguro(it.valorUnitario) || numeroSeguro(it.valor)) * qtd;
+        const custoItem = numeroSeguro(it.custo) * qtd;
+        if (ehItemAcessorioComissao(it)) {
+          fatAcess += totalItem;
+          lucroAcessBruto += totalItem - custoItem;
+        } else {
+          fatEle += totalItem;
+          lucroEleBruto += totalItem - custoItem;
+          qtdEle += qtd;
+        }
+      }
+
+      const somaItens = fatEle + fatAcess;
+      const proporcaoEle = somaItens > 0 ? fatEle / somaItens : qtdEle > 0 ? 1 : 0;
+      const proporcaoAcess = somaItens > 0 ? fatAcess / somaItens : qtdEle > 0 ? 0 : 1;
+
+      grupo.vendasEletronicos += qtdEle;
+      grupo.faturamentoEletronicos += somaItens > 0 ? fatEle : valor * proporcaoEle;
+      grupo.faturamentoAcessorios += somaItens > 0 ? fatAcess : valor * proporcaoAcess;
+      // Distribui o lucro líquido (já descontando taxa de cartão) proporcionalmente entre eletrônicos e acessórios
+      if (lucroEleBruto + lucroAcessBruto > 0 && fatEle > 0 && fatAcess > 0) {
+        grupo.lucroEletronicos += lucroLiquido * proporcaoEle;
+        grupo.lucroAcessorios += lucroLiquido * proporcaoAcess;
+      } else {
+        grupo.lucroEletronicos += lucroLiquido * proporcaoEle;
+        grupo.lucroAcessorios += lucroLiquido * proporcaoAcess;
+      }
+    } else {
+      const ehAcessorio = ehItemAcessorioComissao({ descricao: venda.descricao });
+      if (ehAcessorio) {
+        grupo.faturamentoAcessorios += valor;
+        grupo.lucroAcessorios += lucroLiquido;
+      } else {
+        grupo.vendasEletronicos += 1;
+        grupo.faturamentoEletronicos += valor;
+        grupo.lucroEletronicos += lucroLiquido;
+      }
+    }
+
     grupos.set(chave, grupo);
   }
 
   return [...grupos.entries()]
     .map(([chave, g]) => {
-      const baseValor = g.base === 'lucro' ? Math.max(0, g.lucro) : g.faturamento;
+      let comissaoEletronicos = 0;
+      let comissaoAcessorios = 0;
+
+      if (chave) {
+        const usaRegraSeparada = g.tipo_calculo === 'valor_fixo_venda' || g.acessorio_percentual > 0;
+        if (usaRegraSeparada) {
+          if (g.tipo_calculo === 'valor_fixo_venda') {
+            comissaoEletronicos = arredondar(g.vendasEletronicos * g.valor_fixo_venda);
+          } else {
+            const baseEle = g.base === 'lucro' ? Math.max(0, g.lucroEletronicos) : g.faturamentoEletronicos;
+            comissaoEletronicos = arredondar((baseEle * g.percentual) / 100);
+          }
+
+          if (g.acessorio_percentual > 0) {
+            const baseAcess = g.acessorio_base === 'lucro' ? Math.max(0, g.lucroAcessorios) : g.faturamentoAcessorios;
+            comissaoAcessorios = arredondar((baseAcess * g.acessorio_percentual) / 100);
+          }
+        } else {
+          const baseValor = g.base === 'lucro' ? Math.max(0, g.lucro) : g.faturamento;
+          comissaoEletronicos = arredondar((baseValor * g.percentual) / 100);
+        }
+      }
+
       return {
-        ...g,
+        vendedor: g.vendedor,
+        quantidade: g.quantidade,
         faturamento: arredondar(g.faturamento),
         lucro: arredondar(g.lucro),
+        percentual: g.percentual,
+        base: g.base,
+        tipo_calculo: g.tipo_calculo,
+        valor_fixo_venda: g.valor_fixo_venda,
+        acessorio_percentual: g.acessorio_percentual,
+        acessorio_base: g.acessorio_base,
+        vendasEletronicos: g.vendasEletronicos,
+        faturamentoAcessorios: arredondar(g.faturamentoAcessorios),
+        comissaoEletronicos,
+        comissaoAcessorios,
         // Venda sem vendedor não gera comissão para ninguém.
-        comissao: chave ? arredondar((baseValor * g.percentual) / 100) : 0,
+        comissao: chave ? arredondar(comissaoEletronicos + comissaoAcessorios) : 0,
       };
     })
     .sort((a, b) => b.faturamento - a.faturamento || a.vendedor.localeCompare(b.vendedor));

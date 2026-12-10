@@ -35,12 +35,14 @@ import {
   fluxoProjetado,
   lerValorDigitado,
   limitesDoMes,
+  resumirRegraComissao,
   resumoContas,
   situacaoLancamento,
   valorEfetivo,
   type BaseComissao,
   type Lancamento,
   type SituacaoLancamento,
+  type TipoCalculoComissao,
   type TipoLancamento,
 } from '@/lib/financeiro/regras';
 
@@ -891,16 +893,40 @@ function SecaoComissoes({ fin, mes, acao, avisoVendedor }: { fin: Financeiro; me
   const { inicio, fim } = limitesDoMes(mes);
   const comissoes = useMemo(() => calcularComissoes(fin.vendasMes, fin.regras, inicio, fim), [fin.vendasMes, fin.regras, inicio, fim]);
   const total = comissoes.reduce((t, c) => t + c.comissao, 0);
-  const [regra, setRegra] = useState<{ vendedor: string; percentual: string; base: BaseComissao } | null>(null);
+  const [regra, setRegra] = useState<{
+    vendedor: string;
+    tipo_calculo: TipoCalculoComissao;
+    percentual: string;
+    base: BaseComissao;
+    valor_fixo_venda: string;
+    acessorio_percentual: string;
+    acessorio_base: BaseComissao;
+  } | null>(null);
   const [salvando, setSalvando] = useState(false);
 
   const salvarRegra = async () => {
     if (!regra) return;
-    const percentual = lerValorDigitado(regra.percentual);
-    if (percentual === null || percentual > 100) return toast.error('Informe um percentual entre 0 e 100.');
+    const percentual = regra.tipo_calculo === 'percentual' ? lerValorDigitado(regra.percentual) : 0;
+    if (regra.tipo_calculo === 'percentual' && (percentual === null || percentual < 0 || percentual > 100)) {
+      return toast.error('Informe um percentual entre 0 e 100.');
+    }
+    const valorFixo = regra.tipo_calculo === 'valor_fixo_venda' ? lerValorDigitado(regra.valor_fixo_venda) : 0;
+    if (regra.tipo_calculo === 'valor_fixo_venda' && (valorFixo === null || valorFixo < 0)) {
+      return toast.error('Informe um valor fixo válido por venda (ex: 30,00).');
+    }
+    const acessorioPctRaw = regra.acessorio_percentual.trim();
+    const acessorioPct = acessorioPctRaw ? lerValorDigitado(acessorioPctRaw) : 0;
+    if (acessorioPct === null || acessorioPct < 0 || acessorioPct > 100) {
+      return toast.error('Informe um percentual de acessórios entre 0 e 100.');
+    }
     setSalvando(true);
     try {
-      await fin.salvarRegraComissao(regra.vendedor, percentual, regra.base);
+      await fin.salvarRegraComissao(regra.vendedor, percentual ?? 0, regra.base, {
+        tipo_calculo: regra.tipo_calculo,
+        valor_fixo_venda: valorFixo ?? 0,
+        acessorio_percentual: acessorioPct,
+        acessorio_base: regra.acessorio_base,
+      });
       toast.success('Comissão atualizada.');
       setRegra(null);
     } catch (err) {
@@ -940,6 +966,8 @@ function SecaoComissoes({ fin, mes, acao, avisoVendedor }: { fin: Financeiro; me
                 {comissoes.map((c) => {
                   const semVendedor = c.vendedor === SEM_VENDEDOR;
                   const aviso = semVendedor ? null : avisoVendedor?.(c.vendedor);
+                  const temDetalheSeparado =
+                    !semVendedor && (c.comissaoAcessorios > 0 || (c.tipo_calculo === 'valor_fixo_venda' && c.vendasEletronicos > 0));
                   return (
                     <tr key={c.vendedor} className="border-t border-border/60">
                       <td className={cn('px-4 py-2.5 font-semibold', semVendedor ? 'text-muted-foreground' : 'text-foreground')}>
@@ -954,15 +982,33 @@ function SecaoComissoes({ fin, mes, acao, avisoVendedor }: { fin: Financeiro; me
                           '—'
                         ) : (
                           <button
-                            onClick={() => setRegra({ vendedor: c.vendedor, percentual: String(c.percentual).replace('.', ','), base: c.base })}
+                            onClick={() =>
+                              setRegra({
+                                vendedor: c.vendedor,
+                                tipo_calculo: c.tipo_calculo,
+                                percentual: String(c.percentual).replace('.', ','),
+                                base: c.base,
+                                valor_fixo_venda: String(c.valor_fixo_venda || 0).replace('.', ','),
+                                acessorio_percentual: String(c.acessorio_percentual || 0).replace('.', ','),
+                                acessorio_base: c.acessorio_base,
+                              })
+                            }
                             className="inline-flex items-center gap-1 text-cyan-500 hover:underline cursor-pointer"
                           >
-                            {c.percentual > 0 ? `${c.percentual.toLocaleString('pt-BR')}% ${c.base === 'lucro' ? 'do lucro' : 'do faturamento'}` : 'Definir'}
+                            {resumirRegraComissao(c)}
                             <Pencil className="w-3 h-3" />
                           </button>
                         )}
                       </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums font-bold text-foreground">{formatarReais(c.comissao)}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums font-bold text-foreground">
+                        {formatarReais(c.comissao)}
+                        {temDetalheSeparado && (
+                          <span className="block text-[11px] font-normal text-muted-foreground">
+                            {c.vendasEletronicos} eletr. ({formatarReais(c.comissaoEletronicos)})
+                            {c.comissaoAcessorios > 0 ? ` + acess. (${formatarReais(c.comissaoAcessorios)})` : ''}
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
@@ -973,25 +1019,89 @@ function SecaoComissoes({ fin, mes, acao, avisoVendedor }: { fin: Financeiro; me
       </GlassCard>
       <p className="text-xs text-muted-foreground flex items-start gap-1.5">
         <Banknote className="w-4 h-4 shrink-0" />
-        Lucro líquido = lucro da venda menos a taxa do cartão. Vendas canceladas não entram. Venda sem vendedor não gera comissão.
+        Lucro líquido = lucro da venda menos a taxa do cartão. Você pode combinar comissão fixa por celular/eletrônico (ex: R$ 30/venda) com percentual separado para acessórios (ex: 5%).
       </p>
 
       {regra && (
         <Modal titulo={`Comissão de ${regra.vendedor}`} onClose={() => setRegra(null)}>
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-4">
+            <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/50 p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Celulares e Eletrônicos</p>
               <div>
-                <label className={ROTULO_CAMPO}>Percentual (%)</label>
-                <input autoFocus inputMode="decimal" value={regra.percentual} onChange={(e) => setRegra({ ...regra, percentual: e.target.value })} className={CAMPO} />
-              </div>
-              <div>
-                <label className={ROTULO_CAMPO}>Calculada sobre</label>
-                <select value={regra.base} onChange={(e) => setRegra({ ...regra, base: e.target.value as BaseComissao })} className={CAMPO}>
-                  <option value="faturamento">Faturamento</option>
-                  <option value="lucro">Lucro líquido</option>
+                <label className={ROTULO_CAMPO}>Estilo de comissão</label>
+                <select
+                  value={regra.tipo_calculo}
+                  onChange={(e) => setRegra({ ...regra, tipo_calculo: e.target.value as TipoCalculoComissao })}
+                  className={CAMPO}
+                >
+                  <option value="percentual">Percentual (%) sobre venda</option>
+                  <option value="valor_fixo_venda">Valor fixo por venda (R$ — ex: R$ 30/celular)</option>
                 </select>
               </div>
+
+              {regra.tipo_calculo === 'valor_fixo_venda' ? (
+                <div>
+                  <label className={ROTULO_CAMPO}>Valor fixo por celular/eletrônico vendido (R$)</label>
+                  <input
+                    autoFocus
+                    inputMode="decimal"
+                    placeholder="Ex: 30,00"
+                    value={regra.valor_fixo_venda}
+                    onChange={(e) => setRegra({ ...regra, valor_fixo_venda: e.target.value })}
+                    className={CAMPO}
+                  />
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={ROTULO_CAMPO}>Percentual (%)</label>
+                    <input
+                      autoFocus
+                      inputMode="decimal"
+                      value={regra.percentual}
+                      onChange={(e) => setRegra({ ...regra, percentual: e.target.value })}
+                      className={CAMPO}
+                    />
+                  </div>
+                  <div>
+                    <label className={ROTULO_CAMPO}>Calculada sobre</label>
+                    <select value={regra.base} onChange={(e) => setRegra({ ...regra, base: e.target.value as BaseComissao })} className={CAMPO}>
+                      <option value="faturamento">Faturamento</option>
+                      <option value="lucro">Lucro líquido</option>
+                    </select>
+                  </div>
+                </div>
+              )}
             </div>
+
+            <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/50 p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Acessórios (capinhas, películas, fontes, fones...)</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={ROTULO_CAMPO}>Percentual em acessórios (%)</label>
+                  <input
+                    inputMode="decimal"
+                    placeholder="Ex: 5"
+                    value={regra.acessorio_percentual}
+                    onChange={(e) => setRegra({ ...regra, acessorio_percentual: e.target.value })}
+                    className={CAMPO}
+                  />
+                </div>
+                <div>
+                  <label className={ROTULO_CAMPO}>Calculada sobre</label>
+                  <select
+                    value={regra.acessorio_base}
+                    onChange={(e) => setRegra({ ...regra, acessorio_base: e.target.value as BaseComissao })}
+                    className={CAMPO}
+                  >
+                    <option value="faturamento">Faturamento</option>
+                    <option value="lucro">Lucro líquido</option>
+                  </select>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-400">Deixe 0 para não aplicar regra separada em acessórios.</p>
+            </div>
+
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setRegra(null)} className="h-10 px-4 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer">
                 Cancelar
