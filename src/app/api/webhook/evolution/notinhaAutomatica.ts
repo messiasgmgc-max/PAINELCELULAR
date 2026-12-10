@@ -2372,6 +2372,50 @@ export async function emitirNotinhaVenda(
 
     const custoTotalConsolidado = itensProposta.reduce((acc, it) => acc + Number(it.custo || 0), 0) || Number(proposta.custo || 0);
 
+    const listaTrocasParaVenda: TrocaPropostaNotinha[] =
+      Array.isArray(proposta.trocas) && proposta.trocas.length > 0
+        ? proposta.trocas
+        : proposta.isUpgrade && proposta.modeloTroca
+        ? [
+            {
+              modelo: proposta.modeloTroca,
+              imei: proposta.imeiTroca || undefined,
+              valor: proposta.valorTroca || 0,
+            },
+          ]
+        : [];
+
+    const metodoPrincipal = proposta.formaPagamento.toLowerCase().includes('cart')
+      ? 'cartao_credito'
+      : proposta.formaPagamento.toLowerCase().includes('pix')
+        ? 'pix'
+        : 'dinheiro';
+
+    const pagamentosVenda =
+      proposta.isUpgrade && listaTrocasParaVenda.length > 0
+        ? [
+            ...listaTrocasParaVenda.map((tr) => ({
+              metodo: 'trade_in',
+              valor: Number(tr.valor || 0),
+              descricao: [tr.modelo, tr.capacidade, tr.cor].filter(Boolean).join(' ').trim() || 'Aparelho na Troca',
+              imei: tr.imei || null,
+              observacao: tr.observacoes || 'Aparelho recebido na troca (Upgrade)',
+            })),
+            {
+              metodo: metodoPrincipal,
+              valor: Math.max(
+                0,
+                Number(
+                  (
+                    valorTotalNum -
+                    listaTrocasParaVenda.reduce((acc, tr) => acc + Number(tr.valor || 0), 0)
+                  ).toFixed(2)
+                )
+              ),
+            },
+          ]
+        : undefined;
+
     const registroVenda = {
       loja_id: lojaIdFinal,
       clienteId: clienteId || undefined,
@@ -2381,7 +2425,8 @@ export async function emitirNotinhaVenda(
       valor: valorTotalNum,
       custo: custoTotalConsolidado,
       lucro: valorTotalNum - custoTotalConsolidado,
-      metodo: proposta.formaPagamento.toLowerCase().includes('cart') ? 'cartao_credito' : (proposta.formaPagamento.toLowerCase().includes('pix') ? 'pix' : 'dinheiro'),
+      metodo: metodoPrincipal,
+      ...(pagamentosVenda ? { pagamentos: pagamentosVenda } : {}),
       status: 'pago',
       valorPago: valorTotalNum,
       saldoDevedor: 0,

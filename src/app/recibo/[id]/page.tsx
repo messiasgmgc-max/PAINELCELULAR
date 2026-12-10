@@ -117,11 +117,38 @@ export default function ReciboPublicoPage() {
     ? venda.pagamentos.find((p: any) => p.metodo === 'trade_in' || String(p.metodo || '').toLowerCase().includes('troca'))
     : null;
 
-  const tradeInInfo = venda?.tradeIn || venda?.trade_in || venda?.aparelhoTroca || (tradeInPagamento ? {
-    modelo: tradeInPagamento.descricao || tradeInPagamento.observacao || 'Aparelho na Troca',
-    valor: Number(tradeInPagamento.valor || 0),
-    imei: tradeInPagamento.imei || null,
-  } : null);
+  const upgradeDaDescricao = (() => {
+    const desc = String(venda?.descricao || '');
+    const m = desc.match(/Upgrade(?:\s*\([^)]*\))?\s*:\s*(.+)$/i);
+    if (!m || !m[1]) return null;
+    const raw = m[1].trim();
+    const valMatch = raw.match(/R\$\s*([0-9.]+(?:,[0-9]{1,2})?)/i);
+    const valorParsed = valMatch ? parseFloat(valMatch[1].replace(/\./g, '').replace(',', '.')) : 0;
+    const imeiMatch = raw.match(/IMEI\s*:\s*([A-Za-z0-9]+)/i);
+    const modeloLimpo = raw
+      .replace(/\(?\s*IMEI\s*:\s*[A-Za-z0-9]+\s*\)?/gi, '')
+      .replace(/\(?\s*(?:Avaliado\s+em\s*)?R\$\s*[0-9.]+(?:,[0-9]{1,2})?\s*\)?/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return {
+      modelo: modeloLimpo || 'Aparelho na Troca',
+      valor: Number.isFinite(valorParsed) ? valorParsed : 0,
+      imei: imeiMatch ? imeiMatch[1] : null,
+    };
+  })();
+
+  const tradeInInfo =
+    venda?.tradeIn ||
+    venda?.trade_in ||
+    venda?.aparelhoTroca ||
+    (tradeInPagamento
+      ? {
+          modelo: tradeInPagamento.descricao || tradeInPagamento.observacao || 'Aparelho na Troca',
+          valor: Number(tradeInPagamento.valor || 0),
+          imei: tradeInPagamento.imei || null,
+        }
+      : null) ||
+    upgradeDaDescricao;
 
   const valorEntradaTroca = Number(tradeInInfo?.valor || tradeInPagamento?.valor || venda?.valorEntradaTroca || 0);
   const isUpgrade = Boolean(valorEntradaTroca > 0 || (tradeInInfo && tradeInInfo.modelo));
