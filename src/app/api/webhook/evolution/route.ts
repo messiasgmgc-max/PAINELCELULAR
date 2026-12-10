@@ -8637,7 +8637,7 @@ ID do Sistema: \`${inserido?.id?.slice(0, 8) || 'Criado'}\` ✨`;
       const mensagemBase = gerarListaEstoqueWhatsApp(aparelhos, {
         cofres: cofresDaLoja,
         modoAtacado: isAtacado || isCompleto,
-        incluirCodigo: isCompleto,
+        incluirCodigo: !isAtacado,
         incluirManutencao: isCompleto,
         mostrarQuantidade: !isAtacado,
         nomeLoja: loja?.nome || 'PHONE CENTER',
