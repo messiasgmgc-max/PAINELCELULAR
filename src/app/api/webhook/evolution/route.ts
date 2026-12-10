@@ -2558,20 +2558,20 @@ async function processarVendaAutomaticaComAuditoria(params: {
   await registrarReacaoMensagemCache(remoteJid, origemReacao.messageId, 'done');
   await removerPendenciaGarantiaResolvida(remoteJid, origemReacao.messageId);
 
-  if (!silenciosoNoGrupo) {
-    // Entrega recibo/PDF ao cliente (se tiver telefone válido) e resumo discreto sem duplicar reação ✅
-    const propostaSemReacaoDuplicada: PropostaNotinha = { ...proposta, origemReacao: undefined };
-    await despacharPosEmissaoNotinha({
-      instanceName,
-      targetDestination,
-      lojaEfetivaId: lojaId,
-      nomeLojaFallback,
-      proposta: propostaSemReacaoDuplicada,
-      resultadoEmissao,
-      jidsLimpar: [remoteJid],
-      enviarTexto: despacharMensagemWhatsApp,
-    });
-  }
+  // Sempre dispara o recibo/PDF no WhatsApp do cliente (mesmo quando silenciosoNoGrupo=true,
+  // mantendo o grupo limpo sem spam de resumo/PDF da equipe e sem duplicar a reação ✅).
+  const propostaSemReacaoDuplicada: PropostaNotinha = { ...proposta, origemReacao: undefined };
+  await despacharPosEmissaoNotinha({
+    instanceName,
+    targetDestination,
+    lojaEfetivaId: lojaId,
+    nomeLojaFallback,
+    proposta: propostaSemReacaoDuplicada,
+    resultadoEmissao,
+    jidsLimpar: [remoteJid],
+    enviarTexto: despacharMensagemWhatsApp,
+    silenciosoNoGrupo,
+  });
 
   return {
     status: 'emitida',
@@ -4401,6 +4401,7 @@ async function despacharPosEmissaoNotinha(params: {
   chavesLimpar?: string[];
   idMensagemEditar?: string;
   enviarTexto: (inst: string, dest: string, text: string) => Promise<boolean>;
+  silenciosoNoGrupo?: boolean;
 }) {
   const {
     instanceName,
@@ -4413,6 +4414,7 @@ async function despacharPosEmissaoNotinha(params: {
     chavesLimpar = [],
     idMensagemEditar,
     enviarTexto,
+    silenciosoNoGrupo = false,
   } = params;
 
   const nomeDaLoja = resultadoEmissao.nomeLoja || nomeLojaFallback || 'Nossa Loja';
@@ -4501,35 +4503,41 @@ async function despacharPosEmissaoNotinha(params: {
     );
   }
 
-  // 2. Envia o PDF imediatamente no grupo/chat da equipe em paralelo (não precisa esperar o cliente!)
+  // 2. Envia o PDF imediatamente no grupo/chat da equipe em paralelo (apenas quando não for modo silencioso no grupo)
   let pdfEnviadoEquipe = false;
-  if (resultadoEmissao.pdfBase64) {
-    tarefas.push(
-      enviarDocumentoWhatsAppDestino(
-        instanceName,
-        targetDestination,
-        resultadoEmissao.pdfBase64,
-        nomeArquivo,
-        `🖨️ *PDF da Compra #${resultadoEmissao.vendaId} gerado com sucesso!* Pronto para impressão na loja.`
-      ).then((resEquipe) => {
-        pdfEnviadoEquipe = resEquipe.ok;
-        if (!resEquipe.ok) {
-          console.error(
-            `❌ [PDF Equipe] Falha ao enviar PDF da venda #${resultadoEmissao.vendaId} para ${targetDestination}:`,
-            resEquipe.error
-          );
-        }
-      })
-    );
-  } else {
-    console.error(
-      `❌ [PDF Equipe] PDF da venda #${resultadoEmissao.vendaId} não foi gerado:`,
-      resultadoEmissao.erroPdf || 'motivo desconhecido'
-    );
+  if (!silenciosoNoGrupo) {
+    if (resultadoEmissao.pdfBase64) {
+      tarefas.push(
+        enviarDocumentoWhatsAppDestino(
+          instanceName,
+          targetDestination,
+          resultadoEmissao.pdfBase64,
+          nomeArquivo,
+          `🖨️ *PDF da Compra #${resultadoEmissao.vendaId} gerado com sucesso!* Pronto para impressão na loja.`
+        ).then((resEquipe) => {
+          pdfEnviadoEquipe = resEquipe.ok;
+          if (!resEquipe.ok) {
+            console.error(
+              `❌ [PDF Equipe] Falha ao enviar PDF da venda #${resultadoEmissao.vendaId} para ${targetDestination}:`,
+              resEquipe.error
+            );
+          }
+        })
+      );
+    } else {
+      console.error(
+        `❌ [PDF Equipe] PDF da venda #${resultadoEmissao.vendaId} não foi gerado:`,
+        resultadoEmissao.erroPdf || 'motivo desconhecido'
+      );
+    }
   }
 
   // Aguarda os envios paralelos concluírem para reportar status real na confirmação da equipe
   await Promise.all(tarefas);
+
+  if (silenciosoNoGrupo) {
+    return;
+  }
 
   let mensagemFinalEquipe = resultadoEmissao.mensagem;
   if (temWhatsCliente) {
