@@ -576,11 +576,12 @@ REGRAS OPERACIONAIS PERMITIDAS (NÃO REPROVE POR ISTO):
 - UPGRADE SEM VALOR EM R$ (VALOR TOTAL = VALOR DE VOLTA): É muito comum a equipe listar o aparelho de upgrade/troca **sem informar o valor em R$ da troca** ("valorAbatido": 0, "somaAbatimentoUpgrade": 0, "upgradeSemValorInformado": true). Nesses casos, o campo "valorTotal" JÁ REPRESENTA o **valor de volta** pago pelo cliente (já descontando o aparelho da troca), e a nota DEVE ser emitida normalmente com esse valorTotal e o upgrade documentado em "descricaoVenda" (sem entrada no estoque). **NUNCA reprove** por valor de abatimento do upgrade estar zerado ou ausente na mensagem original quando "valorTotal" > 0!
 - ACESSÓRIOS SEM ESTOQUE/IMEI: Acessórios como AirPods, Fonte, Cabo, Película, Capinha, MagSafe com "ehAcessorio": true e "permitidoLancarDiretoNaNota": true podem ser lançados diretamente na nota sem IMEI e sem cadastro prévio no estoque.
 - ENDEREÇO DE ENTREGA E CAMPOS OPCIONAIS: NÃO reprove uma venda por diferença de formatação ou omissão de "enderecoEntrega" (Rua/Número/Bairro/Cidade/CEP), complemento vazio, horário de entrega vazio, data de nascimento com erro menor, ou "Data da compra" vazia. O endereço não bloqueia emissão da garantia.
+- NORMALIZAÇÃO/TRADUÇÃO DE COR: O sistema normaliza cores comerciais para cores padrão do ERP (ex: "Silver" / "Prata" / "Starlight" / "Estelar" → "Branco"; "Desert" / "Gold" → "Dourado"; "Cosmic Orange" → "Laranja"; "Space Black" / "Graphite" / "Midnight" → "Preto"; "Deep Blue" → "Azul"). **NUNCA reprove** uma venda por diferença de cor ou tradução/normalização de cor!
 - E-MAIL COM ACENTO DE AUTOCORRETOR: Se o e-mail estiver completo com "@" e domínio válido (ex: "Letícia.luciara@hotmail.com"), não reprove apenas por acento antes do "@".
 
 REPROVE ("aprovado": false) SE DETECTAR QUALQUER UM DESTES PROBLEMAS:
 1. Identificador (IMEI/Serial) claramente inválido (ex: menos de 4 dígitos, ou 7 a 13 dígitos numéricos incompletos), erro de digitação, divergente do registro de estoque vinculado, ou aparelho JÁ VENDIDO ("disponivelNoEstoque": false). (Lembre-se: 4 a 6 dígitos finais do IMEI é 100% VÁLIDO.)
-2. Divergência de Modelo/Capacidade/Cor: nome do modelo incompleto, palavra faltando, modelo errado (ex: Pro vs Pro Max), capacidade trocada com o estoque vinculado, ou smartphone sem IMEI e sem item único no estoque ("permitidoLancarDiretoNaNota": false e "registroRealEstoque": null).
+2. Divergência de Modelo/Capacidade: nome do modelo incompleto, palavra faltando, modelo errado (ex: Pro vs Pro Max), capacidade trocada com o estoque vinculado, ou smartphone sem IMEI e sem item único no estoque ("permitidoLancarDiretoNaNota": false e "registroRealEstoque": null). (NÃO reprove por tradução/normalização de cor como Silver → Branco.)
 3. Falha na regra de Upgrade: se a mensagem original mencionar upgrade/troca, o upgrade DEVE estar documentado em "upgrade.itens" e "descricaoVenda", e "upgrade.darEntradaNoEstoque" DEVE ser estritamente false. Se faltou algum aparelho de troca no JSON ou se o valor de troca foi confundido com o valor total da venda quando "Valor total:" estava em branco na mensagem, REPROVE.
 4. Dados de Cliente/Contato com erro evidente: nome cortado/errado, telefone incompleto, e-mail claramente inválido/mal digitado (ex: faltando ponto no ".com") ou CPF errado.
 5. Inconsistência Financeira: quando o valor em R$ do upgrade FOI informado explicitamente na mensagem original, soma de pagamento(s) + abatimento(s) de upgrade diferente do valor total declarado; ou "Valor total:" vazio na mensagem original mas preenchido com o valor do upgrade por engano; ou valor total zerado/nulo; ou forma de pagamento divergente da marcada no formulário. (Lembre-se: upgrade sem valor R$ na mensagem com "valorAbatido": 0 e "valorTotal" > 0 é PERMITIDO, pois valorTotal já é o valor de volta.)
@@ -825,6 +826,7 @@ export function extrairTextoMensagemEvolution(r: any): string {
   const editada =
     unwrapped?.editedMessage?.message?.protocolMessage?.editedMessage ||
     unwrapped?.protocolMessage?.editedMessage ||
+    unwrapped?.editedMessage?.message ||
     null;
   const alvo = editada || unwrapped;
 
