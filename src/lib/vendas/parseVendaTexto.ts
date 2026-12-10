@@ -6,6 +6,7 @@ export interface ParsedCliente {
   dataNascimento?: string | null;
   telefone?: string | null;
   email?: string | null;
+  endereco?: string | null;
 }
 
 export interface ParsedAparelho {
@@ -266,9 +267,9 @@ export function sanitizarECompletarVendaParsed(
     camposFaltantes: parsedJsonInput?.camposFaltantes ? [...parsedJsonInput.camposFaltantes] : [],
   };
 
-  // 1. CLIENTE - E-mail Regex
+  // 1. CLIENTE - E-mail Regex (aceita acento comum de autocorretor antes do @, ex: Letícia.luciara@hotmail.com)
   if (!result.cliente.email || result.cliente.email === 'sem@email.com') {
-    const emailMatch = trimmedText.match(/[\w.-]+@[\w.-]+\.[a-zA-Z]{2,}/i);
+    const emailMatch = trimmedText.match(/[A-Za-zÀ-ÖØ-öø-ÿ0-9._%+-]+@[A-Za-z0-9.-]+\.[a-zA-Z]{2,}/i);
     if (emailMatch) {
       result.cliente.email = emailMatch[0].trim();
     }
@@ -309,6 +310,59 @@ export function sanitizarECompletarVendaParsed(
     const telMatch = trimmedText.match(/(?:Telefone\s*\/\s*WhatsApp|Telefone|WhatsApp|Tel|Celular)\s*:\s*([0-9\s()-]+)/i);
     if (telMatch) {
       result.cliente.telefone = telMatch[1].trim();
+    }
+  }
+
+  // 5.1 CLIENTE - Endereço de Entrega (Rua/Avenida, Número, Complemento, Bairro, Cidade, CEP)
+  if (!result.cliente.endereco) {
+    const linhasEnd = trimmedText.split(/\r?\n/);
+    const extrairCampoEnd = (regexLabel: RegExp): string => {
+      for (let i = 0; i < linhasEnd.length; i++) {
+        const lin = linhasEnd[i].trim();
+        const m = lin.match(regexLabel);
+        if (!m) continue;
+        let val = (m[1] || '').replace(/^[*_~\s-]+|[*_~\s]+$/g, '').trim();
+        if (!val && i + 1 < linhasEnd.length) {
+          const prox = linhasEnd[i + 1].trim();
+          if (
+            prox &&
+            !/^[•*-]\s*/.test(prox) &&
+            !/^(?:Rua|Avenida|Logradouro|N[úu]mero|N[°º]|Complemento|Bairro|Cidade|CEP|Forma\s+de\s+pagamento|Valor|Dados|Endere[cç]o|Modelo|Entrega|Hor[aá]rio)/i.test(
+              prox
+            )
+          ) {
+            val = prox;
+          }
+        }
+        if (val && !/^[-_./]+$/.test(val) && !/^(?:n\/a|nao|n[aã]o|nenhum|sem)$/i.test(val)) {
+          return val;
+        }
+      }
+      return '';
+    };
+
+    const rua = extrairCampoEnd(/^[•*\-\s]*(?:Rua\s*\/\s*Avenida|Rua|Avenida|Logradouro|Endere[cç]o(?:\s+completo)?)[ \t]*:[ \t]*(.*)$/i);
+    const numero = extrairCampoEnd(/^[•*\-\s]*(?:N[úu]mero|N[°º])[ \t]*:[ \t]*(.*)$/i);
+    const complemento = extrairCampoEnd(/^[•*\-\s]*Complemento[ \t]*:[ \t]*(.*)$/i);
+    const bairro = extrairCampoEnd(/^[•*\-\s]*Bairro[ \t]*:[ \t]*(.*)$/i);
+    const cidade = extrairCampoEnd(/^[•*\-\s]*Cidade[ \t]*:[ \t]*(.*)$/i);
+    const cep = extrairCampoEnd(/^[•*\-\s]*CEP[ \t]*:[ \t]*(.*)$/i);
+
+    const partesEnd: string[] = [];
+    if (rua) {
+      const ruaJaTemNumero = Boolean(numero && new RegExp(`\\b${numero.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(rua));
+      let baseRua = numero && !ruaJaTemNumero ? `${rua}, ${numero}` : rua;
+      if (complemento) baseRua += ` (${complemento})`;
+      partesEnd.push(baseRua);
+    } else if (numero) {
+      partesEnd.push(`Nº ${numero}${complemento ? ` (${complemento})` : ''}`);
+    }
+    const localidade = [bairro, cidade].filter(Boolean).join(', ');
+    if (localidade) partesEnd.push(localidade);
+    if (cep) partesEnd.push(`CEP ${cep}`);
+
+    if (partesEnd.length > 0) {
+      result.cliente.endereco = partesEnd.join(' - ');
     }
   }
 
@@ -556,25 +610,133 @@ export function sanitizarECompletarVendaParsed(
   }
 
   // 8. VALOR TOTAL / VOLTA
+  const parseNumeroMonetarioBr = (raw: string): number => {
+    const s = String(raw || '')
+      .trim()
+      .replace(/[.,]+$/, '');
+    if (!s || !/\d/.test(s)) return 0;
+    let normalized = s;
+    if (s.includes(',')) {
+      normalized = s.replace(/\./g, '').replace(',', '.');
+    } else if (/^\d+\.\d{2}$/.test(s)) {
+      normalized = s;
+    } else {
+      normalized = s.replace(/\./g, '');
+    }
+    const v = parseFloat(normalized);
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  };
+
+  const extrairValorDeTrechoMonetario = (trecho: string): number => {
+    const limpo = String(trecho || '').replace(/[*_~]/g, ' ').trim();
+    if (!limpo) return 0;
+
+    // 1. Parcelado explícito: "10x de R$ 750,00" ou "12x 650" (quando não há valor total maior antes)
+    const mParcelado = limpo.match(/\b(\d{1,2})\s*x\s*(?:de\s*)?(?:R\s*\$\s*)?([0-9][0-9.,]*)/i);
+    // Remove trecho "10x de ..." temporariamente para ver se há um valor total explícito separado (ex: "R$ 7.500,00 (10x de 750)")
+    const semParcela = mParcelado ? limpo.replace(mParcelado[0], ' ') : limpo;
+
+    const mReais =
+      semParcela.match(/R\s*\$\s*([0-9][0-9.,]*)/i) ||
+      semParcela.match(/\b([0-9][0-9.,]*)\s*\$(?!\w)/);
+    if (mReais) {
+      const v = parseNumeroMonetarioBr(mReais[1]);
+      if (v > 0) return v;
+    }
+
+    // Número solto no trecho (ex: "2.799,99", "7200", "7.200") — evita confundir "10x"
+    const mNum = semParcela.match(/(?:^|[\s:=\-(])([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?|[0-9]+,[0-9]{1,2}|[0-9]{3,})(?!\s*(?:x|gb|tb|%|mah|mm)\b)/i);
+    if (mNum) {
+      const v = parseNumeroMonetarioBr(mNum[1]);
+      if (v > 0) return v;
+    }
+
+    if (mParcelado) {
+      const qtd = parseInt(mParcelado[1], 10);
+      const valParcela = parseNumeroMonetarioBr(mParcelado[2]);
+      if (qtd >= 2 && qtd <= 36 && valParcela > 0) {
+        return Number((qtd * valParcela).toFixed(2));
+      }
+    }
+
+    return 0;
+  };
+
   // Extrai valor do texto se não veio da IA
   if (!result.valorTotal || result.valorTotal <= 0) {
-    const valorMatch =
-      trimmedText.match(/(?:Valor total|Total a pagar|Total|Valor)\s*:\s*R?\$?\s*([0-9.,]+)/i) ||
-      trimmedText.match(/R\$\s*([0-9.,]+)/i);
-    if (valorMatch) {
-      const clean = valorMatch[1].replace(/\./g, '').replace(',', '.');
-      const val = parseFloat(clean);
-      if (!isNaN(val) && val > 0) {
+    const linhasVal = trimmedText.split(/\r?\n/);
+
+    // 8.1 Rótulo explícito ("Valor total:", "*Valor total:*", "Valor da compra:", "Preço:", etc.)
+    const regexRotuloValor =
+      /^[•*\-_\s]*(?:valor\s+total|total\s+a\s+pagar|valor\s+a\s+pagar|valor\s+da\s+compra|valor\s+da\s+venda|valor\s+final|valor\s+do\s+aparelho|pre[cç]o\s+total|pre[cç]o|total|valor)(?:\s*\(\s*R\$\s*\))?[*_~\s]*(?:[:=-]|(?=\s+(?:R\s*\$|[0-9])))[ \t]*(.*)$/i;
+
+    for (let i = 0; i < linhasVal.length; i++) {
+      const linSemEmoji = linhasVal[i].replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim();
+      const mRot = linSemEmoji.match(regexRotuloValor);
+      if (!mRot) continue;
+      let resto = (mRot[1] || '').trim();
+      let val = extrairValorDeTrechoMonetario(resto);
+      if (val <= 0 && (!resto || /^[*_~\-\sR$]+$/i.test(resto)) && i + 1 < linhasVal.length) {
+        const prox = linhasVal[i + 1].trim();
+        if (prox && !/^(?:forma\s+de\s+pagamento|dados|endere[cç]o|modelo|\(|\[)/i.test(prox)) {
+          val = extrairValorDeTrechoMonetario(prox);
+        }
+      }
+      if (val > 0) {
         result.valorTotal = val;
+        break;
+      }
+    }
+
+    // 8.2 Fallback: soma valores explícitos nas linhas de pagamento marcadas com (X) (com ou sem R$)
+    if (!result.valorTotal || result.valorTotal <= 0) {
+      let somaPagamentosMarcados = 0;
+      for (const raw of linhasVal) {
+        const l = raw.trim();
+        const mCheckPgto = l.match(
+          /^(?:\(\s*[xX✓✔]\s*\)|\[\s*[xX✓✔]\s*\])\s*(?:pix|cart[aã]o(?:\s+de\s+(?:cr[eé]dito|d[eé]bito))?|dinheiro|transfer[eê]ncia|outro)\b(.*)$/i
+        );
+        if (!mCheckPgto) continue;
+        const vLinha = extrairValorDeTrechoMonetario(mCheckPgto[1] || '');
+        if (vLinha > 0) {
+          somaPagamentosMarcados += vLinha;
+        }
+      }
+      if (somaPagamentosMarcados > 0) {
+        const listaTrocasAtual =
+          Array.isArray(result.tradeIns) && result.tradeIns.length > 0
+            ? result.tradeIns
+            : result.tradeIn
+              ? [result.tradeIn]
+              : [];
+        const somaTrocasAtual = listaTrocasAtual.reduce((acc, tr) => acc + Number(tr?.valor || 0), 0);
+        result.valorTotal = Number((somaPagamentosMarcados + somaTrocasAtual).toFixed(2));
+      }
+    }
+
+    // 8.3 Fallback genérico de R$ / $ apenas fora das linhas de Upgrade/Troca (para não confundir valor da troca com valor total)
+    if (!result.valorTotal || result.valorTotal <= 0) {
+      for (const raw of linhasVal) {
+        const l = raw.trim();
+        if (!l) continue;
+        if (/(?:upgrade|troca|trade[- ]?in)/i.test(l)) continue;
+        const mMoeda = l.match(/R\s*\$\s*([0-9][0-9.,]*)/i) || l.match(/\b([0-9][0-9.,]*)\s*\$(?!\w)/);
+        if (mMoeda) {
+          const v = parseNumeroMonetarioBr(mMoeda[1]);
+          if (v > 0) {
+            result.valorTotal = v;
+            break;
+          }
+        }
       }
     }
   }
 
   // Se houver menção explícita a Volta / Restante
-  const voltaMatch = trimmedText.match(/(?:Volta|Restante|Diferen[cç]a|Saldo a pagar)\s*:\s*R?\$?\s*([0-9.,]+)/i);
+  const voltaMatch = trimmedText.match(/(?:Volta|Restante|Diferen[cç]a|Saldo a pagar)\s*:\s*R?\$?\s*([0-9][0-9.,]*)/i);
   if (voltaMatch) {
-    const valVolta = parseFloat(voltaMatch[1].replace(/\./g, '').replace(',', '.'));
-    if (!isNaN(valVolta) && valVolta > 0) {
+    const valVolta = parseNumeroMonetarioBr(voltaMatch[1]);
+    if (valVolta > 0) {
       result.valorVolta = valVolta;
     }
   }

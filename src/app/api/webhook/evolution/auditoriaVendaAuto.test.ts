@@ -444,3 +444,117 @@ IMEI: 9196`;
   assert.equal(detectarFormularioOuPedidoVenda('Cadê o formulário da garantia?'), null);
 });
 
+test('mapeia enderecoEntrega completo (caso Gessiton), preserva email com acento e extrai valorTotal em todos os formatos (caso Leticia)', async () => {
+  // Caso real exato do Gessiton (print do WhatsApp)
+  const textoGessiton = `Para finalizar seu pedido, preencha os dados abaixo 👇
+
+Data da compra: 09/12/26
+
+👤 DADOS PESSOAIS
+• Nome completo: Gessiton Philipe da Silva Araújo
+• CPF: 09247968631
+• Data de nascimento: 10/01/88
+• Telefone / WhatsApp: 31975532961
+• E-mail:
+gessiton.araujo@hotmail.com
+🏠 ENDEREÇO PARA ENTREGA
+• Rua / Avenida: avenida Alvarenga Peixoto
+• Número: 828
+• Complemento: comércio
+• Bairro: Amazonas
+• Cidade: contagem
+• CEP: 32223450
+
+💳 FORMA DE PAGAMENTO
+Valor total: 2.799,99
+Forma de pagamento:
+( ) Pix
+(X) Cartão de crédito
+( ) Cartão de débito
+( ) Dinheiro
+(X) Upgrade - Modelo: 16 pro max 256gb desert
+( ) Outro: __
+
+Modelo: 17 pro max 256gb silver`;
+
+  const vendaGessiton = detectarFormularioOuPedidoVenda(textoGessiton)!;
+  assert.ok(vendaGessiton);
+  assert.equal(vendaGessiton.cliente.email, 'gessiton.araujo@hotmail.com');
+  assert.match(vendaGessiton.cliente.endereco || '', /avenida Alvarenga Peixoto, 828 \(comércio\) - Amazonas, contagem - CEP 32223450/);
+  assert.equal(vendaGessiton.valorTotal, 2799.99);
+
+  const propostaGessiton = construirPropostaNotinha({
+    id: 'test-gessiton',
+    vendaDetectada: vendaGessiton,
+    estoque: estoqueBase,
+    fotosRecentes: [
+      {
+        imei: '9196',
+        modelo: 'iPhone 17 Pro Max',
+        capacidade: '256GB',
+        bateria: 96,
+        timestamp: Date.now(),
+      },
+    ],
+  });
+  assert.match(propostaGessiton.enderecoEntrega || '', /avenida Alvarenga Peixoto, 828/);
+
+  const resGessiton = await executarDuplaChecagemVendaAuto({
+    textoOriginal: textoGessiton,
+    proposta: propostaGessiton,
+    vendaDetectada: vendaGessiton,
+    estoque: estoqueBase,
+    chamarIA: iaAprovaMock,
+  });
+  assert.equal(resGessiton.aprovado, true, `Motivos inesperados: ${resGessiton.motivos.join('; ')}`);
+  assert.match(String((resGessiton.payloadJson.cliente as any).enderecoEntrega || ''), /avenida Alvarenga Peixoto, 828/);
+  assert.equal((resGessiton.payloadJson.financeiro as any).upgradeSemValorInformado, true);
+
+  // Caso Letícia: email com acento + endereço + valor na linha do Pix sem R$ (e com negrito)
+  const textoLeticia = `📋 FORMULÁRIO DE PEDIDO — Lucas Imports
+
+Para finalizar seu pedido, preencha os dados abaixo 👇
+
+👤 DADOS PESSOAIS
+• Nome completo: Letícia Luciara Santos Fonseca
+• CPF: 08710453628
+• Data de nascimento: 14/08/1995
+• Telefone / WhatsApp: 31997793005
+• E-mail: Letícia.luciara@hotmail.com
+🏠 ENDEREÇO PARA ENTREGA
+• Rua / Avenida: av Belo Horizonte
+• Número: 1000
+• Complemento: bl 7 ap 103
+• Bairro: Centro
+• Cidade: Belo Horizonte
+• CEP: 30110000
+
+💳 FORMA DE PAGAMENTO
+Valor total:
+Forma de pagamento:
+(X) Pix 7.300,00
+( ) Cartão de crédito
+( ) Cartão de débito
+( ) Dinheiro
+( ) Upgrade - Modelo:
+Modelo: iPhone 17 Pro Max 256GB Laranja`;
+
+  const vendaLeticia = detectarFormularioOuPedidoVenda(textoLeticia)!;
+  assert.ok(vendaLeticia);
+  assert.equal(vendaLeticia.cliente.email, 'Letícia.luciara@hotmail.com');
+  assert.equal(vendaLeticia.valorTotal, 7300);
+  assert.match(vendaLeticia.cliente.endereco || '', /av Belo Horizonte, 1000 \(bl 7 ap 103\)/);
+
+  // Também garante valor em markdown "*Valor total:*" e parcelado "10x de 750,00"
+  const vendaMd = detectarFormularioOuPedidoVenda(
+    `Nome completo: Maria Teste\nTelefone: 31999998888\nForma de pagamento:\n*Valor total:* 6.500,00\n(X) Pix\nModelo: iPhone 16 Pro 256GB`
+  )!;
+  assert.equal(vendaMd.valorTotal, 6500);
+
+  const vendaParc = detectarFormularioOuPedidoVenda(
+    `Nome completo: Joao Teste\nTelefone: 31999998888\nForma de pagamento:\nValor total:\n(X) Cartão de crédito 10x de 750,00\nModelo: iPhone 17 Pro Max 256GB`
+  )!;
+  assert.equal(vendaParc.valorTotal, 7500);
+});
+
+

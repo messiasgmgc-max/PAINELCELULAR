@@ -1182,6 +1182,7 @@ export function construirPropostaNotinha(params: {
     cpf: vendaDetectada.cliente?.cpf || undefined,
     telefone: vendaDetectada.cliente?.telefone || undefined,
     email: vendaDetectada.cliente?.email || undefined,
+    enderecoEntrega: vendaDetectada.cliente?.endereco || undefined,
     modelo: itensProposta[0]?.modelo || 'Smartphone',
     capacidade: itensProposta[0]?.capacidade,
     cor: itensProposta[0]?.cor,

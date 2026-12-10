@@ -94,7 +94,7 @@ export function construirDescricaoVendaComUpgrade(
 }
 
 function extrairEmailBrutoDoTexto(textoOriginal: string): string | null {
-  const m = textoOriginal.match(/(?:e-?mail)\s*:\s*([^\n\r]+)/i);
+  const m = textoOriginal.match(/(?:e-?mail)[ \t]*:[ \t]*([^\n\r]+)/i);
   if (m && m[1]) {
     const limpo = m[1].replace(/[•⁠]/g, '').trim();
     if (limpo && !/^[-_]+$/.test(limpo)) return limpo;
@@ -575,7 +575,8 @@ REGRAS OPERACIONAIS PERMITIDAS (NÃO REPROVE POR ISTO):
 - APARELHO FORA DO ESTOQUE COM IMEI VÁLIDO: Se um item tiver "permitidoLancarDiretoNaNota": true e "imei" válido (4-6 dígitos finais do IMEI, 14-16 dígitos completos ou Serial Apple), mesmo que "registroRealEstoque" seja null, ISTO É PERMITIDO E NORMAL! Significa que o aparelho ainda não havia sido cadastrado no estoque e será adicionado diretamente na nota com esse IMEI.
 - UPGRADE SEM VALOR EM R$ (VALOR TOTAL = VALOR DE VOLTA): É muito comum a equipe listar o aparelho de upgrade/troca **sem informar o valor em R$ da troca** ("valorAbatido": 0, "somaAbatimentoUpgrade": 0, "upgradeSemValorInformado": true). Nesses casos, o campo "valorTotal" JÁ REPRESENTA o **valor de volta** pago pelo cliente (já descontando o aparelho da troca), e a nota DEVE ser emitida normalmente com esse valorTotal e o upgrade documentado em "descricaoVenda" (sem entrada no estoque). **NUNCA reprove** por valor de abatimento do upgrade estar zerado ou ausente na mensagem original quando "valorTotal" > 0!
 - ACESSÓRIOS SEM ESTOQUE/IMEI: Acessórios como AirPods, Fonte, Cabo, Película, Capinha, MagSafe com "ehAcessorio": true e "permitidoLancarDiretoNaNota": true podem ser lançados diretamente na nota sem IMEI e sem cadastro prévio no estoque.
-- Campos opcionais em branco: não reprove por complemento de endereço vazio, horário de entrega vazio, data de nascimento com erro menor, ou "Data da compra" vazia.
+- ENDEREÇO DE ENTREGA E CAMPOS OPCIONAIS: NÃO reprove uma venda por diferença de formatação ou omissão de "enderecoEntrega" (Rua/Número/Bairro/Cidade/CEP), complemento vazio, horário de entrega vazio, data de nascimento com erro menor, ou "Data da compra" vazia. O endereço não bloqueia emissão da garantia.
+- E-MAIL COM ACENTO DE AUTOCORRETOR: Se o e-mail estiver completo com "@" e domínio válido (ex: "Letícia.luciara@hotmail.com"), não reprove apenas por acento antes do "@".
 
 REPROVE ("aprovado": false) SE DETECTAR QUALQUER UM DESTES PROBLEMAS:
 1. Identificador (IMEI/Serial) claramente inválido (ex: menos de 4 dígitos, ou 7 a 13 dígitos numéricos incompletos), erro de digitação, divergente do registro de estoque vinculado, ou aparelho JÁ VENDIDO ("disponivelNoEstoque": false). (Lembre-se: 4 a 6 dígitos finais do IMEI é 100% VÁLIDO.)
