@@ -1081,7 +1081,15 @@ export function sanitizarECompletarVendaParsed(
   }
 
   // Fallback para pedidos informais sem cabeçalho de formulário (ex: nome na 1ª linha + CPF + "Pagamento no Pix R$6800,00" + linhas de troca + "Comprou ...")
-  if (!result.cliente.nome) {
+  const temSinalDePedidoParaNomeSolto = Boolean(
+    result.aparelho?.modelo ||
+      result.valorTotal ||
+      result.cliente.cpf ||
+      result.cliente.telefone ||
+      result.cliente.email ||
+      /\bcomprou\b/i.test(trimmedText)
+  );
+  if (!result.cliente.nome && temSinalDePedidoParaNomeSolto) {
     const primeiraLinhaNome = linhasTexto
       .map((l) => l.trim())
       .find(

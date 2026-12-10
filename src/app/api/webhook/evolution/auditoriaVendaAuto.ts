@@ -117,9 +117,14 @@ function identificadorValido(identificador: string): boolean {
   const limpo = identificador.trim();
   if (!limpo) return false;
   const somenteDigitos = limpo.replace(/\D/g, '');
-  // Se for puramente numérico (ou formatado com espaços/hífens), IMEI padrão tem 15 dígitos (aceita 14-16)
+  // Se for puramente numérico (ou formatado com espaços/hífens):
+  // - Final de IMEI padrão da loja tem 4 dígitos (aceita 4-6 dígitos)
+  // - IMEI completo padrão tem 15 dígitos (aceita 14-16 dígitos)
   if (/^[\d\s.-]+$/.test(limpo)) {
-    return somenteDigitos.length >= 14 && somenteDigitos.length <= 16;
+    return (
+      (somenteDigitos.length >= 4 && somenteDigitos.length <= 6) ||
+      (somenteDigitos.length >= 14 && somenteDigitos.length <= 16)
+    );
   }
   // Serial alfanumérico (ex: Apple 10-12 caracteres alfanuméricos)
   const alfanum = limpo.replace(/[^a-zA-Z0-9]/g, '');
@@ -272,6 +277,7 @@ export function montarPayloadJsonAuditoria(params: {
       formaPagamento: proposta.formaPagamento || null,
       somaAbatimentoUpgrade: somaTrocas,
       valorLiquidoEstimado: Math.max(0, Number(proposta.valorTotal || 0) - somaTrocas),
+      upgradeSemValorInformado: Boolean(proposta.isUpgrade && somaTrocas === 0),
     },
     dataVenda: proposta.dataVenda || null,
     descricaoVenda: descricaoVendaComUpgrade,
@@ -565,16 +571,18 @@ Sua missão é fazer a DUPLA CHECAGEM FINAL antes de lançar uma venda real no s
 Analise a MENSAGEM ORIGINAL do WhatsApp comparando ponto a ponto com o PAYLOAD JSON mapeado para o ERP.
 
 REGRAS OPERACIONAIS PERMITIDAS (NÃO REPROVE POR ISTO):
-- APARELHO FORA DO ESTOQUE COM IMEI VÁLIDO: Se um item tiver "permitidoLancarDiretoNaNota": true e "imei" válido (14-16 dígitos ou Serial Apple lido da foto da caixa/etiqueta), mesmo que "registroRealEstoque" seja null, ISTO É PERMITIDO E NORMAL! Significa que o aparelho ainda não havia sido cadastrado no estoque e será adicionado diretamente na nota com esse IMEI.
+- FINAL DE IMEI COM 4 A 6 DÍGITOS: É padrão da loja trabalhar apenas com os **4 últimos dígitos do IMEI** (ex: "6037", "9196") ou de 4 a 6 dígitos, além do IMEI completo (14-16 dígitos) ou Serial Apple. **NUNCA reprove** um IMEI por ter 4 a 6 dígitos!
+- APARELHO FORA DO ESTOQUE COM IMEI VÁLIDO: Se um item tiver "permitidoLancarDiretoNaNota": true e "imei" válido (4-6 dígitos finais do IMEI, 14-16 dígitos completos ou Serial Apple), mesmo que "registroRealEstoque" seja null, ISTO É PERMITIDO E NORMAL! Significa que o aparelho ainda não havia sido cadastrado no estoque e será adicionado diretamente na nota com esse IMEI.
+- UPGRADE SEM VALOR EM R$ (VALOR TOTAL = VALOR DE VOLTA): É muito comum a equipe listar o aparelho de upgrade/troca **sem informar o valor em R$ da troca** ("valorAbatido": 0, "somaAbatimentoUpgrade": 0, "upgradeSemValorInformado": true). Nesses casos, o campo "valorTotal" JÁ REPRESENTA o **valor de volta** pago pelo cliente (já descontando o aparelho da troca), e a nota DEVE ser emitida normalmente com esse valorTotal e o upgrade documentado em "descricaoVenda" (sem entrada no estoque). **NUNCA reprove** por valor de abatimento do upgrade estar zerado ou ausente na mensagem original quando "valorTotal" > 0!
 - ACESSÓRIOS SEM ESTOQUE/IMEI: Acessórios como AirPods, Fonte, Cabo, Película, Capinha, MagSafe com "ehAcessorio": true e "permitidoLancarDiretoNaNota": true podem ser lançados diretamente na nota sem IMEI e sem cadastro prévio no estoque.
 - Campos opcionais em branco: não reprove por complemento de endereço vazio, horário de entrega vazio, data de nascimento com erro menor, ou "Data da compra" vazia.
 
 REPROVE ("aprovado": false) SE DETECTAR QUALQUER UM DESTES PROBLEMAS:
-1. Identificador (IMEI/Serial) inválido, com dígitos faltando, erro de digitação, divergente do registro de estoque vinculado, ou aparelho JÁ VENDIDO ("disponivelNoEstoque": false).
+1. Identificador (IMEI/Serial) claramente inválido (ex: menos de 4 dígitos, ou 7 a 13 dígitos numéricos incompletos), erro de digitação, divergente do registro de estoque vinculado, ou aparelho JÁ VENDIDO ("disponivelNoEstoque": false). (Lembre-se: 4 a 6 dígitos finais do IMEI é 100% VÁLIDO.)
 2. Divergência de Modelo/Capacidade/Cor: nome do modelo incompleto, palavra faltando, modelo errado (ex: Pro vs Pro Max), capacidade trocada com o estoque vinculado, ou smartphone sem IMEI e sem item único no estoque ("permitidoLancarDiretoNaNota": false e "registroRealEstoque": null).
 3. Falha na regra de Upgrade: se a mensagem original mencionar upgrade/troca, o upgrade DEVE estar documentado em "upgrade.itens" e "descricaoVenda", e "upgrade.darEntradaNoEstoque" DEVE ser estritamente false. Se faltou algum aparelho de troca no JSON ou se o valor de troca foi confundido com o valor total da venda quando "Valor total:" estava em branco na mensagem, REPROVE.
 4. Dados de Cliente/Contato com erro evidente: nome cortado/errado, telefone incompleto, e-mail claramente inválido/mal digitado (ex: faltando ponto no ".com") ou CPF errado.
-5. Inconsistência Financeira: soma de pagamento(s) + abatimento(s) de upgrade diferente do valor total declarado, "Valor total:" vazio na mensagem original mas preenchido com o valor do upgrade por engano, valor total zerado/nulo, ou forma de pagamento divergente da marcada no formulário.
+5. Inconsistência Financeira: quando o valor em R$ do upgrade FOI informado explicitamente na mensagem original, soma de pagamento(s) + abatimento(s) de upgrade diferente do valor total declarado; ou "Valor total:" vazio na mensagem original mas preenchido com o valor do upgrade por engano; ou valor total zerado/nulo; ou forma de pagamento divergente da marcada no formulário. (Lembre-se: upgrade sem valor R$ na mensagem com "valorAbatido": 0 e "valorTotal" > 0 é PERMITIDO, pois valorTotal já é o valor de volta.)
 6. Qualquer outro conflito, dúvida real ou erro de extração entre a mensagem original e o JSON.
 
 Se estiver 100% consistente e seguro para emitir, retorne "aprovado": true.

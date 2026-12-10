@@ -370,3 +370,77 @@ test('formata reply claro de pendencia de garantia por notinha e interpreta conf
   assert.equal(interpretarRespostaEnvioPendenciasPv('não'), 'ignorar');
   assert.equal(interpretarRespostaEnvioPendenciasPv('bom dia'), null);
 });
+
+test('aprova final de IMEI com 4 digitos (ex: 6037 / 9196), upgrade sem valor R$ (valor total = volta) e ignora comentario solto', async () => {
+  // 1. Final de IMEI com 4 dígitos (Jonathan 6037 / Gessiton 9196) fora do estoque
+  const textoFinalImei = `Para finalizar seu pedido, preencha os dados abaixo 👇
+Nome completo: Jonathan Sales da Silva
+CPF: 123.456.789-01
+Telefone / WhatsApp: 31999855738
+E-mail: jonathan.sales@gmail.com
+Valor total: R$ 4.200,00
+Forma de pagamento:
+(X) Pix
+Modelo: iPhone 15 Pro 256gb Preto
+IMEI: 6037`;
+
+  const vendaFinalImei = detectarFormularioOuPedidoVenda(textoFinalImei)!;
+  assert.ok(vendaFinalImei);
+  const propostaFinalImei = construirPropostaNotinha({
+    id: 'test-4dig',
+    vendaDetectada: vendaFinalImei,
+    estoque: estoqueBase,
+  });
+
+  const resFinalImei = await executarDuplaChecagemVendaAuto({
+    textoOriginal: textoFinalImei,
+    proposta: propostaFinalImei,
+    vendaDetectada: vendaFinalImei,
+    estoque: estoqueBase,
+    chamarIA: iaAprovaMock,
+  });
+  assert.equal(resFinalImei.aprovado, true, `Motivos inesperados: ${resFinalImei.motivos.join('; ')}`);
+  const saidasFinalImei = resFinalImei.payloadJson.aparelhosSaida as any[];
+  assert.equal(saidasFinalImei[0].imei, '6037');
+  assert.equal(saidasFinalImei[0].permitidoLancarDiretoNaNota, true);
+
+  // 2. Upgrade sem valor R$ informado (valor total já é o valor de volta — caso Deizy)
+  const textoUpgradeSemValor = `Para finalizar seu pedido, preencha os dados abaixo 👇
+Nome completo: Deizy Adriana dos Santos Matias
+CPF: 123.456.789-01
+Telefone / WhatsApp: 31999855738
+E-mail: deizy@gmail.com
+Valor total: R$ 3.500,00
+Forma de pagamento:
+(X) Pix
+(X) Upgrade - Modelo: iPhone 15 Pro Max 256gb
+Modelo: iPhone 18 Pro Max 256gb Azul
+IMEI: 9196`;
+
+  const vendaUpgrade = detectarFormularioOuPedidoVenda(textoUpgradeSemValor)!;
+  assert.ok(vendaUpgrade);
+  const propostaUpgrade = construirPropostaNotinha({
+    id: 'test-deizy',
+    vendaDetectada: vendaUpgrade,
+    estoque: estoqueBase,
+  });
+
+  const resUpgrade = await executarDuplaChecagemVendaAuto({
+    textoOriginal: textoUpgradeSemValor,
+    proposta: propostaUpgrade,
+    vendaDetectada: vendaUpgrade,
+    estoque: estoqueBase,
+    chamarIA: iaAprovaMock,
+  });
+  assert.equal(resUpgrade.aprovado, true, `Motivos inesperados: ${resUpgrade.motivos.join('; ')}`);
+  assert.equal((resUpgrade.payloadJson.upgrade as any).ativo, true);
+  assert.equal((resUpgrade.payloadJson.upgrade as any).darEntradaNoEstoque, false);
+  assert.equal((resUpgrade.payloadJson.financeiro as any).somaAbatimentoUpgrade, 0);
+  assert.equal((resUpgrade.payloadJson.financeiro as any).upgradeSemValorInformado, true);
+  assert.match(resUpgrade.descricaoVendaComUpgrade, /Upgrade \(sem entrada no estoque\):/i);
+
+  // 3. Comentário casual no grupo ("Entendi nada desse formulario") NÃO deve ser detectado como pedido
+  assert.equal(detectarFormularioOuPedidoVenda('Entendi nada desse formulario'), null);
+  assert.equal(detectarFormularioOuPedidoVenda('Cadê o formulário da garantia?'), null);
+});
+

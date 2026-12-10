@@ -3039,10 +3039,17 @@ async function executarVarreduraNotasGrupo(params: {
     }
 
     const vendaRec = detectarFormularioOuPedidoVenda(textoRec);
-    if (
-      !vendaRec ||
-      (!vendaRec.aparelho?.modelo && !vendaRec.cliente?.nome)
-    ) {
+    const modeloReal = Boolean(
+      vendaRec?.aparelho?.modelo && !/^smartphone$/i.test(vendaRec.aparelho.modelo.trim())
+    );
+    const temDadoConcreto = Boolean(
+      modeloReal ||
+        vendaRec?.valorTotal ||
+        vendaRec?.cliente?.cpf ||
+        vendaRec?.cliente?.telefone ||
+        vendaRec?.cliente?.email
+    );
+    if (!vendaRec || !temDadoConcreto) {
       continue;
     }
 

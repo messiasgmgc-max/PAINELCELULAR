@@ -684,7 +684,7 @@ export function detectarFormularioOuPedidoVenda(texto: string): ParsedVenda | nu
       (Boolean(parsed.cliente?.cpf) ||
         Boolean(parsed.cliente?.telefone) ||
         Boolean(parsed.cliente?.email) ||
-        /formul[aá]rio|para\s+finalizar\s+seu\s+pedido|dados\s+pessoais|endere[cç]o\s+para\s+entrega/i.test(t));
+        /para\s+finalizar\s+seu\s+pedido|dados\s+pessoais|endere[cç]o\s+para\s+entrega|nome\s+completo\s*:/i.test(t));
 
     if (ehFormularioPreenchido) {
       parsed.aparelho = {
