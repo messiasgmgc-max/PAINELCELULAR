@@ -2738,6 +2738,7 @@ export interface FotoRecenteCache {
   /** Só nas fotos do grupo de atacado: 'aparelho' | 'acessorio' | 'outro' e o que aparece nela. */
   categoriaItem?: string | null;
   descricaoItem?: string | null;
+  itensFoto?: Array<{ categoria: string; descricao: string; quantidade: number }> | null;
 }
 
 function extrairMarcaAparelho(str?: string | null): string | null {

@@ -1839,6 +1839,7 @@ async function registrarSaidasDoGrupoPorTexto(p: {
       cor: item.cor,
       categoria_item: item.categoriaItem,
       descricao_item: item.descricaoItem,
+      itens_foto: item.itensFoto || undefined,
     });
     const resultado = await registrarSaidaPelaFotoDoGrupo({
       supabase,
@@ -5756,7 +5757,11 @@ export async function POST(request: Request) {
                     pushName,
                     timestamp: Date.now(),
                     ...(leituraGrupoAtacado
-                      ? { categoriaItem: leituraGrupoAtacado.categoria, descricaoItem: leituraGrupoAtacado.descricao || null }
+                      ? {
+                          categoriaItem: leituraGrupoAtacado.categoria,
+                          descricaoItem: leituraGrupoAtacado.descricao || null,
+                          ...(leituraGrupoAtacado.itens ? { itensFoto: leituraGrupoAtacado.itens } : {}),
+                        }
                       : {}),
                   }
                 : undefined;
