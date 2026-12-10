@@ -154,6 +154,45 @@ export function nomeNasVendas(c: Pick<Colaborador, 'nome' | 'vendedor_nome'>): s
   return (c.vendedor_nome || '').trim() || c.nome.trim();
 }
 
+function normalizarSemAcento(s: string): string {
+  return s
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Compara o nome do colaborador com o nome do vendedor na venda:
+ * - Aceita match exato (ignorando acentos/maiúsculas)
+ * - Aceita match pelo primeiro nome quando um dos lados é apenas o primeiro nome (ex: "Edgard" ↔ "Edgard Willardy")
+ */
+export function nomesVendedorCompativeis(a: unknown, b: unknown): boolean {
+  const na = normalizarSemAcento(typeof a === 'string' ? a : '');
+  const nb = normalizarSemAcento(typeof b === 'string' ? b : '');
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  const pa = na.split(' ');
+  const pb = nb.split(' ');
+  if ((pa.length === 1 || pb.length === 1) && pa[0].length >= 3 && pa[0] === pb[0]) {
+    return true;
+  }
+  return false;
+}
+
+/** Busca a linha de comissão correspondente a um colaborador (exato primeiro, depois por primeiro nome). */
+export function buscarComissaoDoColaborador<T extends { vendedor: string }>(
+  colaborador: Pick<Colaborador, 'nome' | 'vendedor_nome'>,
+  lista: T[]
+): T | undefined {
+  const alvo = nomeNasVendas(colaborador);
+  const chaveAlvo = chaveVendedor(alvo);
+  const exato = lista.find((item) => chaveVendedor(item.vendedor) === chaveAlvo);
+  if (exato) return exato;
+  return lista.find((item) => nomesVendedorCompativeis(alvo, item.vendedor) || nomesVendedorCompativeis(colaborador.nome, item.vendedor));
+}
+
 // ---------------------------------------------------------------------------
 // Equipe → fichas
 // ---------------------------------------------------------------------------
@@ -529,9 +568,12 @@ export function calcularDesempenho(e: EntradaDesempenho): Desempenho {
 
   const ranking = calcularComissoes(e.vendasMes, e.regras, inicio, fim).filter((c) => chaveVendedor(c.vendedor) && c.vendedor !== 'Sem vendedor');
   const todos = calcularComissoes(e.vendasMes, e.regras, inicio, fim);
-  const indice = ranking.findIndex((c) => chaveVendedor(c.vendedor) === chave);
+  let indice = ranking.findIndex((c) => chaveVendedor(c.vendedor) === chave);
+  if (indice < 0) indice = ranking.findIndex((c) => nomesVendedorCompativeis(c.vendedor, e.nomeVendedor));
   const meu = indice >= 0 ? ranking[indice] : null;
-  const regra = e.regras.find((r) => chaveVendedor(r.vendedor) === chave);
+  const regra =
+    e.regras.find((r) => chaveVendedor(r.vendedor) === chave) ||
+    e.regras.find((r) => nomesVendedorCompativeis(r.vendedor, e.nomeVendedor));
 
   const totalLoja = todos.reduce((s, c) => s + c.faturamento, 0);
   const quantidadeLoja = todos.reduce((s, c) => s + c.quantidade, 0);
@@ -539,7 +581,13 @@ export function calcularDesempenho(e: EntradaDesempenho): Desempenho {
   const porDiaMapa = new Map<string, { faturamento: number; quantidade: number }>();
   let ultimaVenda: string | null = null;
   for (const venda of e.vendasMes) {
-    if (venda.ativo === false || chaveVendedor(venda.vendedor) !== chave || !vendaEntraNoResumo(venda, inicio, fim)) continue;
+    if (
+      venda.ativo === false ||
+      !(chaveVendedor(venda.vendedor) === chave || nomesVendedorCompativeis(venda.vendedor, e.nomeVendedor)) ||
+      !vendaEntraNoResumo(venda, inicio, fim)
+    ) {
+      continue;
+    }
     const dia = diaNoFusoDaLoja(venda.dataPagamento ?? null) as string;
     const atual = porDiaMapa.get(dia) || { faturamento: 0, quantidade: 0 };
     atual.faturamento += numeroSeguro(venda.valor);
@@ -552,7 +600,10 @@ export function calcularDesempenho(e: EntradaDesempenho): Desempenho {
   const mesPassado = mesAnterior(e.mes);
   const limitesPassado = limitesDoMes(mesPassado, `${mesPassado}-01`);
   const ateMesPassado = diaNoMes(mesPassado, Number(ate.slice(8)));
-  const passado = calcularComissoes(e.vendasMesPassado, [], limitesPassado.inicio, ateMesPassado).find((c) => chaveVendedor(c.vendedor) === chave);
+  const comissoesPassado = calcularComissoes(e.vendasMesPassado, [], limitesPassado.inicio, ateMesPassado);
+  const passado =
+    comissoesPassado.find((c) => chaveVendedor(c.vendedor) === chave) ||
+    comissoesPassado.find((c) => nomesVendedorCompativeis(c.vendedor, e.nomeVendedor));
 
   const faturamento = meu?.faturamento || 0;
   const quantidade = meu?.quantidade || 0;
@@ -654,11 +705,11 @@ export function comissoesParaFechar(
   mes: string
 ): Array<{ colaborador: Colaborador; comissao: number; faturamento: number; quantidade: number; percentual: number; base: BaseComissao }> {
   const { inicio, fim } = limitesDoMes(mes, `${mes}-01`);
-  const porVendedor = new Map(calcularComissoes(vendas, regras, inicio, fim).map((c) => [chaveVendedor(c.vendedor), c]));
+  const listaComissoes = calcularComissoes(vendas, regras, inicio, fim);
   return colaboradores
     .filter(ativo)
     .map((colaborador) => {
-      const c = porVendedor.get(chaveVendedor(nomeNasVendas(colaborador)));
+      const c = buscarComissaoDoColaborador(colaborador, listaComissoes);
       return { colaborador, comissao: c?.comissao || 0, faturamento: c?.faturamento || 0, quantidade: c?.quantidade || 0, percentual: c?.percentual || 0, base: c?.base || ('faturamento' as BaseComissao) };
     })
     .filter((linha) => linha.comissao > 0);

@@ -11,6 +11,7 @@ import {
   DIAS_DA_SEMANA,
   ROTULO_RECORRENCIA,
   custoFixoMensal,
+  buscarComissaoDoColaborador,
   nomeNasVendas,
   resumoFolha,
   type Beneficio,
@@ -565,7 +566,7 @@ export function PainelGestao({
             {colaboradores.map((c) => {
               const dele = beneficios.filter((b) => b.colaborador_id === c.id);
               const custo = custoFixoMensal(c, beneficios);
-              const vendas = comissaoPor.get(chaveVendedor(nomeNasVendas(c)));
+              const vendas = buscarComissaoDoColaborador(c, comissoes);
               const custoTotal = custo + (vendas?.comissao || 0);
               const desligado = c.ativo === false;
               return (
