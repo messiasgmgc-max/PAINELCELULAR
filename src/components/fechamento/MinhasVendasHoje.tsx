@@ -6,7 +6,7 @@ import { Ban, Camera, Check, FileText, Pencil, Send, Undo2 } from 'lucide-react'
 import { GlassCard } from '@/components/GlassCard';
 import { formatarReais } from '@/lib/dashboard/resumo';
 import { ROTULO_PENDENCIA, pedidoDeCancelamento, type Pendencia } from '@/lib/fechamento/regras';
-import type { TipoAnexo } from '@/lib/vendas/vendaSimples';
+import { ROTULO_ORIGEM_VENDA, origemVendaValida, type TipoAnexo } from '@/lib/vendas/vendaSimples';
 import { vendaCancelada } from '@/lib/vendas/situacao';
 import { Vazio } from '@/components/contador/comum';
 import { enviarFoto, enviarRecibo } from '@/components/vendas/LancarVenda';
@@ -75,6 +75,9 @@ export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; 
   };
 
   const total = (vendas || []).reduce((t, v) => t + (Number(v.valor) || 0), 0);
+  const qtdOrganico = (vendas || []).filter((v) => origemVendaValida(v.origem_venda) === 'organico').length;
+  const qtdTrafego = (vendas || []).filter((v) => origemVendaValida(v.origem_venda) === 'trafego_pago').length;
+  const temOrigem = qtdOrganico > 0 || qtdTrafego > 0;
 
   return (
     <GlassCard className="rounded-2xl p-4 sm:p-6">
@@ -82,6 +85,16 @@ export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; 
         <div>
           <h3 className="font-bold text-foreground">Suas vendas de hoje</h3>
           <p className="text-xs text-muted-foreground">O que você lançou hoje e o que ainda falta em cada venda.</p>
+          {temOrigem && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+              <span className="px-2 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                {qtdOrganico} orgânico
+              </span>
+              <span className="px-2 py-0.5 rounded-full border border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400">
+                {qtdTrafego} tráfego pago
+              </span>
+            </div>
+          )}
         </div>
         {vendas && vendas.length > 0 && <span className="text-sm font-bold tabular-nums text-foreground whitespace-nowrap">{formatarReais(total)}</span>}
       </div>
@@ -94,13 +107,27 @@ export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; 
           {vendas.map((v) => {
             const pedido = pedidoDeCancelamento(v);
             const pendencias = v.pendencias.filter((p) => p !== 'cancelamento_pedido');
+            const origem = origemVendaValida(v.origem_venda);
             return (
               <li key={v.id} className="py-3 space-y-2">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-foreground truncate">
-                      {v.clienteNome || 'Cliente'} <span className="font-normal text-muted-foreground">· #{numeroDaVenda(v.id)} · {horaDaVenda(v.dataPagamento)}</span>
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="text-sm font-semibold text-foreground truncate">
+                        {v.clienteNome || 'Cliente'} <span className="font-normal text-muted-foreground">· #{numeroDaVenda(v.id)} · {horaDaVenda(v.dataPagamento)}</span>
+                      </p>
+                      {origem && (
+                        <span
+                          className={
+                            origem === 'organico'
+                              ? 'text-[10px] font-semibold px-2 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                              : 'text-[10px] font-semibold px-2 py-0.5 rounded-full border border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400'
+                          }
+                        >
+                          {ROTULO_ORIGEM_VENDA[origem]}
+                        </span>
+                      )}
+                    </div>
                     {pendencias.length === 0 ? (
                       <p className="text-[11px] text-emerald-500 inline-flex items-center gap-1">
                         <Check className="w-3 h-3" /> Tudo certo

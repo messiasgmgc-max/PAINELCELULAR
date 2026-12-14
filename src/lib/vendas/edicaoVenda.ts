@@ -1,4 +1,5 @@
 import { METODO_TROCA, ehTroca } from '@/lib/pdv/pagamentos';
+import { ROTULO_ORIGEM_VENDA, origemVendaValida, type OrigemVenda } from '@/lib/vendas/vendaSimples';
 
 /**
  * Edição completa de uma venda já gravada: dia e hora, vendedor, cliente, itens (trocar,
@@ -44,6 +45,7 @@ export interface FormEdicaoVenda {
   pagamentos: PagamentoEdicao[];
   desconto: number;
   garantia: string;
+  origemVenda?: OrigemVenda | null;
 }
 
 function numero(valor: unknown): number {
@@ -139,6 +141,7 @@ export function formDaVenda(venda: Linha): FormEdicaoVenda {
     pagamentos,
     desconto: dinheiro(venda.descontoTotal),
     garantia: texto(venda.garantia),
+    origemVenda: origemVendaValida(venda.origem_venda),
   };
 }
 
@@ -233,6 +236,7 @@ export function planejarEdicao(original: Linha, form: FormEdicaoVenda, lojaId: s
     dataPagamento,
     descontoTotal: Math.max(0, dinheiro(form.desconto)),
     garantia: form.garantia.trim(),
+    ...(form.origemVenda !== undefined ? { origem_venda: origemVendaValida(form.origemVenda) } : {}),
   };
 
   if (crediario) {
@@ -283,6 +287,12 @@ export function planejarEdicao(original: Linha, form: FormEdicaoVenda, lojaId: s
     if (antesPg !== depoisPg) mudancas.push(`Pagamento: ${antesPg || 'nenhum'} → ${depoisPg || 'nenhum'}`);
   }
   if (antesForm.garantia !== form.garantia.trim()) mudancas.push(`Garantia: ${antesForm.garantia || 'sem'} → ${form.garantia.trim() || 'sem'}`);
+  if (form.origemVenda !== undefined && (antesForm.origemVenda ?? null) !== (origemVendaValida(form.origemVenda) ?? null)) {
+    const antesRot = antesForm.origemVenda ? ROTULO_ORIGEM_VENDA[antesForm.origemVenda] : 'não informada';
+    const depoisVal = origemVendaValida(form.origemVenda);
+    const depoisRot = depoisVal ? ROTULO_ORIGEM_VENDA[depoisVal] : 'não informada';
+    mudancas.push(`Origem: ${antesRot} → ${depoisRot}`);
+  }
 
   return { venda, aparelhoIds: [...depois.keys()], novos, devolver, mudancas };
 }

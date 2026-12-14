@@ -16,7 +16,7 @@ import { formatarReais } from '@/lib/dashboard/resumo';
 import { lerValorDigitado } from '@/lib/financeiro/regras';
 import { METODO_TROCA, ehTroca } from '@/lib/pdv/pagamentos';
 import { registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
-import { itemDoEstoque, unidadesDisponiveis } from '@/lib/vendas/vendaSimples';
+import { ROTULO_ORIGEM_VENDA, itemDoEstoque, unidadesDisponiveis, type OrigemVenda } from '@/lib/vendas/vendaSimples';
 import { vendaCancelada } from '@/lib/vendas/situacao';
 import { devolverUnidadesDaVenda } from '@/lib/vendas/devolverDaVenda';
 import { registrarLog } from '@/lib/logger';
@@ -327,6 +327,19 @@ export function EditarVenda({ vendaId, gestor, onFechar, onSalva }: { vendaId: s
         <div>
           <label className={ROTULO_CAMPO}>Garantia</label>
           <input className={CAMPO} aria-label="Garantia" value={form.garantia} onChange={(e) => mudar({ garantia: e.target.value })} />
+        </div>
+        <div className="col-span-2">
+          <label className={ROTULO_CAMPO}>Origem da venda</label>
+          <select
+            aria-label="Origem da venda"
+            className={CAMPO}
+            value={form.origemVenda || ''}
+            onChange={(e) => mudar({ origemVenda: (e.target.value || null) as OrigemVenda | null })}
+          >
+            <option value="">Não informado</option>
+            <option value="organico">{ROTULO_ORIGEM_VENDA.organico}</option>
+            <option value="trafego_pago">{ROTULO_ORIGEM_VENDA.trafego_pago}</option>
+          </select>
         </div>
       </div>
 

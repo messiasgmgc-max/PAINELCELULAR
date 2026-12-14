@@ -48,10 +48,10 @@ describe('formasDaVenda', () => {
 
 describe('resumoFechamento', () => {
   const vendas = [
-    venda(),
-    venda({ id: 'v2', valor: 90, lucro: 60, vendedor: 'lucas ', itens: [{ ...capinha, total: 100 }], pagamentos: [{ metodo: 'dinheiro', valor: 90 }], anexos: [] }),
+    venda({ origem_venda: 'trafego_pago' }),
+    venda({ id: 'v2', valor: 90, lucro: 60, vendedor: 'lucas ', origem_venda: 'organico', itens: [{ ...capinha, total: 100 }], pagamentos: [{ metodo: 'dinheiro', valor: 90 }], anexos: [] }),
     venda({ id: 'v3', valor: 2000, lucro: 300, vendedor: 'Karen', itens: [], pagamentos: [{ metodo: 'cartao_credito', valor: 2000 }], anexos: [] }),
-    venda({ id: 'v4', status: 'cancelado' }),
+    venda({ id: 'v4', status: 'cancelado', origem_venda: 'organico' }),
   ];
   const r = resumoFechamento(vendas);
 
@@ -80,6 +80,13 @@ describe('resumoFechamento', () => {
       { forma: 'pix', valor: 4100 },
       { forma: 'cartao_credito', valor: 2000 },
       { forma: 'dinheiro', valor: 90 },
+    ]);
+  });
+  it('separa orgânico, tráfego pago e não informado', () => {
+    assert.deepEqual(r.porOrigem, [
+      { origem: 'trafego_pago', quantidade: 1, faturamento: 4100 },
+      { origem: 'nao_informado', quantidade: 1, faturamento: 2000 },
+      { origem: 'organico', quantidade: 1, faturamento: 90 },
     ]);
   });
 });

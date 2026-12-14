@@ -1,6 +1,6 @@
 import { chaveVendedor } from '@/lib/financeiro/regras';
 import { vendaConta } from '@/lib/vendas/situacao';
-import { categoriaDoItem, type CategoriaItem } from '@/lib/vendas/vendaSimples';
+import { categoriaDoItem, origemVendaValida, type CategoriaItem, type OrigemVenda } from '@/lib/vendas/vendaSimples';
 
 /**
  * Fechamento da loja: o resumo de um período (um dia ou o mês) por vendedor, por
@@ -20,6 +20,7 @@ export interface VendaFechamento {
   pagamentos?: unknown;
   itens?: unknown;
   anexos?: unknown;
+  origem_venda?: OrigemVenda | string | null;
 }
 
 export type Pendencia = 'sem_vendedor' | 'sem_termo' | 'sem_comprovante' | 'pagamento_incompleto' | 'cancelamento_pedido';
@@ -115,6 +116,14 @@ export function pendenciasDaVenda(venda: VendaFechamento): Pendencia[] {
   return pendencias;
 }
 
+export type ChaveOrigemResumo = OrigemVenda | 'nao_informado';
+
+export const ROTULO_ORIGEM_RESUMO: Record<ChaveOrigemResumo, string> = {
+  organico: 'Orgânico',
+  trafego_pago: 'Tráfego pago',
+  nao_informado: 'Não informado',
+};
+
 export interface ResumoFechamento {
   quantidade: number;
   faturamento: number;
@@ -124,6 +133,7 @@ export interface ResumoFechamento {
   porVendedor: Array<{ vendedor: string; quantidade: number; faturamento: number }>;
   porCategoria: Array<{ categoria: CategoriaItem; unidades: number; faturamento: number }>;
   porForma: Array<{ forma: string; valor: number }>;
+  porOrigem: Array<{ origem: ChaveOrigemResumo; quantidade: number; faturamento: number }>;
 }
 
 /**
@@ -135,6 +145,7 @@ export function resumoFechamento(vendas: VendaFechamento[]): ResumoFechamento {
   const vendedores = new Map<string, { vendedor: string; quantidade: number; faturamento: number }>();
   const categorias = new Map<CategoriaItem, { categoria: CategoriaItem; unidades: number; faturamento: number }>();
   const formas = new Map<string, number>();
+  const origens = new Map<ChaveOrigemResumo, { origem: ChaveOrigemResumo; quantidade: number; faturamento: number }>();
   let faturamento = 0;
   let lucro = 0;
   let comPendencia = 0;
@@ -144,6 +155,12 @@ export function resumoFechamento(vendas: VendaFechamento[]): ResumoFechamento {
     faturamento += valor;
     lucro += numero(venda.lucro);
     if (pendenciasDaVenda(venda).length > 0) comPendencia += 1;
+
+    const origemChave: ChaveOrigemResumo = origemVendaValida(venda.origem_venda) || 'nao_informado';
+    const o = origens.get(origemChave) || { origem: origemChave, quantidade: 0, faturamento: 0 };
+    o.quantidade += 1;
+    o.faturamento += valor;
+    origens.set(origemChave, o);
 
     const nome = String(venda.vendedor || '').trim() || 'Sem vendedor';
     const chave = chaveVendedor(nome);
@@ -182,6 +199,7 @@ export function resumoFechamento(vendas: VendaFechamento[]): ResumoFechamento {
     porVendedor: [...vendedores.values()].map((v) => ({ ...v, faturamento: centavos(v.faturamento) })).sort((a, b) => b.faturamento - a.faturamento),
     porCategoria: [...categorias.values()].map((c) => ({ ...c, faturamento: centavos(c.faturamento) })).sort((a, b) => b.faturamento - a.faturamento),
     porForma: [...formas.entries()].map(([forma, valor]) => ({ forma, valor: centavos(valor) })).sort((a, b) => b.valor - a.valor),
+    porOrigem: [...origens.values()].map((o) => ({ ...o, faturamento: centavos(o.faturamento) })).sort((a, b) => b.faturamento - a.faturamento),
   };
 }
 

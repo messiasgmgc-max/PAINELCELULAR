@@ -254,6 +254,7 @@ export interface Venda {
   valorTotal?: number;
   valorEntradaTroca?: number | null;
   valorVolta?: number | null;
+  origem_venda?: 'organico' | 'trafego_pago' | null;
   lojaId: string;
 }
 

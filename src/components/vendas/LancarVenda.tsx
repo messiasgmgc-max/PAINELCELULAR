@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AlertTriangle, Camera, Check, ChevronLeft, ChevronRight, ExternalLink, Loader2, Minus, Plus, Search, Send, Trash2, UserPlus } from 'lucide-react';
+import { AlertTriangle, Camera, Check, ChevronLeft, ChevronRight, ExternalLink, Loader2, Megaphone, Minus, Plus, Search, Send, Sprout, Trash2, UserPlus } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/hooks/useAuth';
 import { useAparelhos } from '@/hooks/useAparelhos';
@@ -21,6 +21,7 @@ import { restante, somaPagamentos, type PagamentoPdv } from '@/lib/pdv/pagamento
 import { ErroVenda, registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
 import {
   ROTULO_CATEGORIA,
+  ROTULO_ORIGEM_VENDA,
   ajustarItem,
   comissaoDaVenda,
   garantiasDaVenda,
@@ -32,6 +33,7 @@ import {
   validarVendaSimples,
   type CategoriaItem,
   type ItemVendaSimples,
+  type OrigemVenda,
   type TipoAnexo,
 } from '@/lib/vendas/vendaSimples';
 import { AREA, BOTAO_PRIMARIO, BOTAO_SECUNDARIO, CAMPO, Modal, ROTULO_CAMPO } from '@/components/contador/comum';
@@ -151,6 +153,7 @@ export function LancarVenda({
   const [flash, setFlash] = useState<FlashColor>('none');
   const [avulso, setAvulso] = useState<{ descricao: string; valor: string; categoria: CategoriaItem } | null>(null);
   const [cliente, setCliente] = useState<Pick<Cliente, 'id' | 'nome'> | null>(null);
+  const [origemVenda, setOrigemVenda] = useState<OrigemVenda | null>(null);
   const [buscaCliente, setBuscaCliente] = useState('');
   const [novoCliente, setNovoCliente] = useState<{ nome: string; telefone: string; cpf: string } | null>(null);
   const [pagamentos, setPagamentos] = useState<Array<PagamentoPdv & { texto: string }>>([]);
@@ -291,12 +294,13 @@ export function LancarVenda({
     vendedor,
     pagamentos,
     lojaId,
+    origemVenda,
     garantiaDias,
   };
   const pago = somaPagamentos(pagamentos);
   const falta = restante(pagamentos, total);
 
-  const podeAvancar = passo === 0 ? itens.length > 0 && total > 0 : passo === 1 ? Boolean(cliente) : passo === 2 ? pago <= total + 0.009 : true;
+  const podeAvancar = passo === 0 ? itens.length > 0 && total > 0 : passo === 1 ? Boolean(cliente && origemVenda) : passo === 2 ? pago <= total + 0.009 : true;
 
   const finalizar = async () => {
     const problema = validarVendaSimples(entrada);
@@ -375,6 +379,7 @@ export function LancarVenda({
           <p className="text-2xl font-bold tabular-nums">{formatarReais(resultado.valor)}</p>
           <p className="text-sm text-slate-400">
             Venda #{resultado.numero} · {cliente?.nome}
+            {origemVenda ? ` · ${ROTULO_ORIGEM_VENDA[origemVenda]}` : ''}
           </p>
         </div>
         {comissao && comissao.percentual > 0 && (
@@ -613,6 +618,51 @@ export function LancarVenda({
               </button>
             </>
           )}
+
+          <div className="pt-2 border-t border-slate-800 space-y-2">
+            <p className={ROTULO_CAMPO}>Origem da venda</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setOrigemVenda('organico')}
+                className={cn(
+                  'rounded-2xl border p-3 text-left transition cursor-pointer flex items-center gap-2.5',
+                  origemVenda === 'organico'
+                    ? 'border-emerald-500 bg-emerald-500/15 text-emerald-200 shadow-sm shadow-emerald-500/20'
+                    : 'border-slate-700 bg-slate-800/40 text-slate-300 hover:border-slate-500'
+                )}
+              >
+                <span className={cn('w-9 h-9 rounded-xl flex items-center justify-center shrink-0', origemVenda === 'organico' ? 'bg-emerald-500/25 text-emerald-300' : 'bg-slate-800 text-slate-400')}>
+                  <Sprout className="w-4 h-4" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold leading-tight">Orgânico</span>
+                  <span className="block text-[10px] text-slate-400 leading-tight mt-0.5">Indicação, loja, perfil</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrigemVenda('trafego_pago')}
+                className={cn(
+                  'rounded-2xl border p-3 text-left transition cursor-pointer flex items-center gap-2.5',
+                  origemVenda === 'trafego_pago'
+                    ? 'border-violet-500 bg-violet-500/15 text-violet-200 shadow-sm shadow-violet-500/20'
+                    : 'border-slate-700 bg-slate-800/40 text-slate-300 hover:border-slate-500'
+                )}
+              >
+                <span className={cn('w-9 h-9 rounded-xl flex items-center justify-center shrink-0', origemVenda === 'trafego_pago' ? 'bg-violet-500/25 text-violet-300' : 'bg-slate-800 text-slate-400')}>
+                  <Megaphone className="w-4 h-4" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold leading-tight">Tráfego pago</span>
+                  <span className="block text-[10px] text-slate-400 leading-tight mt-0.5">Anúncio Meta / Google</span>
+                </span>
+              </button>
+            </div>
+            {!origemVenda && (
+              <p className="text-[11px] text-slate-400">Selecione se o cliente veio do orgânico ou de anúncio pago para continuar.</p>
+            )}
+          </div>
         </div>
       )}
 

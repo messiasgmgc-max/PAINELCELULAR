@@ -81,17 +81,21 @@ describe('planejarEdicao', () => {
     // Pagou a mais do que o novo total: validação barra antes de gravar.
     assert.match(validarEdicao(f) || '', /somam mais/);
   });
-  it('muda dia, hora, vendedor e pagamento e conta o que mudou', () => {
-    const f = formDaVenda(venda);
+  it('muda dia, hora, vendedor, origem e pagamento e conta o que mudou', () => {
+    const f = formDaVenda({ ...venda, origem_venda: 'organico' });
+    assert.equal(f.origemVenda, 'organico');
     f.data = '2026-12-05';
     f.hora = '10:00';
     f.vendedor = 'Karen';
+    f.origemVenda = 'trafego_pago';
     f.pagamentos = [{ id: 'p2', metodo: 'cartao_credito', valor: 5060, parcelas: 3 }];
-    const p = planejarEdicao(venda, f, 'l1');
+    const p = planejarEdicao({ ...venda, origem_venda: 'organico' }, f, 'l1');
     assert.equal(p.venda.dataPagamento, '2026-12-05T13:00:00.000Z');
     assert.equal(p.venda.vendedor, 'Karen');
+    assert.equal(p.venda.origem_venda, 'trafego_pago');
     assert.equal(p.venda.metodo, 'cartao_credito');
-    assert.equal(p.mudancas.length, 3);
+    assert.equal(p.mudancas.length, 4);
+    assert.ok(p.mudancas.some((m) => m.includes('Origem: Orgânico → Tráfego pago')));
     assert.equal(validarEdicao(f), null);
   });
   it('pagamento menor que o total deixa a venda pendente', () => {

@@ -40,6 +40,9 @@ async function vendasEntre(lojaId: string, de: string, ate: string): Promise<{ v
       .order('dataPagamento', { ascending: false })
       .limit(2000);
 
+  const comTudo = await consulta(`${COLUNAS}, anexos, origem_venda`);
+  if (!comTudo.error) return { vendas: (comTudo.data || []) as unknown as VendaFechamento[], semAnexos: false };
+  // Fallback gracioso caso `origem_venda` ainda não exista (migration 20261214 pendente).
   const completa = await consulta(`${COLUNAS}, anexos`);
   if (!completa.error) return { vendas: (completa.data || []) as unknown as VendaFechamento[], semAnexos: false };
   // Coluna `anexos` ainda não criada (migration 20261206 não aplicada): segue sem as fotos.

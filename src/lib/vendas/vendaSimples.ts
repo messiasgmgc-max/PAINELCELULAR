@@ -10,6 +10,18 @@ import { GARANTIA_DIAS_PADRAO, textoGarantiaPadrao } from './garantia';
 
 export type CategoriaItem = 'aparelho' | 'acessorio' | 'perfume' | 'servico' | 'outro';
 
+export type OrigemVenda = 'organico' | 'trafego_pago';
+
+export const ROTULO_ORIGEM_VENDA: Record<OrigemVenda, string> = {
+  organico: 'Orgânico',
+  trafego_pago: 'Tráfego pago',
+};
+
+export function origemVendaValida(valor: unknown): OrigemVenda | null {
+  const v = String(valor || '').trim().toLowerCase();
+  return v === 'organico' || v === 'trafego_pago' ? v : null;
+}
+
 export const ROTULO_CATEGORIA: Record<CategoriaItem, string> = {
   aparelho: 'Celular',
   acessorio: 'Acessório',
@@ -115,6 +127,7 @@ export interface EntradaVendaSimples {
   vendedor: string;
   pagamentos: PagamentoPdv[];
   lojaId: string | null;
+  origemVenda?: OrigemVenda | null;
   garantiaDias?: number;
   agora?: Date;
 }
@@ -125,6 +138,7 @@ export function validarVendaSimples(e: EntradaVendaSimples): string | null {
   if (e.itens.length === 0) return 'Adicione o que foi vendido.';
   if (!e.vendedor.trim()) return 'Diga quem vendeu.';
   if (!e.clienteNome.trim()) return 'Escolha ou cadastre o cliente.';
+  if (!origemVendaValida(e.origemVenda)) return 'Informe se a venda foi de orgânico ou tráfego pago.';
   const total = totalDosItens(e.itens);
   if (total <= 0) return 'A venda está com valor zerado. Confira os preços.';
   const pago = somaPagamentos(e.pagamentos);
@@ -142,6 +156,7 @@ export function montarVendaSimples(e: EntradaVendaSimples): { venda: Record<stri
     .map((p) => ({ id: p.id, metodo: p.metodo, valor: dinheiro(p.valor), parcelas: Math.max(1, Number(p.parcelas) || 1) }));
   const pago = somaPagamentos(pagamentos);
   const aparelhoIds = [...new Set(e.itens.map((i) => i.aparelhoId).filter((id): id is string => Boolean(id)))];
+  const origemVenda = origemVendaValida(e.origemVenda);
 
   return {
     venda: {
@@ -161,6 +176,7 @@ export function montarVendaSimples(e: EntradaVendaSimples): { venda: Record<stri
       garantia: textoGarantiaPadrao(e.garantiaDias),
       descontoTotal: 0,
       pagamentos,
+      ...(origemVenda ? { origem_venda: origemVenda } : {}),
       loja_id: e.lojaId,
     },
     aparelhoIds,

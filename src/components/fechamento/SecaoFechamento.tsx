@@ -7,8 +7,8 @@ import { GlassCard } from '@/components/GlassCard';
 import { cn } from '@/lib/utils';
 import { formatarReais, rotuloFormaPagamento } from '@/lib/dashboard/resumo';
 import { somarDias } from '@/lib/financeiro/regras';
-import { ROTULO_PENDENCIA, pedidoDeCancelamento } from '@/lib/fechamento/regras';
-import { ROTULO_CATEGORIA } from '@/lib/vendas/vendaSimples';
+import { ROTULO_ORIGEM_RESUMO, ROTULO_PENDENCIA, pedidoDeCancelamento } from '@/lib/fechamento/regras';
+import { ROTULO_CATEGORIA, ROTULO_ORIGEM_VENDA, origemVendaValida } from '@/lib/vendas/vendaSimples';
 import { vendaCancelada } from '@/lib/vendas/situacao';
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, Kpi, Vazio, dataBr, erroTexto, nomeDoMes } from '@/components/contador/comum';
 import { EditarVenda } from '@/components/vendas/EditarVenda';
@@ -41,6 +41,7 @@ function LinhaVenda({ venda, onEditar }: { venda: VendaComPendencias; onEditar: 
   const cancelada = vendaCancelada(venda);
   const temFoto = Array.isArray(venda.anexos) && venda.anexos.some((a) => Boolean((a as { caminho?: string })?.caminho));
   const pedido = pedidoDeCancelamento(venda);
+  const origem = origemVendaValida(venda.origem_venda);
   const verFotos = async () => {
     try {
       const abertas = await abrirFotos(venda.id);
@@ -52,9 +53,22 @@ function LinhaVenda({ venda, onEditar }: { venda: VendaComPendencias; onEditar: 
   return (
     <li className={cn('py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4', cancelada && 'opacity-50')}>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-foreground truncate">
-          {venda.clienteNome || 'Cliente'} <span className="font-normal text-muted-foreground">· #{numeroDaVenda(venda.id)}</span>
-        </p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <p className="text-sm font-semibold text-foreground truncate">
+            {venda.clienteNome || 'Cliente'} <span className="font-normal text-muted-foreground">· #{numeroDaVenda(venda.id)}</span>
+          </p>
+          {origem && (
+            <span
+              className={
+                origem === 'organico'
+                  ? 'text-[10px] font-semibold px-1.5 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                  : 'text-[10px] font-semibold px-1.5 py-0.5 rounded-full border border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400'
+              }
+            >
+              {ROTULO_ORIGEM_VENDA[origem]}
+            </span>
+          )}
+        </div>
         <p className="text-[11px] text-muted-foreground truncate">
           {horaDaVenda(venda.dataPagamento)} · {String(venda.vendedor || '').trim() || 'sem vendedor'}
           {cancelada ? ' · cancelada' : ''}
@@ -215,8 +229,19 @@ export function SecaoFechamento() {
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4">
         <Quebra titulo="Por vendedor" linhas={resumo.porVendedor.map((v) => ({ nome: v.vendedor, detalhe: `${v.quantidade} venda(s)`, valor: v.faturamento }))} />
+        <Quebra
+          titulo="Orgânico x tráfego pago"
+          linhas={resumo.porOrigem.map((o) => {
+            const pct = resumo.quantidade > 0 ? Math.round((o.quantidade / resumo.quantidade) * 100) : 0;
+            return {
+              nome: ROTULO_ORIGEM_RESUMO[o.origem],
+              detalhe: `${o.quantidade} venda(s) · ${pct}%`,
+              valor: o.faturamento,
+            };
+          })}
+        />
         <Quebra titulo="Celulares x acessórios" linhas={resumo.porCategoria.map((c) => ({ nome: ROTULO_CATEGORIA[c.categoria], detalhe: `${c.unidades} unidade(s)`, valor: c.faturamento }))} />
         <Quebra titulo="Por forma de pagamento" linhas={resumo.porForma.map((f) => ({ nome: rotuloFormaPagamento(f.forma), valor: f.valor }))} />
       </div>

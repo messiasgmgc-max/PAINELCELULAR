@@ -43,6 +43,7 @@ function entrada(parcial: Partial<EntradaVendaSimples> = {}): EntradaVendaSimple
     clienteNome: 'Maria',
     vendedor: 'Lucas',
     pagamentos: [{ id: 'p1', metodo: 'pix', valor: 4100, parcelas: 1 }],
+    origemVenda: 'organico',
     lojaId: 'loja',
     garantiaDias: 180,
     agora: new Date('2026-12-06T15:00:00Z'),
@@ -90,10 +91,11 @@ describe('itens', () => {
 
 describe('validarVendaSimples', () => {
   it('aceita a venda completa', () => assert.equal(validarVendaSimples(entrada()), null));
-  it('exige item, vendedor e cliente', () => {
+  it('exige item, vendedor, cliente e origem da venda', () => {
     assert.match(validarVendaSimples(entrada({ itens: [] })) || '', /Adicione/);
     assert.match(validarVendaSimples(entrada({ vendedor: ' ' })) || '', /quem vendeu/);
     assert.match(validarVendaSimples(entrada({ clienteNome: '' })) || '', /cliente/);
+    assert.match(validarVendaSimples(entrada({ origemVenda: null })) || '', /orgânico ou tráfego pago/i);
   });
   it('recusa pagamento maior que o total', () => {
     assert.match(validarVendaSimples(entrada({ pagamentos: [{ id: 'p', metodo: 'pix', valor: 5000, parcelas: 1 }] })) || '', /passa do total/);
@@ -110,7 +112,12 @@ describe('montarVendaSimples', () => {
     assert.equal(venda.metodo, 'pix');
     assert.equal(venda.garantia, '180 dias');
     assert.equal(venda.vendedor, 'Lucas');
+    assert.equal(venda.origem_venda, 'organico');
     assert.deepEqual(aparelhoIds, ['a1', 'a2']);
+  });
+  it('grava trafego_pago quando escolhido', () => {
+    const { venda } = montarVendaSimples(entrada({ origemVenda: 'trafego_pago' }));
+    assert.equal(venda.origem_venda, 'trafego_pago');
   });
   it('fica pendente quando o pagamento não fecha o total e ignora forma zerada', () => {
     const { venda } = montarVendaSimples(
