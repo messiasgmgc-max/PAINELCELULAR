@@ -22,6 +22,8 @@ import { vendaConta } from '@/lib/vendas/situacao';
 import { enviarTextoWhatsApp, formatarTelefoneWhatsApp } from '@/lib/whatsappService';
 import { estaNoEstoque } from '@/lib/estoque/ciclo';
 import { registrarEntradaEstoque } from '@/lib/estoque/movimentacoes';
+import { notificarEntradaGrupoEntradas } from '@/lib/whatsapp/notificarEntradaEstoque';
+import { obterDataHojeBrasilia } from '@/lib/whatsapp/notificarSaidaEstoque';
 import {
   construirPropostaNotinha,
   emitirNotinhaVenda,
@@ -537,6 +539,14 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         condicao: { type: 'string', enum: ['novo', 'seminovo'], description: 'Condição (padrão: seminovo).' },
         categoria: { type: 'string', enum: ['aparelho', 'acessorio'], description: 'Categoria (padrão: aparelho).' },
         observacoes: { type: 'string', description: 'Observações ou detalhes do estado do aparelho.' },
+        origem_app: {
+          type: 'string',
+          description: 'Nome do aplicativo de origem exibido entre parênteses apenas no grupo do WhatsApp (padrão: App Phone Center Tools).',
+        },
+        usuario_nome: {
+          type: 'string',
+          description: 'Nome do operador/técnico que cadastrou o aparelho (opcional).',
+        },
       },
     },
   },
@@ -1476,17 +1486,53 @@ async function executarToolMcp(
         aparelhos: [inserido as any],
         origem: 'mcp_phonecenter' as any,
         lojaId: loja.id,
-        usuarioNome: 'MCP PhoneCenter',
+        usuarioNome: String(args.usuario_nome || 'App Phone Center Tools').trim() || 'App Phone Center Tools',
         observacao: 'Entrada cadastrada via MCP PhoneCenter',
       });
     } catch {
       // registro de movimentação é auxiliar
     }
 
+    const origemLabelGrupo = String(args.origem_app || 'App Phone Center Tools').trim() || 'App Phone Center Tools';
+    const usuarioNomeGrupo = String(args.usuario_nome || '').trim() || 'Equipe';
+    let notificacaoGrupo: { enviado: boolean; grupoJid?: string; motivo?: string } = { enviado: false };
+    try {
+      const resGrupo = await notificarEntradaGrupoEntradas({
+        supabase: supabaseAdmin,
+        lojaId: loja.id,
+        itens: [
+          {
+            marca: inserido.marca,
+            modelo: inserido.modelo,
+            capacidade: inserido.capacidade,
+            cor: inserido.cor,
+            imei: inserido.imei,
+            saude_bateria: inserido.saude_bateria,
+            custo: inserido.custo,
+            preco: inserido.preco,
+            condicao: inserido.condicao,
+            observacoes: args.observacoes ? String(args.observacoes).trim() : null,
+          },
+        ],
+        usuarioNome: usuarioNomeGrupo,
+        dataEntrada: obterDataHojeBrasilia(),
+        origemIsGroup: false,
+        origemLabel: origemLabelGrupo,
+      });
+      notificacaoGrupo = {
+        enviado: resGrupo.enviado,
+        ...(resGrupo.grupoJid ? { grupoJid: resGrupo.grupoJid } : {}),
+        ...(resGrupo.motivo ? { motivo: resGrupo.motivo } : {}),
+      };
+    } catch {
+      // notificação no grupo é auxiliar e nunca falha o cadastro
+    }
+
     return {
       cadastrado: true,
       loja: loja.nome,
       aparelho: inserido,
+      notificacaoGrupo,
     };
   }
 

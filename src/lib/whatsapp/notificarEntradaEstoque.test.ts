@@ -112,3 +112,29 @@ test('notificarEntradaGrupoEntradas trata ausência de grupo sem falhar o cadast
   assert.equal(res.enviado, false);
   assert.equal(res.motivo, 'grupo_nao_encontrado');
 });
+
+test('formatarMensagemEntradaGrupo exibe (App Phone Center Tools) apenas na mensagem do grupo sem alterar observacoes', () => {
+  const msg = formatarMensagemEntradaGrupo({
+    itens: [
+      {
+        marca: 'Apple',
+        modelo: 'iPhone 13',
+        capacidade: '128GB',
+        cor: 'Preto',
+        saude_bateria: 88,
+        imei: '351234567890123',
+        custo: 2100,
+        observacoes: null,
+      },
+    ],
+    usuarioNome: 'Equipe',
+    dataEntrada: '2026-12-15',
+    origemLabel: 'App Phone Center Tools',
+  });
+
+  assert.match(msg, /Equipe \(App Phone Center Tools\)/);
+  assert.match(msg, /iPhone 13 128GB Preto/);
+  assert.match(msg, /88%/);
+  assert.match(msg, /351234567890123/);
+  assert.doesNotMatch(msg, /📝 \*Obs:\*/);
+});
