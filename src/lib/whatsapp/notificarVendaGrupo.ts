@@ -1,0 +1,542 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { escolherGrupoVendasSaidas } from '@/app/api/webhook/evolution/auditoriaVendaAuto';
+import { ehNomeDeGrupoDeAtacado } from '@/lib/atacado/saidaPeloGrupo';
+import { isVendaAtacado } from '@/lib/vendas/pendencias';
+import {
+  buscarGrupoWhatsAppPorNomes,
+  enviarTextoWhatsApp,
+  listarGruposWhatsAppInstancia,
+} from '@/lib/whatsappService';
+
+export type TipoGrupoVenda = 'varejo' | 'atacado';
+
+export interface GrupoWhatsAppCandidato {
+  id?: string;
+  subject?: string;
+  name?: string;
+}
+
+export interface ItemVendaNotificacao {
+  descricao?: string | null;
+  modelo?: string | null;
+  capacidade?: string | null;
+  cor?: string | null;
+  imei?: string | null;
+  codigo?: string | null;
+  quantidade?: number | null;
+  valor?: number | null;
+  valorExibir?: number | null;
+  valorUnitario?: number | null;
+  total?: number | null;
+  observacao?: string | null;
+}
+
+export interface PagamentoVendaNotificacao {
+  id?: string;
+  metodo?: string | null;
+  valor?: number | null;
+  parcelas?: number | null;
+  descricao?: string | null;
+  imei?: string | null;
+  bateria?: string | null;
+  observacao?: string | null;
+}
+
+export interface VendaParaNotificacaoGrupo {
+  id: string;
+  loja_id?: string | null;
+  clienteId?: string | null;
+  clienteNome?: string | null;
+  clienteTelefone?: string | null;
+  vendedor?: string | null;
+  tipoEntrega?: string | null;
+  tipoVenda?: string | null;
+  tipo_venda?: string | null;
+  canal?: string | null;
+  origem_venda?: string | null;
+  descricao?: string | null;
+  observacao?: string | null;
+  observacoes?: string | null;
+  itens?: ItemVendaNotificacao[] | null;
+  pagamentos?: PagamentoVendaNotificacao[] | null;
+  valor?: number | null;
+  valorPago?: number | null;
+  saldoDevedor?: number | null;
+  descontoTotal?: number | null;
+  metodo?: string | null;
+  status?: string | null;
+  garantia?: string | null;
+  dataPagamento?: string | null;
+  dataVencimento?: string | null;
+  created_at?: string | null;
+}
+
+export const MARCADOR_VENDA_SITE_GRUPO = '_Registrada pelo site · Painel Phone Center_';
+
+function normalizarTextoGrupo(texto: string): string {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatarReais(valor: number): string {
+  const num = Number.isFinite(valor) ? valor : 0;
+  return `R$ ${num.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
+}
+
+function formatarDataHoraBrasilia(iso?: string | null): string {
+  const dt = iso ? new Date(iso) : new Date();
+  const alvo = Number.isNaN(dt.getTime()) ? new Date() : dt;
+  const partes = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(alvo);
+  const get = (t: string) => partes.find((p) => p.type === t)?.value || '';
+  return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}`;
+}
+
+function formatarDataCurtaBr(iso?: string | null): string {
+  if (!iso) return '';
+  const texto = String(iso).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) {
+    const [ano, mes, dia] = texto.split('-');
+    return `${dia}/${mes}/${ano}`;
+  }
+  const dt = new Date(texto);
+  if (Number.isNaN(dt.getTime())) return '';
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(dt);
+}
+
+function labelMetodoPagamento(metodo?: string | null): string {
+  const m = String(metodo || '').trim().toLowerCase();
+  if (!m) return 'Não informado';
+  if (m === 'pix') return 'PIX';
+  if (m === 'dinheiro') return 'Dinheiro';
+  if (m === 'debito' || m === 'cartao_debito') return 'Cartão Débito';
+  if (m === 'credito' || m === 'cartao_credito') return 'Cartão Crédito';
+  if (m === 'troca' || m === 'upgrade' || m === 'trade_in' || m === 'trade-in') return 'Upgrade / Troca';
+  if (m === 'fiado' || m === 'prazo') return 'Fiado / A Prazo';
+  if (m === 'crediario') return 'Crediário';
+  if (m === 'transferencia' || m === 'ted') return 'Transferência';
+  if (m === 'link') return 'Link de Pagamento';
+  return m.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function ehPagamentoTroca(p: PagamentoVendaNotificacao): boolean {
+  const m = String(p?.metodo || '').trim().toLowerCase();
+  return m === 'troca' || m === 'upgrade' || m === 'trade_in' || m === 'trade-in';
+}
+
+/**
+ * Determina se a venda deve ir para o grupo de ATACADO ou para VENDAS - SAÍDAS (varejo).
+ */
+export function classificarCanalVendaGrupo(
+  venda: Partial<VendaParaNotificacaoGrupo> | null | undefined,
+  origem?: string | null
+): TipoGrupoVenda {
+  if (String(origem || '').trim().toLowerCase() === 'atacado') {
+    return 'atacado';
+  }
+  if (venda && isVendaAtacado(venda)) {
+    return 'atacado';
+  }
+  return 'varejo';
+}
+
+/**
+ * Seleciona o grupo de atacado na lista de grupos da Evolution API, priorizando
+ * nomes como "ATACADO - SAÍDAS" ou "ATACADO" e desempatando pelo nome da loja.
+ */
+export function escolherGrupoAtacado(
+  grupos: GrupoWhatsAppCandidato[],
+  nomeLoja?: string | null
+): { id: string; nome: string } | null {
+  const validos = (grupos || [])
+    .filter((g): g is { id: string; subject?: string; name?: string } => typeof g?.id === 'string' && g.id.endsWith('@g.us'))
+    .map((g) => ({
+      id: g.id,
+      nome: String(g.subject || g.name || '').trim(),
+      norm: normalizarTextoGrupo(g.subject || g.name || ''),
+    }))
+    .filter((g) => Boolean(g.norm) && ehNomeDeGrupoDeAtacado(g.nome));
+
+  if (validos.length === 0) return null;
+
+  const lojaTokens = normalizarTextoGrupo(nomeLoja || '')
+    .split(' ')
+    .filter((t) => t.length >= 4);
+  const temNomeLoja = (norm: string) => lojaTokens.length > 0 && lojaTokens.some((t) => norm.includes(t));
+
+  const candidatos = validos
+    .map((g) => {
+      let score = 40;
+      const temSaidas = /\bsaidas?\b/.test(g.norm);
+      const temVendas = /\bvendas?\b/.test(g.norm);
+      const temLista = /\blista\b|\bclientes?\b|\blogistas?\b|\blojistas?\b/.test(g.norm);
+
+      if (g.norm === 'atacado saidas' || g.norm === 'atacado e saidas') score += 80;
+      else if (temSaidas) score += 60;
+      else if (temVendas) score += 45;
+      else if (g.norm === 'atacado') score += 35;
+
+      if (temNomeLoja(g.norm)) score += 25;
+      if (temLista && !temSaidas && !temVendas) score -= 25;
+      return { ...g, score };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  return { id: candidatos[0].id, nome: candidatos[0].nome };
+}
+
+/**
+ * Formata a mensagem de resumo de venda lançada pelo site para envio no grupo do WhatsApp.
+ */
+export function formatarMensagemVendaGrupo(
+  venda: VendaParaNotificacaoGrupo,
+  opcoes?: {
+    tipo?: TipoGrupoVenda;
+    nomeLoja?: string | null;
+    telefoneCliente?: string | null;
+  }
+): string {
+  const tipo: TipoGrupoVenda = opcoes?.tipo || classificarCanalVendaGrupo(venda);
+  const codigo = String(venda.id || '').replace(/-/g, '').slice(-6).toUpperCase() || '000000';
+  const nomeLoja = String(opcoes?.nomeLoja || '').trim();
+  const sufixoLoja = nomeLoja ? ` · ${nomeLoja.toUpperCase()}` : '';
+
+  const cabecalho =
+    tipo === 'atacado'
+      ? `📦 *VENDA ATACADO LANÇADA NO SITE — #${codigo}*${sufixoLoja}`
+      : `🛒 *VENDA LANÇADA NO SITE — #${codigo}*${sufixoLoja}`;
+
+  const clienteNome = String(venda.clienteNome || '').trim() || (tipo === 'atacado' ? 'Lojista' : 'Cliente');
+  const telefone = String(opcoes?.telefoneCliente || venda.clienteTelefone || '').trim();
+  const vendedor = String(venda.vendedor || '').trim();
+  const dataHora = formatarDataHoraBrasilia(venda.dataPagamento || venda.created_at);
+
+  const linhas: string[] = [cabecalho];
+  linhas.push(`👤 *${tipo === 'atacado' ? 'Lojista' : 'Cliente'}:* ${clienteNome}${telefone ? ` (${telefone})` : ''}`);
+  if (vendedor) {
+    linhas.push(`🧑‍💼 *Vendedor:* ${vendedor}`);
+  }
+  linhas.push(`🕒 *Data:* ${dataHora}`);
+
+  // Itens da venda
+  const itens = Array.isArray(venda.itens) ? venda.itens.filter(Boolean) : [];
+  if (itens.length > 0) {
+    const totalUnidades = itens.reduce((acc, it) => acc + Math.max(1, Number(it.quantidade) || 1), 0);
+    linhas.push('');
+    linhas.push(`📱 *Itens (${totalUnidades} ${totalUnidades === 1 ? 'un' : 'un'}):*`);
+    itens.forEach((it, idx) => {
+      const qtd = Math.max(1, Number(it.quantidade) || 1);
+      const descBase =
+        String(it.descricao || '').trim() ||
+        [it.modelo, it.capacidade, it.cor].map((p) => String(p || '').trim()).filter(Boolean).join(' ') ||
+        'Item';
+      const imei = String(it.imei || '').trim();
+      const codigoItem = String(it.codigo || '').trim();
+      const ident = imei
+        ? descBase.includes(imei)
+          ? ''
+          : ` · IMEI ${imei}`
+        : codigoItem && !descBase.includes(codigoItem)
+          ? ` · ID ${codigoItem}`
+          : '';
+      const valorItem = Number(it.total ?? (Number(it.valor ?? it.valorExibir ?? it.valorUnitario ?? 0) * qtd));
+      const precoStr = valorItem > 0 ? ` — ${formatarReais(valorItem)}` : '';
+      const prefixQtd = qtd > 1 ? `${qtd}x ` : '';
+      linhas.push(`${idx + 1}. ${prefixQtd}${descBase}${ident}${precoStr}`);
+    });
+  } else if (venda.descricao) {
+    linhas.push('');
+    linhas.push(`📱 *Descrição:* ${String(venda.descricao).trim()}`);
+  }
+
+  // Upgrade / Troca
+  const pagamentos = Array.isArray(venda.pagamentos) ? venda.pagamentos.filter(Boolean) : [];
+  const trocas = pagamentos.filter(ehPagamentoTroca);
+  if (trocas.length > 0) {
+    linhas.push('');
+    trocas.forEach((t) => {
+      const detalhes = [
+        t.descricao ? String(t.descricao).trim() : '',
+        t.imei ? `IMEI ${String(t.imei).trim()}` : '',
+        t.bateria ? `Bat ${String(t.bateria).trim()}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const valorTroca = Number(t.valor || 0);
+      const valorStr = valorTroca > 0 ? ` (${formatarReais(valorTroca)})` : '';
+      linhas.push(`🔄 *Upgrade / Troca:* ${detalhes || 'Aparelho na troca'}${valorStr}`);
+    });
+  }
+
+  // Totais e pagamento
+  const valorTotal = Number(venda.valor || 0);
+  const desconto = Number(venda.descontoTotal || 0);
+  linhas.push('');
+  linhas.push(`💰 *Total:* ${formatarReais(valorTotal)}${desconto > 0 ? ` _(desc. ${formatarReais(desconto)})_` : ''}`);
+
+  if (pagamentos.length > 0) {
+    const partesPgto = pagamentos.map((p) => {
+      const label = labelMetodoPagamento(p.metodo);
+      const parcelas = Number(p.parcelas || 1);
+      const parcStr = parcelas > 1 ? ` ${parcelas}x` : '';
+      const val = Number(p.valor || 0);
+      if (pagamentos.length > 1 || val > 0) {
+        return `${label}${parcStr}${val > 0 ? ` (${formatarReais(val)})` : ''}`;
+      }
+      return `${label}${parcStr}`;
+    });
+    linhas.push(`💳 *Pagamento:* ${partesPgto.join(' + ')}`);
+  } else if (venda.metodo) {
+    linhas.push(`💳 *Pagamento:* ${labelMetodoPagamento(venda.metodo)}`);
+  }
+
+  const saldoDevedor = Number(venda.saldoDevedor || 0);
+  const status = String(venda.status || '').toLowerCase();
+  if (saldoDevedor > 0.01) {
+    const venc = formatarDataCurtaBr(venda.dataVencimento);
+    linhas.push(`⚠️ *Saldo em aberto:* ${formatarReais(saldoDevedor)}${venc ? ` (venc. ${venc})` : ''}`);
+  } else if (status === 'pendente' || status === 'parcial') {
+    const pago = Number(venda.valorPago || 0);
+    const falta = Math.max(0, valorTotal - pago);
+    if (falta > 0.01) {
+      const venc = formatarDataCurtaBr(venda.dataVencimento);
+      linhas.push(`⚠️ *Saldo em aberto:* ${formatarReais(falta)}${venc ? ` (venc. ${venc})` : ''}`);
+    }
+  }
+
+  const extras: string[] = [];
+  const tipoEntrega = String(venda.tipoEntrega || '').trim();
+  if (tipoEntrega && tipoEntrega.toLowerCase() !== 'varejo' && tipoEntrega.toLowerCase() !== 'atacado') {
+    extras.push(`🚚 ${tipoEntrega}`);
+  }
+  const origemVenda = String(venda.origem_venda || '').trim();
+  if (origemVenda) {
+    extras.push(`📍 Origem: ${origemVenda}`);
+  }
+  if (extras.length > 0) {
+    linhas.push(extras.join(' · '));
+  }
+
+  const obs = String(venda.observacao || venda.observacoes || '').trim();
+  if (obs) {
+    linhas.push(`📝 *Obs:* ${obs}`);
+  }
+
+  linhas.push('');
+  linhas.push(MARCADOR_VENDA_SITE_GRUPO);
+
+  return linhas.join('\n');
+}
+
+export async function resolverGrupoDestinoVenda(
+  lojaId: string | null | undefined,
+  tipo: TipoGrupoVenda,
+  nomeLoja?: string | null
+): Promise<{ id: string; nome: string } | null> {
+  const { grupos } = await listarGruposWhatsAppInstancia(lojaId);
+
+  if (tipo === 'atacado') {
+    const escolhido = escolherGrupoAtacado(grupos, nomeLoja);
+    if (escolhido) return escolhido;
+    const jidFallback = await buscarGrupoWhatsAppPorNomes(
+      lojaId,
+      ['ATACADO - SAÍDAS', 'ATACADO - SAIDAS', 'ATACADO'],
+      { permitirMatchParcial: true }
+    );
+    return jidFallback ? { id: jidFallback, nome: 'ATACADO' } : null;
+  }
+
+  const escolhido = escolherGrupoVendasSaidas(grupos, nomeLoja);
+  if (escolhido) return escolhido;
+  const jidFallback = await buscarGrupoWhatsAppPorNomes(
+    lojaId,
+    ['VENDAS - SAÍDAS', 'VENDAS - SAIDAS', 'VENDAS SAIDAS'],
+    { permitirMatchParcial: true }
+  );
+  return jidFallback ? { id: jidFallback, nome: 'VENDAS - SAÍDAS' } : null;
+}
+
+export interface ParamsNotificarVendaGrupo {
+  supabase: SupabaseClient | null | undefined;
+  lojaId?: string | null;
+  venda: VendaParaNotificacaoGrupo;
+  origem?: string | null;
+  forcarTipo?: TipoGrupoVenda;
+}
+
+export interface ResultadoNotificarVendaGrupo {
+  enviado: boolean;
+  tipo: TipoGrupoVenda;
+  grupoId?: string;
+  grupoNome?: string;
+  motivo?: string;
+}
+
+/**
+ * Dispara o resumo de uma venda lançada no site para o grupo de WhatsApp correto:
+ * - Varejo → VENDAS - SAÍDAS
+ * - Atacado → grupo de ATACADO
+ *
+ * Idempotente por vendaId via `whatsapp_antiflood_cache`.
+ */
+export async function notificarVendaNoGrupoWhatsApp(
+  params: ParamsNotificarVendaGrupo
+): Promise<ResultadoNotificarVendaGrupo> {
+  const { supabase, venda, origem, forcarTipo } = params;
+  const lojaId = params.lojaId || venda.loja_id || null;
+  const tipo: TipoGrupoVenda = forcarTipo || classificarCanalVendaGrupo(venda, origem);
+
+  if (!venda?.id) {
+    return { enviado: false, tipo, motivo: 'Venda sem ID.' };
+  }
+
+  const chaveIdempotencia = `notificacao_venda_grupo:${lojaId || 'sem-loja'}:${venda.id}`;
+
+  // 1. Checa idempotência (evita envio duplicado)
+  if (supabase && typeof (supabase as any).from === 'function') {
+    try {
+      const { data: existente } = await supabase
+        .from('whatsapp_antiflood_cache')
+        .select('chave')
+        .eq('chave', chaveIdempotencia)
+        .limit(1);
+      if (Array.isArray(existente) && existente.length > 0) {
+        return { enviado: false, tipo, motivo: 'Venda já notificada no grupo.' };
+      }
+    } catch (err) {
+      console.warn('[Notificar Venda Grupo] Aviso ao checar cache de idempotência:', err);
+    }
+  }
+
+  // 2. Busca nome da loja e telefone do cliente (se ainda não vieram)
+  let nomeLoja: string | null = null;
+  let telefoneCliente: string | null = venda.clienteTelefone || null;
+
+  if (supabase && typeof (supabase as any).from === 'function') {
+    if (lojaId) {
+      try {
+        const { data: loja } = await supabase
+          .from('lojas')
+          .select('nome')
+          .eq('id', lojaId)
+          .maybeSingle();
+        if (loja?.nome) nomeLoja = String(loja.nome);
+      } catch {
+        // silencioso
+      }
+    }
+
+    if (!telefoneCliente && venda.clienteId) {
+      try {
+        const { data: cli } = await supabase
+          .from('clientes')
+          .select('telefone')
+          .eq('id', venda.clienteId)
+          .maybeSingle();
+        if (cli?.telefone) telefoneCliente = String(cli.telefone);
+      } catch {
+        // silencioso
+      }
+    }
+  }
+
+  // 3. Resolve grupo de destino
+  const grupo = await resolverGrupoDestinoVenda(lojaId, tipo, nomeLoja);
+  if (!grupo) {
+    console.warn(
+      `[Notificar Venda Grupo] Grupo ${tipo === 'atacado' ? 'ATACADO' : 'VENDAS - SAÍDAS'} não encontrado para loja ${lojaId || 'padrão'}.`
+    );
+    return {
+      enviado: false,
+      tipo,
+      motivo: `Grupo ${tipo === 'atacado' ? 'de atacado' : 'VENDAS - SAÍDAS'} não encontrado na instância WhatsApp.`,
+    };
+  }
+
+  const texto = formatarMensagemVendaGrupo(venda, {
+    tipo,
+    nomeLoja,
+    telefoneCliente,
+  });
+
+  // 4. Grava trava antes do envio HTTP para evitar race condition
+  const agora = Date.now();
+  if (supabase && typeof (supabase as any).from === 'function') {
+    try {
+      await supabase.from('whatsapp_antiflood_cache').upsert(
+        [
+          {
+            chave: chaveIdempotencia,
+            timestamp: agora,
+            created_at: new Date(agora).toISOString(),
+          },
+        ],
+        { onConflict: 'chave' }
+      );
+    } catch (err) {
+      console.warn('[Notificar Venda Grupo] Aviso ao gravar trava de idempotência:', err);
+    }
+  }
+
+  // 5. Envia mensagem via Evolution API
+  const envio = await enviarTextoWhatsApp({
+    lojaId,
+    telefone: grupo.id,
+    texto,
+  });
+
+  if (!envio.success) {
+    console.warn('[Notificar Venda Grupo] Falha ao enviar mensagem:', envio.error);
+    if (supabase && typeof (supabase as any).from === 'function') {
+      try {
+        await supabase.from('whatsapp_antiflood_cache').delete().eq('chave', chaveIdempotencia);
+      } catch {
+        // silencioso
+      }
+    }
+    return {
+      enviado: false,
+      tipo,
+      grupoId: grupo.id,
+      grupoNome: grupo.nome,
+      motivo: envio.error || 'Falha ao enviar mensagem no WhatsApp.',
+    };
+  }
+
+  // 6. Log best-effort
+  if (supabase && typeof (supabase as any).from === 'function') {
+    try {
+      await supabase.from('whatsapp_logs').insert({
+        loja_id: lojaId,
+        contato: `Grupo ${grupo.nome} (${grupo.id})`,
+        mensagem: texto,
+      });
+    } catch {
+      // silencioso
+    }
+  }
+
+  return {
+    enviado: true,
+    tipo,
+    grupoId: grupo.id,
+    grupoNome: grupo.nome,
+  };
+}

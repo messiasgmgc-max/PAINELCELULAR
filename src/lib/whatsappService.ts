@@ -273,7 +273,7 @@ const CACHE_GRUPOS_TTL_MS = 5 * 60 * 1000;
 const cacheGruposPorNome = new Map<string, { jid: string; exp: number }>();
 const cacheListaGrupos = new Map<string, { grupos: Array<{ id?: string; subject?: string; name?: string }>; exp: number }>();
 
-async function listarGruposWhatsAppInstancia(
+export async function listarGruposWhatsAppInstancia(
   lojaId: string | null | undefined
 ): Promise<{ instanceName: string; grupos: Array<{ id?: string; subject?: string; name?: string }> }> {
   const { evolutionUrl, apiKey, instanceName } = await getEvolutionConfig(lojaId);

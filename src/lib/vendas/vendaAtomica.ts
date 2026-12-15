@@ -33,6 +33,8 @@ export interface ParametrosVendaAtomica {
   usuarioId?: string | null;
   usuarioNome?: string | null;
   observacao?: string | null;
+  /** Quando true, não dispara o resumo da venda no grupo WhatsApp (VENDAS - SAÍDAS / ATACADO). */
+  silenciarGrupoWhatsApp?: boolean;
 }
 
 export interface ResultadoVendaAtomica {
@@ -194,11 +196,12 @@ export async function registrarVendaAtomica(
   const baixados = Number(bruto.baixados || 0);
   const loteId = String(bruto.lote_id || '');
 
+  const lojaIdVendaFinal =
+    (typeof bruto.venda.loja_id === 'string' && bruto.venda.loja_id) ||
+    (typeof parametros.venda?.loja_id === 'string' && parametros.venda.loja_id) ||
+    null;
+
   if (aparelhosEmEstoqueAntes.length > 0 && baixados > 0) {
-    const lojaIdVenda =
-      (typeof bruto.venda.loja_id === 'string' && bruto.venda.loja_id) ||
-      (typeof parametros.venda?.loja_id === 'string' && parametros.venda.loja_id) ||
-      null;
     const clienteNomeVenda =
       (typeof bruto.venda.clienteNome === 'string' && bruto.venda.clienteNome) ||
       (typeof parametros.venda?.clienteNome === 'string' && parametros.venda.clienteNome) ||
@@ -222,7 +225,7 @@ export async function registrarVendaAtomica(
             method: 'POST',
             headers,
             body: JSON.stringify({
-              lojaId: lojaIdVenda,
+              lojaId: lojaIdVendaFinal,
               clienteNome: clienteNomeVenda,
               aparelhos: aparelhosEmEstoqueAntes,
               loteId,
@@ -237,7 +240,7 @@ export async function registrarVendaAtomica(
         const { notificarSaidaVendaGrupoEstoque } = await import('@/lib/whatsapp/notificarSaidaEstoque');
         await notificarSaidaVendaGrupoEstoque({
           supabase: supabase as unknown as SupabaseClient,
-          lojaId: lojaIdVenda,
+          lojaId: lojaIdVendaFinal,
           clienteNome: clienteNomeVenda,
           aparelhos: aparelhosEmEstoqueAntes,
           loteId,
@@ -246,6 +249,37 @@ export async function registrarVendaAtomica(
         console.warn('[Venda Atômica] Aviso ao notificar saída de venda no grupo ESTOQUE:', errNotif);
       }
     }
+  }
+
+  // Nova venda lançada pelo site (browser): dispara resumo no grupo VENDAS - SAÍDAS (ou ATACADO)
+  const vendaIdFinal = bruto.venda.id;
+  if (typeof window !== 'undefined' && !parametros.vendaId && !parametros.silenciarGrupoWhatsApp) {
+    void (async () => {
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        const authClient = (
+          supabase as unknown as {
+            auth?: { getSession?: () => Promise<{ data?: { session?: { access_token?: string } } }> };
+          }
+        ).auth;
+        if (typeof authClient?.getSession === 'function') {
+          const sess = await authClient.getSession().catch(() => null);
+          const token = sess?.data?.session?.access_token;
+          if (token) headers.Authorization = `Bearer ${token}`;
+        }
+        await fetch('/api/vendas/notificar-grupo', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            vendaId: vendaIdFinal,
+            lojaId: lojaIdVendaFinal,
+            origem: parametros.origem || 'venda',
+          }),
+        });
+      } catch {
+        // silencioso: não bloqueia nem falha a venda já gravada
+      }
+    })();
   }
 
   return {

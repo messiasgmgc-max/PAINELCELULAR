@@ -1,0 +1,183 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  classificarCanalVendaGrupo,
+  escolherGrupoAtacado,
+  formatarMensagemVendaGrupo,
+  MARCADOR_VENDA_SITE_GRUPO,
+} from './notificarVendaGrupo';
+
+describe('classificarCanalVendaGrupo', () => {
+  it('classifica venda normal de balcão/PDV como varejo', () => {
+    assert.equal(
+      classificarCanalVendaGrupo({
+        id: 'v1',
+        tipoEntrega: 'Varejo',
+        descricao: 'Venda lançada pelo vendedor - 1 item',
+      }),
+      'varejo'
+    );
+  });
+
+  it('classifica venda com tipoEntrega/descricao atacado como atacado', () => {
+    assert.equal(
+      classificarCanalVendaGrupo({
+        id: 'v2',
+        tipoEntrega: 'Atacado',
+        descricao: 'Venda de Lote',
+      }),
+      'atacado'
+    );
+
+    assert.equal(
+      classificarCanalVendaGrupo({
+        id: 'v3',
+        tipoEntrega: 'Retirada',
+        descricao: 'Saída de atacado #A1B2C3',
+      }),
+      'atacado'
+    );
+  });
+
+  it('classifica origem "atacado" como atacado mesmo sem texto na venda', () => {
+    assert.equal(classificarCanalVendaGrupo({ id: 'v4', tipoEntrega: 'Balcão' }, 'atacado'), 'atacado');
+  });
+});
+
+describe('escolherGrupoAtacado', () => {
+  it('prioriza ATACADO - SAÍDAS sobre grupos genéricos de lista de atacado', () => {
+    const grupos = [
+      { id: '1@g.us', subject: 'VENDAS - SAÍDAS' },
+      { id: '2@g.us', subject: 'ESTOQUE' },
+      { id: '3@g.us', subject: 'Lista Atacado Clientes' },
+      { id: '4@g.us', subject: '📦 ATACADO - SAÍDAS' },
+    ];
+    assert.deepEqual(escolherGrupoAtacado(grupos, 'Lucas Imports'), {
+      id: '4@g.us',
+      nome: '📦 ATACADO - SAÍDAS',
+    });
+  });
+
+  it('desempata pelo nome da loja quando há mais de um grupo de atacado', () => {
+    const grupos = [
+      { id: '1@g.us', subject: 'Atacado Outra Loja' },
+      { id: '2@g.us', subject: 'Atacado Lucas Imports' },
+    ];
+    assert.deepEqual(escolherGrupoAtacado(grupos, 'Lucas Imports'), {
+      id: '2@g.us',
+      nome: 'Atacado Lucas Imports',
+    });
+  });
+
+  it('retorna null quando não existe grupo de atacado', () => {
+    const grupos = [
+      { id: '1@g.us', subject: 'VENDAS - SAÍDAS' },
+      { id: '2@g.us', subject: 'ESTOQUE' },
+    ];
+    assert.equal(escolherGrupoAtacado(grupos, 'Lucas Imports'), null);
+  });
+});
+
+describe('formatarMensagemVendaGrupo', () => {
+  it('formata venda varejo com item, IMEI, upgrade/troca e múltiplos pagamentos', () => {
+    const msg = formatarMensagemVendaGrupo(
+      {
+        id: '11111111-2222-3333-4444-555555abcdef',
+        clienteNome: 'João Silva',
+        vendedor: 'Edgard',
+        tipoEntrega: 'Varejo',
+        origem_venda: 'Instagram',
+        valor: 5800,
+        dataPagamento: '2026-12-15T15:30:00.000Z',
+        itens: [
+          {
+            descricao: 'iPhone 15 Pro 256GB Titânio',
+            imei: '351234567890123',
+            quantidade: 1,
+            total: 5800,
+          },
+        ],
+        pagamentos: [
+          {
+            metodo: 'troca',
+            valor: 2300,
+            descricao: 'iPhone 13 128GB Preto',
+            imei: '359876543210987',
+            bateria: '87%',
+          },
+          {
+            metodo: 'pix',
+            valor: 2000,
+          },
+          {
+            metodo: 'credito',
+            valor: 1500,
+            parcelas: 6,
+          },
+        ],
+      },
+      {
+        tipo: 'varejo',
+        nomeLoja: 'Lucas Imports',
+        telefoneCliente: '(11) 99999-8888',
+      }
+    );
+
+    assert.match(msg, /🛒 \*VENDA LANÇADA NO SITE — #ABCDEF\* · LUCAS IMPORTS/);
+    assert.match(msg, /👤 \*Cliente:\* João Silva \(\(11\) 99999-8888\)/);
+    assert.match(msg, /🧑‍💼 \*Vendedor:\* Edgard/);
+    assert.match(msg, /1\. iPhone 15 Pro 256GB Titânio · IMEI 351234567890123 — R\$ 5\.800,00/);
+    assert.match(msg, /🔄 \*Upgrade \/ Troca:\* iPhone 13 128GB Preto · IMEI 359876543210987 · Bat 87% \(R\$ 2\.300,00\)/);
+    assert.match(msg, /💰 \*Total:\* R\$ 5\.800,00/);
+    assert.match(msg, /Upgrade \/ Troca \(R\$ 2\.300,00\) \+ PIX \(R\$ 2\.000,00\) \+ Cartão Crédito 6x \(R\$ 1\.500,00\)/);
+    assert.match(msg, /📍 Origem: Instagram/);
+    assert.ok(msg.includes(MARCADOR_VENDA_SITE_GRUPO));
+  });
+
+  it('formata venda atacado com múltiplos itens, fiado e saldo em aberto', () => {
+    const msg = formatarMensagemVendaGrupo(
+      {
+        id: 'aaaaaaaa-bbbb-cccc-dddd-eeee12345678',
+        clienteNome: 'CL Celulares',
+        vendedor: 'Lucas',
+        tipoEntrega: 'Atacado',
+        valor: 9400,
+        valorPago: 0,
+        saldoDevedor: 9400,
+        metodo: 'fiado',
+        status: 'pendente',
+        dataPagamento: '2026-12-15T18:00:00.000Z',
+        dataVencimento: '2026-12-22',
+        itens: [
+          {
+            modelo: 'iPhone 14',
+            capacidade: '128GB',
+            cor: 'Meia-noite',
+            quantidade: 2,
+            valor: 2700,
+            total: 5400,
+          },
+          {
+            descricao: 'iPhone 15 128GB Azul',
+            imei: '350000111222333',
+            quantidade: 1,
+            total: 4000,
+          },
+        ],
+      },
+      {
+        tipo: 'atacado',
+        nomeLoja: 'Lucas Imports',
+      }
+    );
+
+    assert.match(msg, /📦 \*VENDA ATACADO LANÇADA NO SITE — #345678\* · LUCAS IMPORTS/);
+    assert.match(msg, /👤 \*Lojista:\* CL Celulares/);
+    assert.match(msg, /1\. 2x iPhone 14 128GB Meia-noite — R\$ 5\.400,00/);
+    assert.match(msg, /2\. iPhone 15 128GB Azul · IMEI 350000111222333 — R\$ 4\.000,00/);
+    assert.match(msg, /💰 \*Total:\* R\$ 9\.400,00/);
+    assert.match(msg, /💳 \*Pagamento:\* Fiado \/ A Prazo/);
+    assert.match(msg, /⚠️ \*Saldo em aberto:\* R\$ 9\.400,00 \(venc\. 22\/12\/2026\)/);
+    assert.ok(msg.includes(MARCADOR_VENDA_SITE_GRUPO));
+  });
+});

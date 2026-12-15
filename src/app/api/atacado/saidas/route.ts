@@ -245,6 +245,17 @@ export async function POST(request: Request) {
         const eventos = [...saida.eventos, evento('preco', quem, `Fechada em R$ ${total.toFixed(2).replace('.', ',')} (${metodo === 'fiado' ? 'fica devendo' : metodo})`)];
         await supabaseAdmin.from('saidas_atacado').update({ venda_id: r.venda.id, eventos }).eq('id', id).eq('loja_id', lojaId);
         await log(lojaId, usuario, 'Saída de atacado fechada', `Saída #${numero} (${saida.lojista_nome}) virou venda de R$ ${total.toFixed(2)} [ref:vendas_${r.venda.id}]`, saida.itens, itens);
+        void import('@/lib/whatsapp/notificarVendaGrupo')
+          .then(({ notificarVendaNoGrupoWhatsApp }) =>
+            notificarVendaNoGrupoWhatsApp({
+              supabase: supabaseAdmin,
+              lojaId,
+              venda: r.venda as unknown as import('@/lib/whatsapp/notificarVendaGrupo').VendaParaNotificacaoGrupo,
+              origem: 'atacado',
+              forcarTipo: 'atacado',
+            })
+          )
+          .catch((errNotif) => console.warn('[Saída Atacado] Aviso ao notificar grupo de atacado:', errNotif));
         return NextResponse.json({ ok: true, vendaId: r.venda.id, saida: { ...pronta, situacao: 'fechada', venda_id: r.venda.id, fechada_em: agora, fechada_por: quem, eventos } });
       } catch (errVenda) {
         await supabaseAdmin.from('saidas_atacado').update({ situacao: 'aberta', fechada_em: null, fechada_por: null }).eq('id', id).eq('loja_id', lojaId);

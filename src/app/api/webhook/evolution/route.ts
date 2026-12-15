@@ -3046,7 +3046,12 @@ async function executarVarreduraNotasGrupo(params: {
     }
     if (!textoRec || textoRec.length < 15) continue;
 
-    if (/^(?:🧾\s*\*PR[ÉE]VIA|✅\s*\*NOTINHA|⚙️\s*\*Modo|🚨\s*\*Nota|🤖\s*\*(?:Automa[cç][aã]o|Fechamento|Relat[óo]rio)|🔎\s*\*Simula)/i.test(textoRec)) {
+    if (
+      /^(?:🧾\s*\*PR[ÉE]VIA|✅\s*\*NOTINHA|⚙️\s*\*Modo|🚨\s*\*Nota|🤖\s*\*(?:Automa[cç][aã]o|Fechamento|Relat[óo]rio)|🔎\s*\*Simula|🛒\s*\*VENDA\s+LAN[CÇ]ADA|📦\s*\*VENDA\s+ATACADO|📤\s*\*SA[ÍI]DA\s+DE\s+ATACADO)/i.test(
+        textoRec
+      ) ||
+      textoRec.includes('_Registrada pelo site · Painel Phone Center_')
+    ) {
       continue;
     }
 
