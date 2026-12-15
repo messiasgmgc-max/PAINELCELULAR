@@ -68,6 +68,7 @@ export default function ReciboPublicoPage() {
       cartao_credito: 'Cartão de Crédito',
       cartao_debito: 'Cartão de Débito',
       parcelado: 'Parcelado / Crediário',
+      trade_in: 'Upgrade (Troca)',
       outros: 'Outros',
     };
 

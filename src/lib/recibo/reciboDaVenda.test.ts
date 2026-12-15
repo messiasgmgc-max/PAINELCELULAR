@@ -36,6 +36,25 @@ describe('dadosReciboDaVenda', () => {
     assert.equal(s.diasGarantia, 90);
   });
   it('venda antiga sem pagamentos usa o método', () => assert.equal(formaDePagamentoDaVenda({ metodo: 'dinheiro' }), 'Dinheiro'));
+  it('inclui aparelho de upgrade, valor de entrada e volta líquida quando há pagamento trade_in', () => {
+    const r = dadosReciboDaVenda({
+      venda: {
+        ...venda,
+        valor: 5000,
+        pagamentos: [
+          { metodo: 'trade_in', valor: 2200, parcelas: 1, descricao: 'iPhone 13 128GB Preto', imei: '350000000000001' },
+          { metodo: 'pix', valor: 2800, parcelas: 1 },
+        ],
+      },
+      loja: null,
+      cliente: null,
+    });
+    assert.equal(r.pagamento.forma, 'Upgrade + PIX');
+    assert.equal(r.pagamento.valorTotal, 5000);
+    assert.equal(r.pagamento.valorEntrada, 2200);
+    assert.equal(r.pagamento.valorFinal, 2800);
+    assert.deepEqual(r.upgrades, [{ modelo: 'iPhone 13 128GB Preto', imei: '350000000000001', valor: 2200 }]);
+  });
 });
 
 describe('contatos do recibo', () => {

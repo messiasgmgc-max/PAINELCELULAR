@@ -34,6 +34,20 @@ describe('pendenciasDaVenda', () => {
   it('pago só em dinheiro não pede comprovante', () => {
     assert.deepEqual(pendenciasDaVenda(venda({ pagamentos: [{ metodo: 'dinheiro', valor: 4100 }], anexos: [{ tipo: 'termo' }] })), []);
   });
+  it('pago com upgrade e dinheiro (ou só upgrade) não pede comprovante, mas upgrade + pix pede', () => {
+    assert.deepEqual(
+      pendenciasDaVenda(venda({ pagamentos: [{ metodo: 'trade_in', valor: 2000 }, { metodo: 'dinheiro', valor: 2100 }], anexos: [{ tipo: 'termo' }] })),
+      []
+    );
+    assert.deepEqual(
+      pendenciasDaVenda(venda({ pagamentos: [{ metodo: 'trade_in', valor: 4100 }], anexos: [{ tipo: 'termo' }] })),
+      []
+    );
+    assert.deepEqual(
+      pendenciasDaVenda(venda({ pagamentos: [{ metodo: 'trade_in', valor: 2000 }, { metodo: 'pix', valor: 2100 }], anexos: [{ tipo: 'termo' }] })),
+      ['sem_comprovante']
+    );
+  });
   it('pagamento menor que o total é incompleto', () => {
     assert.deepEqual(pendenciasDaVenda(venda({ pagamentos: [{ metodo: 'pix', valor: 1000 }] })), ['pagamento_incompleto']);
   });

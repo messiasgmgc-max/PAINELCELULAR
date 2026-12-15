@@ -1,5 +1,6 @@
 import type { Aparelho, VendaItem } from '@/lib/db/types';
-import { somaPagamentos, type PagamentoPdv } from '@/lib/pdv/pagamentos';
+import { ehTroca, somaPagamentos, type PagamentoPdv } from '@/lib/pdv/pagamentos';
+import { MARCADORES } from '@/lib/pdv/cadastroRapido';
 import { totalDoItem } from './itemVenda';
 import { GARANTIA_DIAS_PADRAO, textoGarantiaPadrao } from './garantia';
 
@@ -34,13 +35,39 @@ const CATEGORIAS = Object.keys(ROTULO_CATEGORIA) as CategoriaItem[];
 
 export type ItemVendaSimples = VendaItem & { categoria: CategoriaItem };
 
-export type TipoAnexo = 'termo' | 'comprovante';
+export type TipoAnexo = 'termo' | 'comprovante' | 'upgrade';
 
 export interface AnexoVenda {
   tipo: TipoAnexo;
   caminho: string;
   enviado_por?: string | null;
   em: string;
+}
+
+export interface UpgradeVendaSimples {
+  modelo: string;
+  marca?: string;
+  capacidade?: string;
+  cor?: string;
+  imei?: string;
+  bateria?: string;
+  observacoes?: string;
+  entrarNoEstoque?: boolean;
+}
+
+export function inferirMarcaUpgrade(modelo: string, marca?: string): string | null {
+  const m = String(marca || '').trim();
+  if (m) return m;
+  const mod = String(modelo || '').trim();
+  if (/iphone|ipad|apple|macbook|airpods|watch/i.test(mod)) return 'Apple';
+  if (/samsung|galaxy/i.test(mod)) return 'Samsung';
+  if (/xiaomi|redmi|poco/i.test(mod)) return 'Xiaomi';
+  if (/motorola|moto\s/i.test(mod)) return 'Motorola';
+  return null;
+}
+
+export function descricaoDoUpgrade(u: Pick<UpgradeVendaSimples, 'modelo' | 'capacidade' | 'cor'>): string {
+  return [u.modelo, u.capacidade, u.cor].map((p) => String(p || '').trim()).filter(Boolean).join(' ');
 }
 
 function dinheiro(valor: unknown): number {
@@ -128,6 +155,7 @@ export interface EntradaVendaSimples {
   pagamentos: PagamentoPdv[];
   lojaId: string | null;
   origemVenda?: OrigemVenda | null;
+  upgrade?: UpgradeVendaSimples | null;
   garantiaDias?: number;
   agora?: Date;
 }
@@ -143,20 +171,83 @@ export function validarVendaSimples(e: EntradaVendaSimples): string | null {
   if (total <= 0) return 'A venda está com valor zerado. Confira os preços.';
   const pago = somaPagamentos(e.pagamentos);
   if (pago > total + 0.009) return 'O valor recebido passa do total da venda. Ajuste as formas de pagamento.';
+  const temUpgrade = e.pagamentos.some(ehTroca);
+  if (temUpgrade) {
+    if (!e.upgrade?.modelo?.trim()) return 'Informe o modelo do aparelho que entrou no upgrade.';
+    const bateria = String(e.upgrade.bateria || '').replace(/\D/g, '');
+    if (bateria && (Number(bateria) < 1 || Number(bateria) > 100)) {
+      return 'A bateria do aparelho do upgrade vai de 1 a 100%.';
+    }
+  }
   return null;
 }
 
 /** Registro da venda no mesmo formato que o PDV grava, mais a categoria em cada item. */
-export function montarVendaSimples(e: EntradaVendaSimples): { venda: Record<string, unknown>; aparelhoIds: string[] } {
+export function montarVendaSimples(e: EntradaVendaSimples): {
+  venda: Record<string, unknown>;
+  aparelhoIds: string[];
+  tradeIn: Record<string, unknown> | null;
+} {
   const valor = totalDosItens(e.itens);
   const custo = dinheiro(e.itens.reduce((t, i) => t + (Number(i.valorInterno) || 0) * i.quantidade, 0));
   const lucro = dinheiro(valor - custo);
+  const temUpgrade = e.pagamentos.some(ehTroca);
+  const descUpgrade = temUpgrade && e.upgrade?.modelo?.trim() ? descricaoDoUpgrade(e.upgrade) : '';
+  const imeiUpgrade = temUpgrade ? String(e.upgrade?.imei || '').trim() : '';
+  const bateriaUpgrade = temUpgrade ? String(e.upgrade?.bateria || '').replace(/\D/g, '') : '';
+  const obsUpgrade = temUpgrade ? String(e.upgrade?.observacoes || '').trim() : '';
+
   const pagamentos = e.pagamentos
-    .filter((p) => Number(p.valor) > 0)
-    .map((p) => ({ id: p.id, metodo: p.metodo, valor: dinheiro(p.valor), parcelas: Math.max(1, Number(p.parcelas) || 1) }));
+    .filter((p) => Number(p.valor) > 0 || (ehTroca(p) && Boolean(descUpgrade)))
+    .map((p) => {
+      const base = {
+        id: p.id,
+        metodo: p.metodo,
+        valor: dinheiro(p.valor),
+        parcelas: ehTroca(p) ? 1 : Math.max(1, Number(p.parcelas) || 1),
+      };
+      if (ehTroca(p) && descUpgrade) {
+        return {
+          ...base,
+          descricao: descUpgrade,
+          ...(imeiUpgrade ? { imei: imeiUpgrade } : {}),
+          ...(bateriaUpgrade ? { bateria: `${bateriaUpgrade}%` } : {}),
+          ...(obsUpgrade ? { observacao: obsUpgrade } : {}),
+        };
+      }
+      return base;
+    });
   const pago = somaPagamentos(pagamentos);
   const aparelhoIds = [...new Set(e.itens.map((i) => i.aparelhoId).filter((id): id is string => Boolean(id)))];
   const origemVenda = origemVendaValida(e.origemVenda);
+  const valorUpgrade = dinheiro(pagamentos.filter(ehTroca).reduce((t, p) => t + p.valor, 0));
+  const descricaoUpgrade = descUpgrade
+    ? ` | Upgrade: ${descUpgrade}${imeiUpgrade ? ` (IMEI: ${imeiUpgrade})` : ''}${valorUpgrade > 0 ? ` (Avaliado em R$ ${valorUpgrade.toFixed(2).replace('.', ',')})` : ''}`
+    : '';
+
+  const tradeIn: Record<string, unknown> | null =
+    temUpgrade && e.upgrade && e.upgrade.modelo.trim() && e.upgrade.entrarNoEstoque !== false
+      ? {
+          marca: inferirMarcaUpgrade(e.upgrade.modelo, e.upgrade.marca),
+          modelo: e.upgrade.modelo.trim(),
+          capacidade: String(e.upgrade.capacidade || '').trim() || null,
+          cor: String(e.upgrade.cor || '').trim() || null,
+          imei: imeiUpgrade || null,
+          saude_bateria: bateriaUpgrade ? `${bateriaUpgrade}%` : null,
+          condicao: 'seminovo',
+          custo: valorUpgrade,
+          preco: valorUpgrade > 0 ? Math.round(valorUpgrade * 1.3) : 0,
+          precoAtacado: valorUpgrade > 0 ? Math.round(valorUpgrade * 1.15) : 0,
+          preco_atacado: valorUpgrade > 0 ? Math.round(valorUpgrade * 1.15) : 0,
+          observacoes: [
+            `Recebido como upgrade (troca) de ${e.clienteNome.trim() || 'cliente'}`,
+            obsUpgrade,
+            valorUpgrade > 0 ? '' : MARCADORES.custoPendente,
+          ]
+            .filter(Boolean)
+            .join(' | '),
+        }
+      : null;
 
   return {
     venda: {
@@ -171,8 +262,8 @@ export function montarVendaSimples(e: EntradaVendaSimples): { venda: Record<stri
       percentualLucro: valor > 0 ? (lucro / valor) * 100 : 0,
       dataPagamento: (e.agora || new Date()).toISOString(),
       status: pago + 0.009 >= valor ? 'pago' : 'pendente',
-      metodo: pagamentos[0]?.metodo || 'dinheiro',
-      descricao: `Venda lançada pelo vendedor - ${e.itens.length} ${e.itens.length === 1 ? 'item' : 'itens'}`,
+      metodo: pagamentos.find((p) => !ehTroca(p))?.metodo || pagamentos[0]?.metodo || 'dinheiro',
+      descricao: `Venda lançada pelo vendedor - ${e.itens.length} ${e.itens.length === 1 ? 'item' : 'itens'}${descricaoUpgrade}`,
       garantia: textoGarantiaPadrao(e.garantiaDias),
       descontoTotal: 0,
       pagamentos,
@@ -180,6 +271,7 @@ export function montarVendaSimples(e: EntradaVendaSimples): { venda: Record<stri
       loja_id: e.lojaId,
     },
     aparelhoIds,
+    tradeIn,
   };
 }
 

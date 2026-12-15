@@ -106,9 +106,9 @@ export function pendenciasDaVenda(venda: VendaFechamento): Pendencia[] {
   // O termo só existe para celular; acessório e serviço não têm garantia assinada.
   const temCelular = lista<Item>(venda.itens).some((i) => categoriaDoItem(i) === 'aparelho');
   if (temCelular && !temAnexo(venda, 'termo')) pendencias.push('sem_termo');
-  // Venda paga só em dinheiro não tem comprovante para fotografar.
-  const soDinheiro = formas.length > 0 && formas.every((f) => f.forma === 'dinheiro');
-  if (!soDinheiro && !temAnexo(venda, 'comprovante')) pendencias.push('sem_comprovante');
+  // Venda paga só em dinheiro e/ou upgrade (troca) não tem comprovante bancário para fotografar.
+  const semComprovante = formas.length > 0 && formas.every((f) => f.forma === 'dinheiro' || f.forma === 'trade_in');
+  if (!semComprovante && !temAnexo(venda, 'comprovante')) pendencias.push('sem_comprovante');
   if (status === 'pendente' || status === 'parcial' || (lista(venda.pagamentos).length > 0 && recebido + 0.009 < numero(venda.valor))) {
     pendencias.push('pagamento_incompleto');
   }

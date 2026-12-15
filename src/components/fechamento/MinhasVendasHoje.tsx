@@ -2,16 +2,17 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Ban, Camera, Check, FileText, Pencil, Send, Undo2 } from 'lucide-react';
+import { Ban, Camera, Check, FileText, Image as ImageIcon, Pencil, Send, Undo2 } from 'lucide-react';
 import { GlassCard } from '@/components/GlassCard';
 import { formatarReais } from '@/lib/dashboard/resumo';
+import { ehTroca } from '@/lib/pdv/pagamentos';
 import { ROTULO_PENDENCIA, pedidoDeCancelamento, type Pendencia } from '@/lib/fechamento/regras';
 import { ROTULO_ORIGEM_VENDA, origemVendaValida, type TipoAnexo } from '@/lib/vendas/vendaSimples';
 import { vendaCancelada } from '@/lib/vendas/situacao';
-import { Vazio } from '@/components/contador/comum';
+import { Vazio, erroTexto } from '@/components/contador/comum';
 import { enviarFoto, enviarRecibo } from '@/components/vendas/LancarVenda';
 import { EditarVenda } from '@/components/vendas/EditarVenda';
-import { horaDaVenda, numeroDaVenda, pedir, type VendaComPendencias } from './comum';
+import { abrirFotos, horaDaVenda, numeroDaVenda, pedir, type VendaComPendencias } from './comum';
 
 const FOTO_DA_PENDENCIA: Partial<Record<Pendencia, TipoAnexo>> = { sem_termo: 'termo', sem_comprovante: 'comprovante' };
 const ACAO = 'text-[11px] font-semibold px-2 py-1 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:border-cyan-500/50 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50';
@@ -47,6 +48,15 @@ export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; 
     else {
       toast.success('Foto guardada.');
       carregar();
+    }
+  };
+
+  const verFotos = async (vendaId: string) => {
+    try {
+      const abertas = await abrirFotos(vendaId);
+      if (abertas === 0) toast.info('Essa venda não tem foto guardada.');
+    } catch (err) {
+      toast.error(erroTexto(err));
     }
   };
 
@@ -108,6 +118,10 @@ export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; 
             const pedido = pedidoDeCancelamento(v);
             const pendencias = v.pendencias.filter((p) => p !== 'cancelamento_pedido');
             const origem = origemVendaValida(v.origem_venda);
+            const temUpgrade = Array.isArray(v.pagamentos) && v.pagamentos.some((p) => ehTroca(p as { metodo?: unknown }));
+            const anexos = Array.isArray(v.anexos) ? (v.anexos as Array<{ tipo?: unknown; caminho?: unknown }>) : [];
+            const temFoto = anexos.some((a) => Boolean(a?.caminho));
+            const temFotoUpgrade = anexos.some((a) => a?.tipo === 'upgrade' && Boolean(a?.caminho));
             return (
               <li key={v.id} className="py-3 space-y-2">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
@@ -162,6 +176,25 @@ export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; 
                   <button className={ACAO} onClick={() => setEditando(v.id)}>
                     <Pencil className="w-3 h-3" /> Editar
                   </button>
+                  {temUpgrade && !temFotoUpgrade && (
+                    <label className={ACAO}>
+                      <Camera className="w-3 h-3" /> Foto do upgrade
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        onChange={(e) => {
+                          void mandar(v.id, 'upgrade', e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  )}
+                  {temFoto && (
+                    <button className={ACAO} onClick={() => verFotos(v.id)}>
+                      <ImageIcon className="w-3 h-3" /> Fotos
+                    </button>
+                  )}
                   <a className={ACAO} href={`/recibo/${v.id}`} target="_blank" rel="noreferrer">
                     <FileText className="w-3 h-3" /> Abrir recibo
                   </a>

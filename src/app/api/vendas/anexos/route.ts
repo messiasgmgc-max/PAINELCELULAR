@@ -8,7 +8,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
- * Fotos de uma venda: termo de garantia assinado e comprovante de pagamento.
+ * Fotos de uma venda: termo de garantia assinado, comprovante de pagamento e foto do aparelho de upgrade.
  * Ficam no bucket privado `vendas-anexos`; o painel só recebe links assinados de 1 hora.
  */
 
@@ -77,7 +77,9 @@ export async function POST(request: Request) {
 
     if (!lojaId) return erro('Seu usuário não está ligado a nenhuma loja.', 403);
     if (!UUID.test(vendaId)) return erro('Venda inválida.');
-    if (tipo !== 'termo' && tipo !== 'comprovante') return erro('Diga se a foto é do termo ou do comprovante.');
+    if (tipo !== 'termo' && tipo !== 'comprovante' && tipo !== 'upgrade') {
+      return erro('Diga se a foto é do termo, do comprovante ou do upgrade.');
+    }
     if (!(arquivo instanceof File) || arquivo.size === 0) return erro('Nenhuma foto enviada.');
     if (arquivo.size > TAMANHO_MAXIMO_ANEXO) return erro('A foto passa de 8 MB. Tire outra com menos qualidade.');
     const extensao = extensaoDoAnexo(arquivo.type);

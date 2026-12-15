@@ -13,6 +13,7 @@ const ROTULO_FORMA: Record<string, string> = {
   boleto: 'Boleto',
   crediario: 'Crediário',
   troca: 'Troca',
+  trade_in: 'Upgrade',
 };
 
 type Linha = Record<string, unknown>;
@@ -69,6 +70,19 @@ export function dadosReciboDaVenda(e: {
   const valor = numero(venda.valor) || itens.reduce((t, i) => t + i.valor, 0);
   const primeiro = itens[0] || { modelo: 'Produto', valor };
   const dias = Math.round(numero(loja?.garantia_dias) || numero(loja?.dias_garantia));
+  const pagamentosLista = Array.isArray(venda.pagamentos) ? (venda.pagamentos as Linha[]) : [];
+  const upgrades = pagamentosLista
+    .filter((p) => String(p.metodo || '') === 'trade_in')
+    .map((p) => ({
+      modelo: texto(p.descricao) || texto(p.observacao) || 'Aparelho na troca',
+      imei: texto(p.imei),
+      valor: numero(p.valor) > 0 ? numero(p.valor) : null,
+    }));
+  const valorEntrada =
+    Math.round(
+      pagamentosLista.filter((p) => String(p.metodo || '') === 'trade_in').reduce((t, p) => t + Math.max(0, numero(p.valor)), 0) * 100
+    ) / 100;
+  const valorFinal = Math.max(0, Math.round((valor - valorEntrada) * 100) / 100);
 
   return {
     vendaId: id,
@@ -91,7 +105,8 @@ export function dadosReciboDaVenda(e: {
     },
     aparelho: { modelo: primeiro.modelo, imei: primeiro.imei ?? null, valor: primeiro.valor },
     itens,
-    pagamento: { forma: formaDePagamentoDaVenda(venda), valorTotal: valor, valorEntrada: 0, valorFinal: valor },
+    ...(upgrades.length > 0 ? { upgrades } : {}),
+    pagamento: { forma: formaDePagamentoDaVenda(venda), valorTotal: valor, valorEntrada, valorFinal },
     diasGarantia: dias > 0 ? dias : 90,
     vendedor: texto(venda.vendedor),
     linkRecibo: e.linkRecibo || null,

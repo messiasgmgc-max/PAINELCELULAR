@@ -100,11 +100,25 @@ describe('validarVendaSimples', () => {
   it('recusa pagamento maior que o total', () => {
     assert.match(validarVendaSimples(entrada({ pagamentos: [{ id: 'p', metodo: 'pix', valor: 5000, parcelas: 1 }] })) || '', /passa do total/);
   });
+  it('exige modelo e valida bateria quando há pagamento upgrade', () => {
+    assert.match(
+      validarVendaSimples(entrada({ pagamentos: [{ id: 't', metodo: 'trade_in', valor: 2000, parcelas: 1 }, { id: 'p', metodo: 'pix', valor: 2100, parcelas: 1 }], upgrade: null })) || '',
+      /modelo do aparelho/i
+    );
+    assert.match(
+      validarVendaSimples(entrada({ pagamentos: [{ id: 't', metodo: 'trade_in', valor: 2000, parcelas: 1 }], upgrade: { modelo: 'iPhone 13', bateria: '120' } })) || '',
+      /1 a 100/
+    );
+    assert.equal(
+      validarVendaSimples(entrada({ pagamentos: [{ id: 't', metodo: 'trade_in', valor: 0, parcelas: 1 }, { id: 'p', metodo: 'pix', valor: 4100, parcelas: 1 }], upgrade: { modelo: 'iPhone 13', bateria: '88' } })),
+      null
+    );
+  });
 });
 
 describe('montarVendaSimples', () => {
   it('soma valor, custo e lucro e lista cada aparelho uma vez', () => {
-    const { venda, aparelhoIds } = montarVendaSimples(entrada());
+    const { venda, aparelhoIds, tradeIn } = montarVendaSimples(entrada());
     assert.equal(venda.valor, 4100);
     assert.equal(venda.custo, 3020);
     assert.equal(venda.lucro, 1080);
@@ -114,6 +128,7 @@ describe('montarVendaSimples', () => {
     assert.equal(venda.vendedor, 'Lucas');
     assert.equal(venda.origem_venda, 'organico');
     assert.deepEqual(aparelhoIds, ['a1', 'a2']);
+    assert.equal(tradeIn, null);
   });
   it('grava trafego_pago quando escolhido', () => {
     const { venda } = montarVendaSimples(entrada({ origemVenda: 'trafego_pago' }));
@@ -131,6 +146,68 @@ describe('montarVendaSimples', () => {
     assert.equal(venda.status, 'pendente');
     assert.deepEqual(venda.pagamentos, [{ id: 'p2', metodo: 'cartao_credito', valor: 1000, parcelas: 3 }]);
     assert.equal(venda.metodo, 'cartao_credito');
+  });
+  it('grava dados do upgrade em pagamentos, descricao e payload tradeIn para o estoque', () => {
+    const { venda, tradeIn } = montarVendaSimples(
+      entrada({
+        pagamentos: [
+          { id: 't1', metodo: 'trade_in', valor: 2000, parcelas: 1 },
+          { id: 'p1', metodo: 'pix', valor: 2100, parcelas: 1 },
+        ],
+        upgrade: {
+          modelo: 'iPhone 13 Pro',
+          capacidade: '128GB',
+          cor: 'Grafite',
+          imei: '351111222233334',
+          bateria: '88',
+          observacoes: 'Sem riscos',
+          entrarNoEstoque: true,
+        },
+      })
+    );
+    assert.equal(venda.metodo, 'pix');
+    assert.equal(venda.status, 'pago');
+    assert.match(String(venda.descricao), /Upgrade: iPhone 13 Pro 128GB Grafite \(IMEI: 351111222233334\) \(Avaliado em R\$ 2000,00\)/);
+    assert.deepEqual(venda.pagamentos, [
+      {
+        id: 't1',
+        metodo: 'trade_in',
+        valor: 2000,
+        parcelas: 1,
+        descricao: 'iPhone 13 Pro 128GB Grafite',
+        imei: '351111222233334',
+        bateria: '88%',
+        observacao: 'Sem riscos',
+      },
+      { id: 'p1', metodo: 'pix', valor: 2100, parcelas: 1 },
+    ]);
+    assert.equal(tradeIn?.marca, 'Apple');
+    assert.equal(tradeIn?.modelo, 'iPhone 13 Pro');
+    assert.equal(tradeIn?.custo, 2000);
+    assert.equal(tradeIn?.preco, 2600);
+    assert.equal(tradeIn?.saude_bateria, '88%');
+  });
+  it('respeita entrarNoEstoque=false e aceita upgrade com valor 0 marcando CUSTO_PENDENTE quando entra', () => {
+    const semEstoque = montarVendaSimples(
+      entrada({
+        pagamentos: [{ id: 't1', metodo: 'trade_in', valor: 1500, parcelas: 1 }],
+        upgrade: { modelo: 'Galaxy S23', entrarNoEstoque: false },
+      })
+    );
+    assert.equal(semEstoque.tradeIn, null);
+
+    const custoZero = montarVendaSimples(
+      entrada({
+        pagamentos: [
+          { id: 't1', metodo: 'trade_in', valor: 0, parcelas: 1 },
+          { id: 'p1', metodo: 'pix', valor: 4100, parcelas: 1 },
+        ],
+        upgrade: { modelo: 'iPhone 12', entrarNoEstoque: true },
+      })
+    );
+    assert.equal((custoZero.venda.pagamentos as Array<{ metodo: string }>).length, 2);
+    assert.equal(custoZero.tradeIn?.custo, 0);
+    assert.match(String(custoZero.tradeIn?.observacoes), /CUSTO_PENDENTE/);
   });
 });
 
@@ -172,5 +249,6 @@ describe('anexos', () => {
     assert.equal(extensaoDoAnexo('image/jpeg'), 'jpg');
     assert.equal(extensaoDoAnexo('application/zip'), null);
     assert.equal(caminhoDoAnexo('loja', 'venda', 'termo', 'jpg', new Date(1000)), 'loja/venda/termo-1000.jpg');
+    assert.equal(caminhoDoAnexo('loja', 'venda', 'upgrade', 'jpg', new Date(2000)), 'loja/venda/upgrade-2000.jpg');
   });
 });
