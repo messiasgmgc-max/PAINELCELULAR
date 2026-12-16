@@ -318,34 +318,36 @@ const mirrorCache = new Map<string, { url: string | null; expiraEm: number }>();
  */
 export async function espelharWebhookEvolutionParaCrm(
   instanceName: string,
-  rawBody: string
+  rawBody: string, lojaId?: string
 ): Promise<void> {
   const inst = String(instanceName || '').trim();
   if (!inst || !rawBody) return;
 
   const agora = Date.now();
   let targetUrl: string | null = null;
-  const cached = mirrorCache.get(inst);
+  const cacheKey = JSON.stringify([inst, lojaId]);
+  const cached = mirrorCache.get(cacheKey);
 
   if (cached && cached.expiraEm > agora) {
     targetUrl = cached.url;
   } else {
     try {
-      const { data } = await supabaseAdmin
+      const consulta = supabaseAdmin
         .from('crm_loja_configs')
         .select('crm_api_url, espelhar_webhook_crm, crm_ativo')
         .eq('evolution_instance_name', inst)
         .eq('espelhar_webhook_crm', true)
-        .eq('crm_ativo', true)
-        .limit(1)
+        .eq('crm_ativo', true);
+      if (lojaId) consulta.eq('loja_id', lojaId);
+      const { data } = await consulta
         .maybeSingle();
 
       if (data?.crm_api_url) {
         targetUrl = `${String(data.crm_api_url).replace(/\/+$/, '')}/webhooks/whatsapp/evolution`;
       }
-      mirrorCache.set(inst, { url: targetUrl, expiraEm: agora + 60_000 });
+      mirrorCache.set(cacheKey, { url: targetUrl, expiraEm: agora + 60_000 });
     } catch {
-      mirrorCache.set(inst, { url: null, expiraEm: agora + 30_000 });
+      mirrorCache.set(cacheKey, { url: null, expiraEm: agora + 30_000 });
       return;
     }
   }

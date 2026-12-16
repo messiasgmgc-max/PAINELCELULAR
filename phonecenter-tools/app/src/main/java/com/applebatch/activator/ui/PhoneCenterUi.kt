@@ -92,33 +92,6 @@ private fun formatBrl(value: Double): String {
     }.getOrElse { "R$ ${"%.2f".format(value)}" }
 }
 
-private fun parseQrPayload(raw: String): Pair<String?, String> {
-    val trimmed = raw.trim()
-    // Suporta JSON {"token":"...", "baseUrl":"..."}
-    if (trimmed.startsWith("{")) {
-        val obj = runCatching { Json.parseToJsonElement(trimmed).jsonObject }.getOrNull()
-        if (obj != null) {
-            val tok = obj["token"]?.jsonPrimitive?.contentOrNull
-                ?: obj["apiKey"]?.jsonPrimitive?.contentOrNull
-                ?: obj["key"]?.jsonPrimitive?.contentOrNull
-            val url = obj["baseUrl"]?.jsonPrimitive?.contentOrNull
-                ?: obj["url"]?.jsonPrimitive?.contentOrNull
-            if (!tok.isNullOrBlank()) return url to tok
-        }
-    }
-    // Suporta URL com ?token=...
-    if (trimmed.contains("token=")) {
-        val tok = trimmed.substringAfter("token=").substringBefore("&").trim()
-        val url = if (trimmed.startsWith("http")) trimmed.substringBefore("/api").substringBefore("?") else null
-        if (tok.isNotBlank()) return url to tok
-    }
-    return null to trimmed
-}
-
-// ============================================================================
-// 1. MODAL "CONECTAR AO PHONE CENTER" (1 passo: URL + Token / QR Code)
-// ============================================================================
-
 @Composable
 fun PhoneCenterConnectModal(viewModel: DashboardViewModel) {
     val c = LocalThreeUColors.current
@@ -127,36 +100,9 @@ fun PhoneCenterConnectModal(viewModel: DashboardViewModel) {
     val busy by viewModel.phoneCenterConnectBusy.collectAsStateWithLifecycle()
     val error by viewModel.phoneCenterConnectError.collectAsStateWithLifecycle()
 
-    var baseUrl by remember(config.baseUrl) {
-        mutableStateOf(config.baseUrl.ifBlank { PhoneCenterConfig.DEFAULT_BASE_URL })
-    }
-    var token by remember(config.token) { mutableStateOf(config.token) }
-    var showToken by remember { mutableStateOf(false) }
-
-    fun launchQrScanner() {
-        runCatching {
-            val options = GmsBarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                .enableAutoZoom()
-                .build()
-            GmsBarcodeScanning.getClient(context, options)
-                .startScan()
-                .addOnSuccessListener { barcode ->
-                    val raw = barcode.rawValue.orEmpty()
-                    if (raw.isNotBlank()) {
-                        val (qrUrl, qrTok) = parseQrPayload(raw)
-                        if (!qrUrl.isNullOrBlank()) baseUrl = qrUrl
-                        token = qrTok
-                        viewModel.showBanner("QR Code lido! Clique em 'Conectar e testar'.")
-                    }
-                }
-                .addOnFailureListener { err ->
-                    viewModel.showBanner("Leitor QR indisponível (${err.message}). Cole o token manualmente.")
-                }
-        }.onFailure { err ->
-            viewModel.showBanner("Erro ao abrir leitor QR: ${err.message}")
-        }
-    }
+    var email by remember { mutableStateOf("") }
+    var senha by remember { mutableStateOf("") }
+    var visivel by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = { if (!busy) viewModel.closePhoneCenterModal() },
@@ -195,55 +141,23 @@ fun PhoneCenterConnectModal(viewModel: DashboardViewModel) {
                     }
                 }
 
+                Text("Use a conta da sua loja no painel. Ao expirar a sessão, entre novamente.", color = c.textSecondary)
                 OutlinedTextField(
-                    value = baseUrl,
-                    onValueChange = { baseUrl = it },
-                    label = { Text("URL Base do Phone Center") },
-                    placeholder = { Text(PhoneCenterConfig.DEFAULT_BASE_URL) },
-                    singleLine = true,
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth()
+                    value = email, onValueChange = { email = it },
+                    label = { Text("E-mail da conta") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    enabled = !busy, modifier = Modifier.fillMaxWidth()
                 )
-
                 OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it },
-                    label = { Text("Token da Loja (API Key)") },
-                    placeholder = { Text("Cole o token ou escaneie o QR Code") },
-                    singleLine = true,
-                    enabled = !busy,
-                    visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        Row {
-                            IconButton(onClick = { showToken = !showToken }) {
-                                Icon(if (showToken) Icons.Default.VisibilityOff else Icons.Default.Visibility, null)
-                            }
-                            IconButton(onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val clip = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
-                                if (clip.isNotBlank()) {
-                                    val (clipUrl, clipTok) = parseQrPayload(clip)
-                                    if (!clipUrl.isNullOrBlank()) baseUrl = clipUrl
-                                    token = clipTok
-                                }
-                            }) {
-                                Icon(Icons.Default.ContentPaste, contentDescription = "Colar token")
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
+                    value = senha, onValueChange = { senha = it },
+                    label = { Text("Senha") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    visualTransformation = if (visivel) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = { IconButton(onClick = { visivel = !visivel }) {
+                        Icon(if (visivel) Icons.Default.VisibilityOff else Icons.Default.Visibility, "Mostrar ou ocultar senha")
+                    } },
+                    enabled = !busy, modifier = Modifier.fillMaxWidth()
                 )
-
-                OutlinedButton(
-                    onClick = { launchQrScanner() },
-                    enabled = !busy,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.QrCodeScanner, null, tint = c.accentBlue, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Escanear QR Code da Loja", color = c.accentBlue, fontWeight = FontWeight.Bold)
-                }
 
                 if (!error.isNullOrBlank()) {
                     Surface(
@@ -258,8 +172,8 @@ fun PhoneCenterConnectModal(viewModel: DashboardViewModel) {
         },
         confirmButton = {
             Button(
-                onClick = { viewModel.connectPhoneCenter(baseUrl, token) },
-                enabled = !busy && token.isNotBlank(),
+                onClick = { viewModel.connectPhoneCenter(email.trim(), senha); senha = "" },
+                enabled = !busy && email.isNotBlank() && senha.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = c.verifyGreen, contentColor = Color.White),
                 shape = RoundedCornerShape(8.dp)
             ) {
@@ -268,7 +182,7 @@ fun PhoneCenterConnectModal(viewModel: DashboardViewModel) {
                     Spacer(Modifier.width(8.dp))
                     Text("Validando...")
                 } else {
-                    Text("Conectar e testar", fontWeight = FontWeight.Bold)
+                    Text("Entrar", fontWeight = FontWeight.Bold)
                 }
             }
         },
@@ -351,7 +265,7 @@ fun PhoneCenterDeviceStockCard(
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text("ERP Phone Center não conectado", color = c.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text("Conecte com o token da loja para checar IMEI no estoque e enviar em 1 clique.", color = c.textSecondary, fontSize = 11.sp)
+                        Text("Entre com e-mail e senha para checar IMEI no estoque e enviar em 1 clique.", color = c.textSecondary, fontSize = 11.sp)
                     }
                 }
                 Button(
@@ -877,8 +791,8 @@ fun PhoneCenterWorkspaceView(
                             fontSize = 16.sp
                         )
                         Text(
-                            text = if (config.isReady) "${config.cleanBaseUrl} • Token protegido via Android Keystore"
-                            else "Conecte com o token da loja (ou QR Code) para consulta automática de IMEI e envio em 1 clique.",
+                            text = if (config.isReady) "${config.cleanBaseUrl} • Sessão protegida"
+                            else "Entre com e-mail e senha para consulta automática de IMEI e envio em 1 clique.",
                             color = c.textSecondary,
                             fontSize = 11.5.sp
                         )

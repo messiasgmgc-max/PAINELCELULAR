@@ -246,6 +246,7 @@ export default function AssinarPage({ botoesFixos = true }: AssinarPageProps = {
           </div>
 
           <div className="flex items-center gap-2">
+            <Link href="/download" className="px-2 text-xs font-semibold text-slate-300 hover:text-white">Baixar</Link>
             <Link
               href="/comparar"
               className="hidden sm:inline text-xs font-semibold text-slate-300 hover:text-white px-2.5 py-2 rounded-xl transition"

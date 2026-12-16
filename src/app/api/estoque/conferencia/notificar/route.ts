@@ -2,12 +2,11 @@ import { NextResponse } from 'next/server';
 import { exigirAcesso } from '@/lib/auth/servidor';
 import { supabaseAdmin } from '@/integrations/supabase/server';
 import {
-  buscarGrupoWhatsAppPorNome,
   enviarTextoWhatsApp,
   formatarTelefoneWhatsApp,
 } from '@/lib/whatsappService';
 
-const TELEFONE_DONO_FALLBACK = '5531993586377';
+import { grupoDaLoja } from '@/lib/whatsapp/gruposLoja';
 
 export async function POST(request: Request) {
   try {
@@ -25,7 +24,7 @@ export async function POST(request: Request) {
       );
     }
 
-    let pvDestino = TELEFONE_DONO_FALLBACK;
+    let pvDestino = '';
     if (lojaId) {
       const { data: loja } = await supabaseAdmin
         .from('lojas')
@@ -42,7 +41,7 @@ export async function POST(request: Request) {
 
     const [pvResultado, grupoEstoqueJid] = await Promise.all([
       enviarTextoWhatsApp({ lojaId: lojaId || null, telefone: pvDestino, texto }),
-      buscarGrupoWhatsAppPorNome(lojaId || null, 'ESTOQUE'),
+      grupoDaLoja(lojaId, 'estoque').then(g => g?.jid),
     ]);
 
     let grupoResultado: { jid: string; success: boolean; error?: string } | null = null;

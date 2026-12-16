@@ -1,13 +1,11 @@
+import { grupoDaLoja } from './gruposLoja';
 import { rotuloCondicao } from './condicao';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { escolherGrupoVendasSaidas } from '@/app/api/webhook/evolution/auditoriaVendaAuto';
 import { ehNomeDeGrupoDeAtacado } from '@/lib/atacado/saidaPeloGrupo';
 import { isVendaAtacado } from '@/lib/vendas/pendencias';
 import {
-  buscarGrupoWhatsAppPorNomes,
   enviarMidiaWhatsApp,
   enviarTextoWhatsApp,
-  listarGruposWhatsAppInstancia,
 } from '@/lib/whatsappService';
 
 export type TipoGrupoVenda = 'varejo' | 'atacado';
@@ -457,27 +455,8 @@ export async function resolverGrupoDestinoVenda(
   tipo: TipoGrupoVenda,
   nomeLoja?: string | null
 ): Promise<{ id: string; nome: string } | null> {
-  const { grupos } = await listarGruposWhatsAppInstancia(lojaId);
-
-  if (tipo === 'atacado') {
-    const escolhido = escolherGrupoAtacado(grupos, nomeLoja);
-    if (escolhido) return escolhido;
-    const jidFallback = await buscarGrupoWhatsAppPorNomes(
-      lojaId,
-      ['ATACADO - SAÍDAS', 'ATACADO - SAIDAS', 'ATACADO'],
-      { permitirMatchParcial: true }
-    );
-    return jidFallback ? { id: jidFallback, nome: 'ATACADO' } : null;
-  }
-
-  const escolhido = escolherGrupoVendasSaidas(grupos, nomeLoja);
-  if (escolhido) return escolhido;
-  const jidFallback = await buscarGrupoWhatsAppPorNomes(
-    lojaId,
-    ['VENDAS - SAÍDAS', 'VENDAS - SAIDAS', 'VENDAS SAIDAS'],
-    { permitirMatchParcial: true }
-  );
-  return jidFallback ? { id: jidFallback, nome: 'VENDAS - SAÍDAS' } : null;
+  const grupo = await grupoDaLoja(lojaId, tipo === 'atacado' ? 'atacado' : 'vendas');
+  return grupo ? { id: grupo.jid, nome: grupo.nome } : null;
 }
 
 export interface ParamsNotificarVendaGrupo {

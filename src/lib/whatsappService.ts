@@ -1,3 +1,4 @@
+import { vinculoGrupo } from './whatsapp/gruposLoja';
 import { supabaseAdmin } from '@/integrations/supabase/server';
 import { sanitizarTextoWhatsApp } from './whatsappFormatting';
 
@@ -76,7 +77,7 @@ export function formatarTelefoneWhatsApp(numeroRaw: string): string {
 export async function getEvolutionConfig(lojaId?: string | null): Promise<EvolutionConfig> {
   const evolutionUrl = getCleanEvolutionUrl();
   const apiKey = (process.env.EVOLUTION_API_KEY || '806DF49FA0E9-4088-B016-1CB736FAF449').trim();
-  let instanceName = (process.env.EVOLUTION_INSTANCE_NAME || 'lucasimports').trim();
+  let instanceName = (process.env.EVOLUTION_SHARED_INSTANCE || '').trim();
 
   if (lojaId) {
     try {
@@ -87,7 +88,7 @@ export async function getEvolutionConfig(lojaId?: string | null): Promise<Evolut
         .maybeSingle();
 
       if (session?.session_name) {
-        if (session.status === 'connected' || !session.session_name.startsWith('loja-')) {
+        if (session.status === 'connected') {
           instanceName = session.session_name;
         }
       }
@@ -119,7 +120,11 @@ export async function enviarTextoWhatsApp({
   }
 
   const cleanTexto = sanitizarTextoWhatsApp(texto);
-  const { evolutionUrl, apiKey, instanceName } = await getEvolutionConfig(lojaId);
+  const grupo = isGroup ? await vinculoGrupo(rawDestino, { loja: lojaId || '' }) : null;
+  if (isGroup && !grupo) return { success: false, error: 'Grupo sem vínculo com a loja.' };
+  const { evolutionUrl, apiKey, instanceName: instanciaLoja } = await getEvolutionConfig(lojaId);
+  const instanceName = grupo?.instancia || instanciaLoja;
+  if (!instanceName) return { success: false, error: 'WhatsApp não conectado para esta loja.' };
   const endpoint = `${evolutionUrl}/message/sendText/${instanceName}`;
 
   try {
@@ -238,7 +243,11 @@ export async function enviarMidiaWhatsApp({
   const tipoMidia: 'image' | 'document' =
     mediatype || (mimetype.toLowerCase().startsWith('image/') ? 'image' : 'document');
 
-  const { evolutionUrl, apiKey, instanceName } = await getEvolutionConfig(lojaId);
+  const grupo = isGroup ? await vinculoGrupo(rawDestino, { loja: lojaId || '' }) : null;
+  if (isGroup && !grupo) return { success: false, error: 'Grupo sem vínculo com a loja.' };
+  const { evolutionUrl, apiKey, instanceName: instanciaLoja } = await getEvolutionConfig(lojaId);
+  const instanceName = grupo?.instancia || instanciaLoja;
+  if (!instanceName) return { success: false, error: 'WhatsApp não conectado para esta loja.' };
   const endpoint = `${evolutionUrl}/message/sendMedia/${instanceName}`;
 
   const numeros = [cleanPhone];
@@ -327,9 +336,10 @@ const cacheGruposPorNome = new Map<string, { jid: string; exp: number }>();
 const cacheListaGrupos = new Map<string, { grupos: Array<{ id?: string; subject?: string; name?: string }>; exp: number }>();
 
 export async function listarGruposWhatsAppInstancia(
-  lojaId: string | null | undefined
+  lojaId: string | null | undefined, instanciaAutorizada?: string
 ): Promise<{ instanceName: string; grupos: Array<{ id?: string; subject?: string; name?: string }> }> {
-  const { evolutionUrl, apiKey, instanceName } = await getEvolutionConfig(lojaId);
+  const { evolutionUrl, apiKey, instanceName: padrao } = await getEvolutionConfig(lojaId);
+  const instanceName = instanciaAutorizada || padrao;
   const cached = cacheListaGrupos.get(instanceName);
   if (cached && Date.now() < cached.exp) {
     return { instanceName, grupos: cached.grupos };

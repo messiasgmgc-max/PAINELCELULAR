@@ -1,3 +1,4 @@
+import { grupoDaLoja, vinculoGrupo } from '@/lib/whatsapp/gruposLoja';
 import { NextResponse, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { buildWhatsAppText, parseGeminiPlan, gerarPlanoComGemini, responderConversaNaturalComGemini, MensagemHistorico, GeminiCommandAction, parseRespostaSimples } from './commandExecutor';
@@ -36,7 +37,7 @@ import { ErroVenda, registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
 import { vendedorDaVendaBot } from '@/lib/whatsapp/vendedorBot';
 import { notificarSaidaVendaGrupoEstoque } from '@/lib/whatsapp/notificarSaidaEstoque';
 import { ehMensagemDeEntradaEstoque, ehRelatorioOuConferencia } from './entradaInteligente';
-import { buscarNomeDoGrupoWhatsApp, formatarTelefoneWhatsApp, getEvolutionConfig } from '@/lib/whatsappService';
+import { formatarTelefoneWhatsApp } from '@/lib/whatsappService';
 import { espelharWebhookEvolutionParaCrm } from '@/lib/crm-bridge/lojaConfig';
 import { gerarRelatorioFechamentoDia } from './handlers/fechamentoDiaHandler';
 import {
@@ -118,7 +119,6 @@ import { custoEfetivo } from '@/lib/estoque/precificacao';
 import { numeroDaSaida } from '@/lib/atacado/saidas';
 import { BUCKET_FOTOS_SAIDA } from '@/lib/atacado/saidasServidor';
 import {
-  ehNomeDeGrupoDeAtacado,
   lerFotoDaSaida,
   mensagemNumeroForaDaEquipe,
   mensagemSaidaResolvida,
@@ -134,7 +134,6 @@ import {
   ehRegistroApenasEdicaoEvolution,
   mapearEdicoesDoHistoricoEvolution,
   escolherLojaPorTexto,
-  escolherGrupoVendasSaidas,
   ehReacaoBloqueioAuto,
   mapearReacoesDoHistoricoEvolution,
   formatarMensagemPendenciaGarantiaGrupo,
@@ -1044,31 +1043,23 @@ async function resolverLojaEUsuarioPorTelefone(
         ? await resolverLojaId(instanceName)
         : null;
 
+  if (!lojaIdInstancia) return null;
   // 0. Caso seja o Moderador Master / Dono do Bot (Lucas), concede acesso irrestrito
-  if (verificarSeModeradorOuDonoGeral(normPhone)) {
+  if (!isGroup && verificarSeModeradorOuDonoGeral(normPhone)) {
     let lojaAlvo: any = null;
     if (lojaIdInstancia) {
-      const { data: l } = await supabase.from('lojas').select('id, nome, plano_status, data_vencimento').eq('id', lojaIdInstancia).maybeSingle();
+      const { data: l } = await supabase.from('lojas').select('id, nome, plano_tipo, plano_status, data_vencimento').eq('ativo',true).eq('id', lojaIdInstancia).maybeSingle();
       lojaAlvo = l;
     }
-    if (!lojaAlvo) {
-      const { data: lLucas } = await supabase.from('lojas').select('id, nome, plano_status, data_vencimento').ilike('nome', '%lucas%').limit(1).maybeSingle();
-      lojaAlvo = lLucas;
-    }
-    if (!lojaAlvo) {
-      const { data: lAtiva } = await supabase.from('lojas').select('id, nome, plano_status, data_vencimento').eq('ativo', true).limit(1).maybeSingle();
-      lojaAlvo = lAtiva;
-    }
-
+    if (!lojaAlvo) return null;
     return salvarECachear({
-      lojaId: lojaAlvo?.id || 'loja-master',
-      lojaNome: lojaAlvo?.nome || 'Lucas Imports',
+      lojaId: lojaAlvo.id,
+      lojaNome: lojaAlvo.nome || 'Phone Center',
       usuarioNome: 'Lucas',
       papel: 'owner',
-      planoTipo: 'pro',
-      planoStatus: 'vitalicio',
-      dataVencimento: undefined,
-      diasRestantes: 9999,
+      planoTipo: lojaAlvo.plano_tipo,
+      planoStatus: lojaAlvo.plano_status,
+      dataVencimento: lojaAlvo.data_vencimento,
     });
   }
 
@@ -1107,25 +1098,10 @@ async function resolverLojaEUsuarioPorTelefone(
     let matchPerm = !matchTec ? acharPerm(perms) : undefined;
     let matchPerfil = !matchTec && !matchPerm ? perfis.find((p) => telefonesConferem(p.telefone, normPhone)) : undefined;
 
-    // Se estava filtrado por lojaIdInstancia e não achou no privado (ex.: multi-loja), faz fallback global em paralelo
-    if (lojaIdInstancia && !isGroup && !matchTec && !matchPerm && !matchPerfil) {
-      const [gTecs, gPerms, gPerfis] = await Promise.all([
-        supabase.from('tecnicos').select('*'),
-        supabase.from('whatsapp_permissoes').select('loja_id, telefone, nome, papel, ativo').eq('ativo', true),
-        supabase.from('perfis').select('id, nome, telefone, loja_id, role'),
-      ]);
-      tecs = gTecs.data || [];
-      perms = gPerms.data || [];
-      perfis = gPerfis.data || [];
-      matchTec = acharTec(tecs);
-      matchPerm = !matchTec ? acharPerm(perms) : undefined;
-      matchPerfil = !matchTec && !matchPerm ? perfis.find((p) => telefonesConferem(p.telefone, normPhone)) : undefined;
-    }
-
     if (matchTec && matchTec.loja_id) {
       const { data: loja } = await supabase
         .from('lojas')
-        .select('id, nome, plano_status, data_vencimento')
+        .select('id, nome, plano_tipo, plano_status, data_vencimento').eq('ativo',true)
         .eq('id', matchTec.loja_id)
         .maybeSingle();
 
@@ -1150,7 +1126,7 @@ async function resolverLojaEUsuarioPorTelefone(
           usuarioNome: matchTec.nome || 'Vendedor',
           usuarioId: matchTec.id,
           papel,
-          planoTipo: 'pro',
+          planoTipo: loja.plano_tipo,
           planoStatus: loja.plano_status || 'ativo',
           dataVencimento: loja.data_vencimento || undefined,
           diasRestantes,
@@ -1161,7 +1137,7 @@ async function resolverLojaEUsuarioPorTelefone(
     if (matchPerm) {
       const { data: loja } = await supabase
         .from('lojas')
-        .select('id, nome, plano_status, data_vencimento')
+        .select('id, nome, plano_tipo, plano_status, data_vencimento').eq('ativo',true)
         .eq('id', matchPerm.loja_id)
         .maybeSingle();
 
@@ -1177,7 +1153,7 @@ async function resolverLojaEUsuarioPorTelefone(
           lojaNome: loja.nome || 'Phone Center',
           usuarioNome: matchPerm.nome || 'Colaborador',
           papel: (matchPerm.papel as any) || 'staff',
-          planoTipo: 'pro',
+          planoTipo: loja.plano_tipo,
           planoStatus: loja.plano_status || 'ativo',
           dataVencimento: loja.data_vencimento || undefined,
           diasRestantes,
@@ -1188,7 +1164,7 @@ async function resolverLojaEUsuarioPorTelefone(
     if (matchPerfil && matchPerfil.loja_id) {
       const { data: loja } = await supabase
         .from('lojas')
-        .select('id, nome, plano_status, data_vencimento')
+        .select('id, nome, plano_tipo, plano_status, data_vencimento').eq('ativo',true)
         .eq('id', matchPerfil.loja_id)
         .maybeSingle();
 
@@ -1199,7 +1175,7 @@ async function resolverLojaEUsuarioPorTelefone(
           usuarioNome: matchPerfil.nome || 'Equipe',
           usuarioId: matchPerfil.id,
           papel: matchPerfil.role === 'admin' || matchPerfil.role === 'super_admin' ? 'owner' : 'staff',
-          planoTipo: 'pro',
+          planoTipo: loja.plano_tipo,
           planoStatus: loja.plano_status || 'ativo',
           dataVencimento: loja.data_vencimento || undefined,
         });
@@ -1213,9 +1189,9 @@ async function resolverLojaEUsuarioPorTelefone(
   try {
     const qLojas = supabase
       .from('lojas')
-      .select('id, nome, telefone, dono_whatsapp, plano_status, data_vencimento')
+      .select('id, nome, telefone, dono_whatsapp, plano_tipo, plano_status, data_vencimento')
       .eq('ativo', true);
-    const { data: lojas } = lojaIdInstancia && isGroup ? await qLojas.eq('id', lojaIdInstancia) : await qLojas;
+    const { data: lojas } = lojaIdInstancia ? await qLojas.eq('id', lojaIdInstancia) : await qLojas;
 
     if (lojas && lojas.length > 0) {
       const lojasFiltradas = (lojaIdInstancia ? lojas.filter((l) => l.id === lojaIdInstancia) : lojas);
@@ -1235,7 +1211,7 @@ async function resolverLojaEUsuarioPorTelefone(
           lojaNome: matchLoja.nome || 'Phone Center',
           usuarioNome: 'Proprietário',
           papel: 'owner',
-          planoTipo: 'pro',
+          planoTipo: matchLoja.plano_tipo,
           planoStatus: matchLoja.plano_status || 'ativo',
           dataVencimento: matchLoja.data_vencimento || undefined,
           diasRestantes,
@@ -1244,30 +1220,6 @@ async function resolverLojaEUsuarioPorTelefone(
     }
   } catch (err) {
     console.warn('Erro ao consultar lojas:', err);
-  }
-
-  // 5. Fallback por instância (EXCLUSIVO PARA GRUPOS @g.us)
-  if (isGroup && instanceName) {
-    const lojaIdFallback = lojaIdInstancia || (await resolverLojaId(instanceName));
-    if (lojaIdFallback) {
-      const { data: loja } = await supabase
-        .from('lojas')
-        .select('id, nome, plano_status, data_vencimento')
-        .eq('id', lojaIdFallback)
-        .maybeSingle();
-
-      if (loja) {
-        return salvarECachear({
-          lojaId: loja.id,
-          lojaNome: loja.nome || 'Phone Center',
-          usuarioNome: 'Atendimento',
-          papel: 'staff',
-          planoTipo: 'pro',
-          planoStatus: loja.plano_status || 'ativo',
-          dataVencimento: loja.data_vencimento || undefined,
-        });
-      }
-    }
   }
 
   return salvarECachear(null);
@@ -1304,24 +1256,6 @@ async function resolverLojaId(instanceName?: string): Promise<string | null> {
     }
   } catch (eSess) {
     console.warn('Aviso busca session por instanceName:', eSess);
-  }
-
-  // Busca loja por aproximação de nome (ex: lucasimports -> Lucas Imports)
-  try {
-    const { data: lojas } = await supabase.from('lojas').select('id, nome').eq('ativo', true);
-    if (lojas && lojas.length > 0) {
-      const cleanInst = instanceName.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const lojaMatch = lojas.find((l) => {
-        const cleanNome = (l.nome || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-        return cleanNome.includes(cleanInst) || cleanInst.includes(cleanNome);
-      });
-      if (lojaMatch) {
-        cacheLojaIdPorInstancia.set(instanceName, { lojaId: lojaMatch.id, exp: agora + TTL_CACHE_LOJA_MS });
-        return lojaMatch.id;
-      }
-    }
-  } catch (eLoja) {
-    console.warn('Aviso busca lojas por nome:', eLoja);
   }
 
   cacheLojaIdPorInstancia.set(instanceName, { lojaId: null, exp: agora + 30_000 });
@@ -1453,8 +1387,7 @@ async function verificarPermissaoWhatsApp(
 
 // ── AUXILIAR: Verificar se a loja é a Lucas Imports ──
 async function verificarSeLojaLucasImports(lojaId: string | null, instanceName: string): Promise<boolean> {
-  const cleanInst = (instanceName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (cleanInst.includes('lucasimports')) return true;
+
 
   if (lojaId) {
     const { data: loja } = await supabase
@@ -1675,35 +1608,8 @@ async function responderCitandoWhatsApp(
   return despacharMensagemWhatsAppComRetorno(instanceName, destination, text);
 }
 
-const cacheGrupoAtacado = new Map<string, { atacado: boolean; exp: number }>();
-
-/**
- * O grupo é o de atacado da loja (nome com "atacado", ex.: "ATACADO - Saídas")? O resultado fica
- * guardado no banco para quando a Evolution não devolver a lista de grupos.
- */
 async function ehGrupoDeAtacado(lojaId: string | null, grupoJid: string): Promise<boolean> {
-  if (!grupoJid.endsWith('@g.us')) return false;
-  const agora = Date.now();
-  const cached = cacheGrupoAtacado.get(grupoJid);
-  if (cached && agora < cached.exp) return cached.atacado;
-
-  const chave = `grupo_atacado:${grupoJid}`;
-  const nome = await buscarNomeDoGrupoWhatsApp(lojaId, grupoJid).catch(() => null);
-  let atacado = false;
-  if (nome) {
-    atacado = ehNomeDeGrupoDeAtacado(nome);
-    try {
-      if (atacado) await supabase.from('whatsapp_antiflood_cache').upsert({ chave, timestamp: agora });
-      else await supabase.from('whatsapp_antiflood_cache').delete().eq('chave', chave);
-    } catch {
-      // só memória
-    }
-  } else {
-    const { data } = await supabase.from('whatsapp_antiflood_cache').select('chave').eq('chave', chave).maybeSingle();
-    atacado = Boolean(data);
-  }
-  cacheGrupoAtacado.set(grupoJid, { atacado, exp: agora + (nome ? 10 * 60_000 : 60_000) });
-  return atacado;
+  return Boolean(lojaId && (await vinculoGrupo(grupoJid, { loja: lojaId }))?.finalidade === 'atacado');
 }
 
 /** true na primeira vez dentro da janela; evita repetir o mesmo aviso a cada foto. */
@@ -2832,7 +2738,7 @@ async function salvarSelecaoLojaPendentePv(
     await supabase.from('whatsapp_acoes_pendentes').upsert(
       {
         chave,
-        loja_id: lojaIdRef || pendencia.lojas[0]?.id || 'e2858e7b-3046-4211-ac06-3ad45e3ea6af',
+        loja_id: lojaIdRef || pendencia.lojas[0]?.id,
         tipo: 'clarificacao',
         action: 'selecao_loja_auto',
         params: pendencia as any,
@@ -2895,59 +2801,8 @@ async function buscarGrupoVendasSaidasDaLoja(
   lojaId: string,
   nomeLoja: string
 ): Promise<{ groupJid: string; groupName: string; instanceUsada: string; gruposDisponiveis: string[] } | null> {
-  const instanciasTestar: string[] = [];
-  try {
-    const cfg = await getEvolutionConfig(lojaId);
-    if (cfg?.instanceName) instanciasTestar.push(cfg.instanceName);
-  } catch {
-    // fallback para instância do webhook
-  }
-  if (instanceFallback && !instanciasTestar.includes(instanceFallback)) {
-    instanciasTestar.push(instanceFallback);
-  }
-  if (DEFAULT_INSTANCE && !instanciasTestar.includes(DEFAULT_INSTANCE)) {
-    instanciasTestar.push(DEFAULT_INSTANCE);
-  }
-
-  const nomesVistos: string[] = [];
-
-  for (const inst of instanciasTestar) {
-    if (!EVOLUTION_URL || !EVOLUTION_API_KEY) break;
-    try {
-      const endpoint = `${EVOLUTION_URL}/group/fetchAllGroups/${inst}?getParticipants=false`;
-      const res = await fetch(endpoint, {
-        method: 'GET',
-        headers: { apikey: EVOLUTION_API_KEY },
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!res.ok) continue;
-      const payload = await res.json().catch(() => null);
-      const grupos: Array<{ id?: string; subject?: string; name?: string }> = Array.isArray(payload)
-        ? payload
-        : Array.isArray(payload?.groups)
-          ? payload.groups
-          : [];
-
-      for (const g of grupos) {
-        const nm = String(g?.subject || g?.name || '').trim();
-        if (nm && !nomesVistos.includes(nm)) nomesVistos.push(nm);
-      }
-
-      const escolhido = escolherGrupoVendasSaidas(grupos, nomeLoja);
-      if (escolhido) {
-        return {
-          groupJid: escolhido.id,
-          groupName: escolhido.nome,
-          instanceUsada: inst,
-          gruposDisponiveis: nomesVistos,
-        };
-      }
-    } catch (err: any) {
-      console.warn(`⚠️ [Auto Vendas PV] Erro ao listar grupos da instância ${inst}:`, err?.message || err);
-    }
-  }
-
-  return null;
+  const grupo = await grupoDaLoja(lojaId, 'vendas');
+  return grupo ? { groupJid: grupo.jid, groupName: grupo.nome, instanceUsada: grupo.instancia, gruposDisponiveis: [grupo.nome] } : null;
 }
 
 async function executarVarreduraNotasGrupo(params: {
@@ -3803,50 +3658,6 @@ async function obterLojasParaConsulta(
   lojaIdContexto: string | null,
   isGroup: boolean
 ): Promise<Array<{ id: string; nome: string }>> {
-  // 1. Em grupos:
-  // Apenas lojas que optaram ativamente por participar da rede multi-loja (opt-in)
-  // E possuem plano com o recurso 'escuta_multiloja' (Plano Avançado) têm seus estoques consultados.
-  if (isGroup) {
-    const { data: todasLojas } = await supabase
-      .from('lojas')
-      .select('id, nome, plano_tipo, config_atacado, configuracoes')
-      .eq('ativo', true);
-
-    if (todasLojas && todasLojas.length > 0) {
-      const permitidas = todasLojas.filter((l: any) => {
-        // Se for a própria loja vinculada ao bot/instância, sempre permite
-        if (lojaIdContexto && l.id === lojaIdContexto) return true;
-
-        const plano = String(l.plano_tipo || 'entrada').toLowerCase();
-        if (!verificarPermissaoRecursoPlano(plano, 'escuta_multiloja')) return false;
-
-        const configAtacado = l.config_atacado || {};
-        const configGeral = l.configuracoes || {};
-        return Boolean(
-          configAtacado.participar_rede_grupos ||
-          configAtacado.compartilhar_estoque_grupos ||
-          configGeral.participar_rede_grupos ||
-          configGeral.compartilhar_estoque_grupos
-        );
-      });
-
-      if (permitidas.length > 0) {
-        return permitidas.map((l: any) => ({ id: l.id, nome: l.nome || 'Loja' }));
-      }
-    }
-
-    if (lojaIdContexto) {
-      const { data: lojaPropria } = await supabase
-        .from('lojas')
-        .select('id, nome')
-        .eq('id', lojaIdContexto)
-        .maybeSingle();
-      if (lojaPropria) return [{ id: lojaPropria.id, nome: lojaPropria.nome || 'Loja' }];
-    }
-    return [];
-  }
-
-  // 2. No privado: consulta a loja específica vinculada à conversa/instância
   if (lojaIdContexto) {
     const { data: loja } = await supabase
       .from('lojas')
@@ -4596,7 +4407,10 @@ export async function POST(request: Request) {
       DEFAULT_INSTANCE;
 
     // Espelhamento opcional e não-bloqueante para PhoneCenterCRM (configurado por loja no Supabase)
-    after(() => espelharWebhookEvolutionParaCrm(String(instanceName || ''), rawBody));
+    const chat = payload.data?.key?.remoteJid || payload.key?.remoteJid;
+    if (typeof chat === 'string' && !chat.endsWith('@g.us')) {
+      after(() => espelharWebhookEvolutionParaCrm(String(instanceName || ''), rawBody));
+    }
 
     const eventName = String(payload.event || payload.type || '').toLowerCase();
 
@@ -4663,6 +4477,14 @@ export async function POST(request: Request) {
     const ehComandoAdminFromMe = /^!(?:modo|config|processar|rodarauto|varrer|autonotas|fecharnotas|fecharvendas|fechamento|fechamentodia|resumodia|pendencias|pend[êe]ncias|pendenciasgarantia|garantiaspendentes)\b/i.test(textoPreviewFromMe);
     const remoteJid = String(key.remoteJid || reactionMessagePreview?.key?.remoteJid || '');
 
+    const isGroup = remoteJid.endsWith('@g.us');
+    const instanciaInformada = payload.instance || payload.instanceName || payload.data?.instance;
+    if (!instanciaInformada) return NextResponse.json({ status: 'ignored' });
+    const vinculo = isGroup ? await vinculoGrupo(remoteJid, { instancia: instanceName }) : null;
+    const lojaId = isGroup ? vinculo?.loja_id : await resolverLojaId(instanceName);
+    if (!lojaId) return NextResponse.json({ status: 'ignored' });
+    if (isGroup) after(() => espelharWebhookEvolutionParaCrm(instanceName, rawBody, lojaId));
+
     // 3.1 Captura edições de mensagem no WhatsApp (ex: "Editada 14:41") e atualiza o snapshot da mensagem original
     const msgBrutoWebhook = msgData.message || payload.data?.update?.message || {};
     const protoEditWebhook =
@@ -4699,7 +4521,7 @@ export async function POST(request: Request) {
 
     console.log('📡 [Evolution Webhook Event]:', payload.event || payload.type || 'Evento sem nome');
 
-    let lojaId = await resolverLojaId(instanceName);
+
 
     // ── IDEMPOTÊNCIA: a Evolution reentrega o webhook em timeout/erro ──
     // Sem esta trava um retry registra a mesma venda duas vezes.
@@ -4716,7 +4538,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ status: 'ok', message: 'Mensagem já processada anteriormente.' }, { status: 200 });
     }
 
-    const isGroup = remoteJid.endsWith('@g.us');
     const botSenderPhone = String(payload.sender || (msgData as any)?.me?.id || '')
       .replace(/@.*$/, '')
       .replace(/\D/g, '');
@@ -4731,7 +4552,7 @@ export async function POST(request: Request) {
       (msgData as any).participantAlt,
       key.participant,
       msgData.participant,
-      key.remoteJid,
+      isGroup ? undefined : key.remoteJid,
     ]);
     const participantPhoneRaw = participantJid.replace(/@.*$/, '').replace(/\D/g, '');
     const participantPhone = normalizarTelefoneOuLid(participantPhoneRaw);
@@ -4749,7 +4570,7 @@ export async function POST(request: Request) {
     const authorPhone = key.fromMe
       ? (participantPhone && participantPhone !== senderPhone
           ? participantPhone
-          : normalizarTelefoneOuLid(botSenderPhone) || participantPhone || '5531993586377')
+          : normalizarTelefoneOuLid(botSenderPhone) || participantPhone || '')
       : isGroup
         ? (participantPhone || senderPhone)
         : senderPhone;
@@ -4778,7 +4599,12 @@ export async function POST(request: Request) {
       text: string
     ) => despacharMensagemWhatsApp(inst, destination, aplicarPrefixoAudio(destination, text));
 
-    const ehModeradorMaster = verificarSeModeradorOuDonoGeral(authorPhone) || (isGroup && verificarSeModeradorOuDonoGeral(participantPhone));
+    const ehModeradorMaster = !isGroup && verificarSeModeradorOuDonoGeral(authorPhone);
+
+    const usuarioResolvido = await resolverLojaEUsuarioPorTelefone(authorPhone, instanceName, isGroup, lojaId);
+    if (!usuarioResolvido || usuarioResolvido.lojaId !== lojaId) {
+      return NextResponse.json({ status: 'ignored' });
+    }
 
     // ── RESTRIÇÃO DE PRIVADO: BOT ATIVO APENAS EM GRUPOS OU NO PRIVADO PESSOAL DO DONO ──
     // No WhatsApp próprio da loja (instância loja-<id>), a equipe cadastrada da
@@ -4803,7 +4629,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const modoChat = await obterModoChat(remoteJid);
+    const chaveModo = [lojaId, encodeURIComponent(instanceName), remoteJid].join(':');
+    const modoChat = await obterModoChat(chaveModo);
 
     // ── 2.9. RECONHECIMENTO DE COMANDOS POR ÁUDIO (RESTRITO AO PRIVADO PESSOAL DO DONO) ──
     const rawMsgEnvelope = msgData.message || {};
@@ -4906,11 +4733,6 @@ export async function POST(request: Request) {
       }
     }
 
-    // ── IDENTIFICAÇÃO MULTI-LOJA DO USUÁRIO PELO NÚMERO DO WHATSAPP ──
-    const usuarioResolvido = await resolverLojaEUsuarioPorTelefone(authorPhone, instanceName, isGroup, lojaId);
-    if (usuarioResolvido?.lojaId) {
-      lojaId = usuarioResolvido.lojaId;
-    }
     const nomeLoja = usuarioResolvido?.lojaNome || 'Phone Center';
     const nomeUsuario = usuarioResolvido?.usuarioNome || pushName;
     const papelUsuario = ehModeradorMaster ? 'owner' : (usuarioResolvido?.papel || 'staff');
@@ -4961,10 +4783,6 @@ export async function POST(request: Request) {
         status: 'ignored',
         message: 'Mensagem de cliente ignorada em chat privado. O bot responde apenas à equipe cadastrada ou em grupos.'
       }, { status: 200 });
-    }
-
-    if (!lojaId && (ehModeradorMaster || ehOperacaoEquipePreview)) {
-      lojaId = 'e2858e7b-3046-4211-ac06-3ad45e3ea6af';
     }
 
     // ── 3.0. TRATAMENTO DE REAÇÕES (EMISSÃO/CANCELAMENTO DE PRÉVIA OU REAÇÃO 🧾 NO HISTÓRICO -> PV) ──
@@ -5180,7 +4998,7 @@ export async function POST(request: Request) {
           const telefoneReator =
             normalizarTelefoneOuLid(authorPhone || (key.fromMe ? botSenderPhone : senderPhone)).replace(/\D/g, '') ||
             '5531993586377';
-          const lojaEfetivaId = lojaId || usuarioResolvido?.lojaId || 'e2858e7b-3046-4211-ac06-3ad45e3ea6af';
+          const lojaEfetivaId = lojaId;
 
           let autorizadoReator = ehModeradorMaster || verificarSeModeradorOuDonoGeral(telefoneReator);
           if (!autorizadoReator && lojaEfetivaId) {
@@ -6219,11 +6037,7 @@ export async function POST(request: Request) {
 
                 const capabilityLote = obterCapability('create_aparelhos_lote');
                 if (capabilityLote) {
-                  const planoLojaFoto: TipoPlano = ehModeradorMaster
-                    ? 'avancado'
-                    : lojaId
-                      ? await obterPlanoLoja(lojaId)
-                      : 'entrada';
+                  const planoLojaFoto: TipoPlano = await obterPlanoLoja(lojaId);
                   const papelCapFoto: PapelUsuario = (papelUsuario as PapelUsuario) || 'staff';
                   const resultadoLote = await capabilityLote.executar(
                     {
@@ -6437,6 +6251,10 @@ export async function POST(request: Request) {
     // ── CONTINUAÇÃO NO PRIVADO: RESPOSTA À PERGUNTA "PARA QUAL LOJA?" (!processar / !fechamento no PV) ──
     if (!isGroup && !ehComandoExplicito) {
       const pendenciaLojaPv = await buscarSelecaoLojaPendentePv(remoteJid);
+      if (pendenciaLojaPv && !ehModeradorMaster && pendenciaLojaPv.lojas.some(l => l.id !== lojaId)) {
+        await limparSelecaoLojaPendentePv(remoteJid);
+        return NextResponse.json({status:'ignored'});
+      }
       if (pendenciaLojaPv) {
         if (/^(?:cancelar|cancela|nao|n[aã]o|sair|desistir|abortar)$/i.test(lowerText)) {
           await limparSelecaoLojaPendentePv(remoteJid);
@@ -6514,11 +6332,7 @@ export async function POST(request: Request) {
 
     // Plano e papel resolvidos uma única vez (com cache de 2 min): valem tanto para os atalhos
     // !comando quanto para as ações que a IA executa.
-    const planoLoja: TipoPlano = ehModeradorMaster
-      ? 'avancado'
-      : lojaId
-        ? await obterPlanoLoja(lojaId)
-        : 'entrada';
+    const planoLoja: TipoPlano = await obterPlanoLoja(lojaId);
     const papelCapability: PapelUsuario = (papelUsuario as PapelUsuario) || 'staff';
 
     // ── VERIFICAÇÃO DO MODO DO CHAT (CONFIGURÁVEL VIA !modo OU !config) ──
@@ -7608,7 +7422,7 @@ export async function POST(request: Request) {
     // ── 3.3d. FECHAMENTO RÁPIDO DO DIA (!fechamento / !fechamentodia / !resumodia) ──
     if (ehComandoFechamento) {
       if (!isGroup && (ehModeradorMaster || papelUsuario === 'owner' || Boolean(key.fromMe))) {
-        const lojasDisponiveis = await listarLojasAtivasParaSelecao();
+        const lojasDisponiveis = ehModeradorMaster ? await listarLojasAtivasParaSelecao() : [{ id: lojaId, nome: nomeLoja }];
         if (lojasDisponiveis.length > 0) {
           const textoSemCmd = textContent
             .replace(/^!(?:fechamento|fechamentodia|resumodia)\b/i, '')
@@ -8937,7 +8751,7 @@ Envie o modelo que deseja consultar no estoque:
         subComando === 'piloto' ||
         subComando === 'autovendas'
       ) {
-        await definirModoChat(remoteJid, 'auto');
+        await definirModoChat(chaveModo, 'auto');
         const msgModo = `⚙️ *Modo do Chat — Phone Center*
 
 🤖 Modo atualizado com sucesso para: *MODO AUTOMÁTICO (Emissão Auditada)*!
@@ -8961,7 +8775,7 @@ Envie o modelo que deseja consultar no estoque:
       }
 
       if (subComando === 'vendas' || subComando === 'venda' || subComando === 'notinhas' || subComando === 'notinha') {
-        await definirModoChat(remoteJid, 'vendas');
+        await definirModoChat(chaveModo, 'vendas');
         const msgModo = `⚙️ *Modo do Chat — Phone Center*
 
 🧾 Modo atualizado com sucesso para: *MODO VENDAS*!
@@ -8978,7 +8792,7 @@ Envie o modelo que deseja consultar no estoque:
       }
 
       if (subComando === 'estoque' || subComando === 'stock') {
-        await definirModoChat(remoteJid, 'estoque');
+        await definirModoChat(chaveModo, 'estoque');
         const msgModo = `⚙️ *Modo do Chat — Phone Center*
 
 📦 Modo atualizado com sucesso para: *MODO ESTOQUE*!
@@ -8995,7 +8809,7 @@ Envie o modelo que deseja consultar no estoque:
       }
 
       if (subComando === 'completo' || subComando === 'full' || subComando === 'tudo') {
-        await definirModoChat(remoteJid, 'completo');
+        await definirModoChat(chaveModo, 'completo');
         const msgModo = `⚙️ *Modo do Chat — Phone Center*
 
 ⚡ Modo atualizado com sucesso para: *MODO COMPLETO*!
@@ -9010,7 +8824,7 @@ Envie o modelo que deseja consultar no estoque:
       }
 
       if (subComando === 'teste' || subComando === 'test' || subComando === 'dev') {
-        await definirModoChat(remoteJid, 'teste');
+        await definirModoChat(chaveModo, 'teste');
         const msgModo = `⚙️ *Modo do Chat — Phone Center*
 
 🧪 Modo atualizado com sucesso para: *MODO TESTE*!
@@ -9026,7 +8840,7 @@ Envie o modelo que deseja consultar no estoque:
       }
 
       if (subComando === 'multiplo' || subComando === 'múltiplo' || subComando === 'lote' || subComando === 'atacado') {
-        await definirModoChat(remoteJid, 'multiplo');
+        await definirModoChat(chaveModo, 'multiplo');
         const msgModo = `⚙️ *Modo do Chat — Phone Center*
 
 📸 Modo atualizado com sucesso para: *MODO MÚLTIPLO (Teste de Atacado em Lote)*!
@@ -9042,7 +8856,7 @@ Envie o modelo que deseja consultar no estoque:
       }
 
       if (subComando === 'padrao' || subComando === 'padrão' || subComando === 'normal' || subComando === 'comandos' || subComando === 'comando') {
-        await definirModoChat(remoteJid, 'padrao');
+        await definirModoChat(chaveModo, 'padrao');
         const msgModo = `⚙️ *Modo do Chat — Phone Center*
 
 🤖 Modo atualizado com sucesso para: *MODO PADRÃO*!
@@ -9057,7 +8871,7 @@ Envie o modelo que deseja consultar no estoque:
       }
 
       if (subComando === 'off' || subComando === 'desativar' || subComando === 'pausar' || subComando === 'silencio' || subComando === 'desligar') {
-        await definirModoChat(remoteJid, 'off');
+        await definirModoChat(chaveModo, 'off');
         const msgModo = `⚙️ *Modo do Chat — Phone Center*
 
 🛑 O bot foi *DESATIVADO* por completo neste chat.
@@ -9070,7 +8884,7 @@ Ele não responderá a nenhuma mensagem nem comando até você reativar.
       }
 
       // Exibição de Status / Ajuda do !modo
-      const modoAtual = await obterModoChat(remoteJid);
+      const modoAtual = await obterModoChat(chaveModo);
       const modoFormatado =
         modoAtual === 'auto'
           ? '🤖 *MODO AUTOMÁTICO* (dupla checagem + IA Gemini, sem upgrade no estoque, ✅ ou 🚨)'
@@ -9126,7 +8940,7 @@ Ele não responderá a nenhuma mensagem nem comando até você reativar.
 
       // No PRIVADO (PV): pergunta qual loja (ou aceita o nome direto no comando) e varre o grupo VENDAS - SAÍDAS dela!
       if (!isGroup) {
-        const lojasDisponiveis = await listarLojasAtivasParaSelecao();
+        const lojasDisponiveis = ehModeradorMaster ? await listarLojasAtivasParaSelecao() : [{ id: lojaId, nome: nomeLoja }];
         if (lojasDisponiveis.length === 0) {
           await enviarMensagemWhatsApp(
             instanceName,
@@ -9726,6 +9540,7 @@ _Origem da verificação: Base de Segurança Phone Center & Validação GSMA._`;
 
         let disparados = 0;
         for (const grupoId of gruposBroadcast) {
+          if (!await vinculoGrupo(grupoId, { loja: lojaId })) continue;
           const enviado = await enviarMensagemWhatsApp(instanceName, grupoId, textoBroadcast);
           if (enviado) disparados++;
         }

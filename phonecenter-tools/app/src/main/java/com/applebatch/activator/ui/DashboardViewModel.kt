@@ -877,20 +877,14 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         _showPhoneCenterModal.value = false
     }
 
-    fun connectPhoneCenter(baseUrl: String, token: String) {
+    fun connectPhoneCenter(email: String, senha: String) {
         if (_phoneCenterConnectBusy.value) return
         viewModelScope.launch {
             _phoneCenterConnectBusy.value = true
             _phoneCenterConnectError.value = null
-            val res = PhoneCenterClient.healthCheck(baseUrl, token)
-            res.onSuccess { health ->
-                val saved = PhoneCenterConfig(
-                    baseUrl = baseUrl.trim().trimEnd('/').ifBlank { PhoneCenterConfig.DEFAULT_BASE_URL },
-                    token = token.trim(),
-                    storeId = health.loja?.id.orEmpty(),
-                    storeName = health.loja?.nome.orEmpty().ifBlank { "Phone Center" },
-                    connected = true
-                )
+            val res = PhoneCenterClient.login(email, senha)
+            res.onSuccess { saved ->
+                _phoneCenterLookups.value = emptyMap()
                 PhoneCenterStore.saveConfig(getApplication(), saved)
                 _phoneCenterConfig.value = saved
                 _showPhoneCenterModal.value = false

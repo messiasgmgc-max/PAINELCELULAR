@@ -48,13 +48,14 @@ data class PhoneCenterConfig(
     val token: String = "",
     val storeId: String = "",
     val storeName: String = "",
+    val expiresAt: Long = 0,
     val connected: Boolean = false
 ) {
     val cleanBaseUrl: String
         get() = baseUrl.trim().trimEnd('/').ifBlank { DEFAULT_BASE_URL }
 
     val isReady: Boolean
-        get() = connected && token.isNotBlank()
+        get() = connected && token.isNotBlank() && System.currentTimeMillis() / 1000 < expiresAt
 
     companion object {
         const val DEFAULT_BASE_URL = "https://app.phonecenter.tech"
@@ -217,13 +218,12 @@ object PhoneCenterStore {
     fun loadConfig(context: Context): PhoneCenterConfig {
         val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val enc = p.getString(KEY_TOKEN_ENC, null)
-        val token = when {
-            !enc.isNullOrBlank() -> decryptToken(enc) ?: p.getString(KEY_TOKEN_PLAIN, "").orEmpty()
-            else -> p.getString(KEY_TOKEN_PLAIN, "").orEmpty()
-        }
+        val token = enc?.let { decryptToken(it) }.orEmpty()
+        val expiry = p.getLong("pc_expires", 0)
+        if (expiry <= System.currentTimeMillis() / 1000) return PhoneCenterConfig()
         return PhoneCenterConfig(
-            baseUrl = p.getString(KEY_BASE_URL, PhoneCenterConfig.DEFAULT_BASE_URL)
-                ?: PhoneCenterConfig.DEFAULT_BASE_URL,
+            expiresAt = expiry,
+            baseUrl = PhoneCenterConfig.DEFAULT_BASE_URL,
             token = token,
             storeId = p.getString(KEY_STORE_ID, "").orEmpty(),
             storeName = p.getString(KEY_STORE_NAME, "").orEmpty(),
@@ -240,11 +240,13 @@ object PhoneCenterStore {
                 putString(KEY_TOKEN_ENC, encrypted)
                 remove(KEY_TOKEN_PLAIN)
             } else {
-                putString(KEY_TOKEN_PLAIN, config.token)
+                remove(KEY_TOKEN_PLAIN)
+                remove(KEY_TOKEN_ENC)
             }
             putString(KEY_STORE_ID, config.storeId)
             putString(KEY_STORE_NAME, config.storeName)
-            putBoolean(KEY_CONNECTED, config.connected)
+            putLong("pc_expires", config.expiresAt)
+            putBoolean(KEY_CONNECTED, config.connected && encrypted != null)
         }.apply()
     }
 
@@ -509,52 +511,40 @@ object PhoneCenterClient {
         coerceInputValues = true
     }
 
-    suspend fun healthCheck(baseUrl: String, token: String): Result<PhoneCenterHealthResponse> =
-        withContext(Dispatchers.IO) {
-            val cleanUrl = baseUrl.trim().trimEnd('/')
-            val cleanToken = token.trim()
-            if (cleanUrl.isBlank() || (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://"))) {
-                return@withContext Result.failure(IllegalArgumentException("URL base inválida. Use https://app.phonecenter.tech"))
-            }
-            if (cleanToken.isBlank()) {
-                return@withContext Result.failure(IllegalArgumentException("Informe o Token da Loja (API Key)."))
-            }
-
-            var conn: HttpURLConnection? = null
+    suspend fun login(email: String, senha: String): Result<PhoneCenterConfig> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = URL("${PhoneCenterConfig.DEFAULT_BASE_URL}/api/auth/tools")
+            val conn = url.openConnection() as HttpURLConnection
             try {
-                conn = (URL("$cleanUrl/api/crm-bridge/health").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 12_000
-                    readTimeout = 15_000
-                    setRequestProperty("Accept", "application/json")
-                    setRequestProperty("Authorization", "Bearer $cleanToken")
-                    setRequestProperty("X-API-Key", cleanToken)
-                    setRequestProperty("User-Agent", "3uBatchPro-PhoneCenter/2.2")
-                }
+                conn.requestMethod = "POST"
+                conn.instanceFollowRedirects = false
+                conn.connectTimeout = 12000
+                conn.readTimeout = 15000
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                val body = buildJsonObject { put("email", email); put("senha", senha) }
+                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
-                val body = readBody(conn, code)
-                if (code !in 200..299) {
-                    val errMsg = extractFriendlyError(body) ?: "HTTP $code ao autenticar no Phone Center."
-                    AppleNativeBridge.emitAppLog(NativeLogLevel.ERROR, "PhoneCenter", "Health falhou: $errMsg")
-                    return@withContext Result.failure(IllegalStateException(errMsg))
+                check(code == 200) {
+                    when (code) {
+                        401 -> "Confira o e-mail e a senha."
+                        403 -> "Conta sem loja ativa vinculada."
+                        429 -> "Aguarde um pouco antes de tentar de novo."
+                        else -> "Não foi possível entrar no painel."
+                    }
                 }
-                val parsed = json.decodeFromString<PhoneCenterHealthResponse>(body)
-                if (!parsed.authenticated) {
-                    return@withContext Result.failure(IllegalStateException(parsed.error ?: "Token inválido ou não autenticado."))
-                }
-                AppleNativeBridge.emitAppLog(
-                    NativeLogLevel.SUCCESS,
-                    "PhoneCenter",
-                    "Conectado à loja: ${parsed.loja?.nome.orEmpty()} (${parsed.loja?.id.orEmpty()})"
+                val result = json.parseToJsonElement(readBody(conn, code)).jsonObject
+                val loja = result.getValue("loja").jsonObject
+                PhoneCenterConfig(
+                    token = result.getValue("sessao").jsonPrimitive.content,
+                    storeId = loja.getValue("id").jsonPrimitive.content,
+                    storeName = loja.getValue("nome").jsonPrimitive.content,
+                    expiresAt = result.getValue("expira").jsonPrimitive.content.toLong(),
+                    connected = true
                 )
-                Result.success(parsed)
-            } catch (t: Throwable) {
-                AppleNativeBridge.emitAppLog(NativeLogLevel.ERROR, "PhoneCenter", "Erro de rede: ${t.message}")
-                Result.failure(t)
-            } finally {
-                conn?.disconnect()
-            }
+            } finally { conn.disconnect() }
         }
+    }
 
     suspend fun lookupImei(config: PhoneCenterConfig, imeiOrSerial: String): PhoneCenterDeviceLookup =
         withContext(Dispatchers.IO) {

@@ -1,3 +1,4 @@
+import { grupoDaLoja } from '@/lib/whatsapp/gruposLoja';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/integrations/supabase/server';
 import { exigirAcesso } from '@/lib/auth/servidor';
@@ -7,7 +8,7 @@ import { fichaDoUsuario } from '@/lib/contador/servidor';
 import { estaNoEstoque, patchRestauracao, type EstadoCicloAparelho } from '@/lib/estoque/ciclo';
 import { aplicarMudancaEstoque } from '@/lib/estoque/movimentacoes';
 import { registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
-import { buscarGrupoWhatsAppPorNomes, enviarTextoWhatsApp } from '@/lib/whatsappService';
+import { enviarTextoWhatsApp } from '@/lib/whatsappService';
 import { registrarLog } from '@/lib/logger';
 import {
   aplicarPrecos,
@@ -189,7 +190,7 @@ export async function POST(request: Request) {
     if (acao === 'avisar') {
       const { data: loja } = await supabaseAdmin.from('lojas').select('nome').eq('id', lojaId).maybeSingle();
       const texto = textoDaSaidaParaGrupo(saida, String(loja?.nome || 'Phone Center'));
-      const grupo = await buscarGrupoWhatsAppPorNomes(lojaId, ['ATACADO'], { permitirMatchParcial: true }).catch(() => null);
+      const grupo = (await grupoDaLoja(lojaId, 'atacado'))?.jid;
       if (!grupo) return NextResponse.json({ ok: true, grupo: 'sem_grupo', texto });
       const envio = await enviarTextoWhatsApp({ lojaId, telefone: grupo, texto }).catch(() => ({ success: false }));
       return NextResponse.json({ ok: true, grupo: envio.success ? 'enviado' : 'falhou', texto });

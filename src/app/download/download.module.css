@@ -1,0 +1,19 @@
+.page{min-height:100dvh;background:radial-gradient(ellipse at 66% 20%,#1d327574,transparent 53%),radial-gradient(ellipse at 95% 55%,#6424a936,transparent 48%),#020617;color:white;overflow-x:clip}
+.hero{display:grid;grid-template-columns:1.23fr 1fr;align-items:center;gap:2rem;padding:clamp(3rem,7vw,6rem) 0}
+.scene{position:relative;width:93%;aspect-ratio:1.57;perspective:900px;justify-self:center;filter:drop-shadow(0 26px 38px #3730a366)}
+.screen,.phone{position:absolute;box-shadow:0 0 0 2px #8490b8,0 0 0 5px #243155,0 20px 32px #0008;border:7px solid #070b16;background:linear-gradient(130deg,#172245,#0a1125);border-radius:17px}
+.screen{inset:3% 7% 10% 6%;transform:rotateY(-17deg) rotateX(6deg) rotateZ(3deg);padding:5%}
+.screen:after{content:"";position:absolute;bottom:-8%;left:-7%;width:114%;height:5%;background:linear-gradient(#c5d1ef,#4c5a7a);border-radius:3px 3px 30px 30px}
+.screen img{height:15%}
+.panel{height:75%;margin-top:5%;background:#647cd614;border:1px solid #839fff33;border-radius:12px;padding:4%;font-size:clamp(.55rem,1vw,.8rem)}
+.panel div{height:75%;display:flex;align-items:end;justify-content:space-around;background:repeating-linear-gradient(0deg,#94a3b821 0 1px,transparent 1px 25%)}
+.panel i{width:9%;border-radius:4px 4px 0 0;background:linear-gradient(#93c5fd,#4f46e5)}
+.phone{inset:28% 0 -5% 75%;transform:rotate(9deg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5%;background:linear-gradient(150deg,#020617,#343198 65%,#8951e5);font-size:clamp(.5rem,1vw,.75rem)}
+.phone:before{content:"";width:37%;height:5%;position:absolute;top:3%;background:#030712;border-radius:20px}
+.phone img{width:49%;border-radius:22%}
+.card{display:flex;flex-direction:column;background:linear-gradient(145deg,#162342cc,#0a1022);border:1px solid #64748b55;padding:clamp(1.2rem,2.3vw,2rem);border-radius:24px}
+.card:last-child{background:#0f172a99}
+.cta{display:flex;align-items:center;justify-content:center;gap:9px;background:linear-gradient(110deg,#2563eb,#4f46e5,#9333ea);border-radius:14px;padding:14px 6px;font-weight:750;font-size:.9rem}
+.cta:hover{filter:brightness(1.15)}
+.cta:disabled{background:#ffffff0a;color:#94a3b8;border:1px solid #ffffff1a}
+@media(max-width:767px){.hero{grid-template-columns:1fr;text-align:center;gap:2rem;padding:2.5rem 0}.hero p{margin-inline:auto}.scene{width:min(78%,320px)}}

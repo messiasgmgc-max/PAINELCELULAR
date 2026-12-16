@@ -1,7 +1,8 @@
+import { grupoDaLoja } from './gruposLoja';
 import { rotuloCondicao } from './condicao';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { bateriaParaLista, getEmojiItem } from '@/lib/estoque/listaWhatsapp';
-import { buscarGrupoWhatsAppPorNomes, enviarTextoWhatsApp } from '@/lib/whatsappService';
+import { enviarTextoWhatsApp } from '@/lib/whatsappService';
 import { resolverGrupoEstoqueJid } from './notificarSaidaEstoque';
 
 export interface ItemEntradaNotificacao {
@@ -18,15 +19,6 @@ export interface ItemEntradaNotificacao {
   preco?: number | null;
   condicao?: string | null;
 }
-
-const NOMES_GRUPO_ENTRADAS = [
-  'ENTRADAS',
-  'ENTRADA',
-  'ENTRADAS DE ESTOQUE',
-  'ENTRADA DE ESTOQUE',
-  'ENTRADAS ESTOQUE',
-  'ENTRADA ESTOQUE',
-];
 
 function normalizarCapacidadeCurta(capacidade: unknown, modelo: string): string {
   const raw = String(capacidade || '').trim();
@@ -134,18 +126,14 @@ export function formatarMensagemEntradaGrupo(params: {
 
 /**
  * Resolve o JID (`...@g.us`) do grupo de ENTRADAS da loja.
- * Prioriza um grupo cujo nome seja/contenha "ENTRADAS" ou "ENTRADA";
- * se a loja não tiver um grupo dedicado de entradas, usa o grupo ESTOQUE como fallback.
+ * Sem canal de entradas, usa somente o estoque da própria loja.
  */
 export async function resolverGrupoEntradasJid(
   supabase: SupabaseClient | null | undefined,
   lojaId?: string | null
 ): Promise<string | null> {
-  const jidEntradas = await buscarGrupoWhatsAppPorNomes(lojaId || null, NOMES_GRUPO_ENTRADAS, {
-    permitirMatchParcial: true,
-  });
-  if (jidEntradas) return jidEntradas;
-
+  const grupo = await grupoDaLoja(lojaId, 'entradas');
+  if (grupo) return grupo.jid;
   return resolverGrupoEstoqueJid(supabase, lojaId);
 }
 

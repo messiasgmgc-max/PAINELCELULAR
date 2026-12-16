@@ -1,5 +1,7 @@
 'use client';
 
+import { GruposLoja } from './GruposLoja';
+import { checkIsStoreAdmin } from '@/lib/utils';
 import { useEffect, useState } from 'react';
 import { MENSAGEM_RECIBO_PADRAO, VARIAVEIS_RECIBO, lerConfigReciboWhatsapp, salvarConfigReciboWhatsapp } from '@/lib/whatsapp/reciboWhatsapp';
 import { lerModoPdvMinhaArea, salvarModoPdvMinhaArea, type ModoPdvMinhaArea } from '@/lib/vendas/configPdv';
@@ -598,6 +600,7 @@ export function ConfiguracoesTab() {
 
               {/* WhatsApp próprio da loja (QR Code na Evolution) */}
               <WhatsappLojaSection />
+              {checkIsStoreAdmin(usuario) && <GruposLoja key={usuario?.lojaId} />}
 
               {/* Vendedor das vendas lançadas pelo bot (src/lib/whatsapp/vendedorBot.ts) */}
               <GlassCard className="rounded-3xl mt-4 sm:mt-6 p-4 sm:p-6 space-y-3">

@@ -1,9 +1,10 @@
+import { grupoDaLoja } from './gruposLoja';
 import { rotuloCondicao } from './condicao';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { estaNoEstoque, type EstadoCicloAparelho } from '@/lib/estoque/ciclo';
 import { bateriaParaLista, getEmojiItem } from '@/lib/estoque/listaWhatsapp';
 import { getAparelhoCodigo } from '@/lib/utils';
-import { buscarGrupoWhatsAppPorNome, enviarTextoWhatsApp } from '@/lib/whatsappService';
+import { enviarTextoWhatsApp } from '@/lib/whatsappService';
 
 export interface AparelhoNotificacaoSaida extends EstadoCicloAparelho {
   id?: string;
@@ -213,27 +214,7 @@ export async function resolverGrupoEstoqueJid(
   supabase: SupabaseClient | null | undefined,
   lojaId?: string | null
 ): Promise<string | null> {
-  const jidPorNome = await buscarGrupoWhatsAppPorNome(lojaId || null, 'ESTOQUE');
-  if (jidPorNome) return jidPorNome;
-
-  if (supabase && typeof (supabase as any).from === 'function') {
-    try {
-      const { data } = await supabase
-        .from('whatsapp_antiflood_cache')
-        .select('chave, timestamp')
-        .ilike('chave', 'chat_mode:%@g.us:estoque')
-        .order('timestamp', { ascending: false })
-        .limit(1);
-
-      const chave = String((data as any)?.[0]?.chave || '');
-      const match = chave.match(/^chat_mode:([^:]+@g\.us):estoque$/i);
-      if (match?.[1]) return match[1];
-    } catch (err) {
-      console.warn('[Saída Estoque] Aviso no fallback chat_mode estoque:', err);
-    }
-  }
-
-  return null;
+  return (await grupoDaLoja(lojaId, 'estoque'))?.jid || null;
 }
 
 export interface ParamsNotificarSaidaVenda {

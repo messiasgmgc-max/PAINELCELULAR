@@ -6,11 +6,9 @@ import {
   crmBridgeOptionsResponse,
   resolverLojaAutorizada,
 } from '@/lib/crm-bridge/auth';
-import { obterConfigCrmLoja } from '@/lib/crm-bridge/lojaConfig';
+import { vinculoGrupo } from '@/lib/whatsapp/gruposLoja';
 import {
   enviarTextoWhatsApp,
-  getCleanEvolutionUrl,
-  getEvolutionConfig,
 } from '@/lib/whatsappService';
 
 export async function OPTIONS(req: NextRequest) {
@@ -32,24 +30,12 @@ export async function GET(req: NextRequest) {
     return crmBridgeJson({ ok: false, error: 'Nenhuma loja ativa encontrada.' }, 404, req);
   }
 
-  const [{ config }, kanbanRes, evoDefault] = await Promise.all([
-    obterConfigCrmLoja(loja.id),
+  const [vinculos, kanbanRes] = await Promise.all([
+    supabaseAdmin.from('whatsapp_grupos_loja').select('jid,nome,instancia').eq('loja_id', loja.id),
     supabaseAdmin.from('crm_kanban_grupos').select('*').eq('loja_id', loja.id),
-    getEvolutionConfig(loja.id),
   ]);
-
-  const migrationPendente = Boolean(kanbanRes.error?.message?.includes('does not exist'));
-  const salvosMap = new Map<string, Record<string, unknown>>();
-  for (const row of (kanbanRes.data || []) as Array<Record<string, unknown>>) {
-    salvosMap.set(String(row.grupo_jid), row);
-  }
-
-  const instanceName = config.evolution_instance_name || evoDefault.instanceName;
-  const evolutionUrl = (process.env.CRM_EVOLUTION_API_URL || getCleanEvolutionUrl()).replace(
-    /\/+$/,
-    ''
-  );
-  const apiKey = (process.env.EVOLUTION_API_KEY || evoDefault.apiKey || '').trim();
+  const migrationPendente = !!(vinculos.error || kanbanRes.error);
+  const salvosMap = new Map((kanbanRes.data || []).map(row => [row.grupo_jid, row]));
 
   const grupos: Array<{
     grupoJid: string;
@@ -60,55 +46,17 @@ export async function GET(req: NextRequest) {
     ultimoDisparoEm?: string | null;
   }> = [];
 
-  if (apiKey && instanceName) {
-    try {
-      const res = await fetch(
-        `${evolutionUrl}/group/fetchAllGroups/${encodeURIComponent(instanceName)}?getParticipants=false`,
-        { headers: { apikey: apiKey }, cache: 'no-store' }
-      );
-      if (res.ok) {
-        const payload = await res.json();
-        const raw = Array.isArray(payload)
-          ? payload
-          : Array.isArray(payload?.groups)
-            ? payload.groups
-            : [];
-        for (const g of raw as Array<Record<string, unknown>>) {
-          const jid = String(g.id || '');
-          if (!jid.endsWith('@g.us')) continue;
-          const salvo = salvosMap.get(jid);
-          grupos.push({
-            grupoJid: jid,
-            grupoNome: String(g.subject || g.name || salvo?.grupo_nome || 'Grupo WhatsApp'),
-            coluna: String(salvo?.coluna || 'fornecedores'),
-            notas: String(salvo?.notas || ''),
-            participantes: Number(g.size || 0) || undefined,
-            ultimoDisparoEm: salvo?.ultimo_disparo_em ? String(salvo.ultimo_disparo_em) : null,
-          });
-          salvosMap.delete(jid);
-        }
-      }
-    } catch {
-      // Fallback para grupos já salvos no banco
-    }
-  }
-
-  // Inclui grupos salvos manualmente ou em cache do banco que não vieram da API agora
-  for (const salvo of salvosMap.values()) {
-    grupos.push({
-      grupoJid: String(salvo.grupo_jid),
-      grupoNome: String(salvo.grupo_nome || 'Grupo'),
-      coluna: String(salvo.coluna || 'fornecedores'),
-      notas: String(salvo.notas || ''),
-      ultimoDisparoEm: salvo.ultimo_disparo_em ? String(salvo.ultimo_disparo_em) : null,
-    });
+  for (const grupo of vinculos.data || []) {
+    const salvo = salvosMap.get(grupo.jid);
+    grupos.push({grupoJid:grupo.jid, grupoNome:grupo.nome, coluna:salvo?.coluna || 'fornecedores',
+      notas:salvo?.notas || '', ultimoDisparoEm:salvo?.ultimo_disparo_em || null});
   }
 
   return crmBridgeJson(
     {
       ok: true,
       loja,
-      instanceName,
+      instanceName: vinculos.data?.[0]?.instancia ?? null,
       grupos,
       migrationPendente,
     },
@@ -135,6 +83,7 @@ export async function PUT(req: NextRequest) {
   try {
     const body = (await req.json()) as Record<string, unknown>;
     const grupoJid = String(body.grupoJid || '').trim();
+    if (!await vinculoGrupo(grupoJid, { loja: loja.id })) return crmBridgeJson({ok:false,error:'Grupo não vinculado.'},403,req);
     const grupoNome = String(body.grupoNome || 'Grupo WhatsApp').trim();
     const coluna = ['fornecedores', 'atacado_vip', 'cotacao_dia', 'fechados'].includes(
       String(body.coluna)
@@ -195,7 +144,7 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as Record<string, unknown>;
     const grupoJid = String(body.grupoJid || '').trim();
     const mensagem = String(body.mensagem || '').trim();
-    if (!grupoJid || !mensagem) {
+    if (!grupoJid || !mensagem || !await vinculoGrupo(grupoJid, {loja:loja.id})) {
       return crmBridgeJson({ ok: false, error: 'Informe grupoJid e mensagem.' }, 400, req);
     }
 
