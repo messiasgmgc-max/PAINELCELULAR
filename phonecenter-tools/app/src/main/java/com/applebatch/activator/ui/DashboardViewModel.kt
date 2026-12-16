@@ -113,6 +113,10 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     val deviceWallpapers: StateFlow<Map<String, android.graphics.Bitmap>> = _deviceWallpapers.asStateFlow()
     private val wallpaperRequestedUdids = mutableSetOf<String>()
 
+    private val _appleWarranties = MutableStateFlow<Map<String, com.applebatch.activator.erp.AppleWarrantyResult>>(emptyMap())
+    val appleWarranties: StateFlow<Map<String, com.applebatch.activator.erp.AppleWarrantyResult>> = _appleWarranties.asStateFlow()
+    private val warrantyQueriedKeys = mutableSetOf<String>()
+
     private val _nativeReady = MutableStateFlow(false)
     val nativeReady: StateFlow<Boolean> = _nativeReady.asStateFlow()
 
@@ -308,6 +312,21 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                             val existing = _phoneCenterLookups.value[dev.sessionKey]
                             if (existing == null || (existing.imeiQueried != imei && existing.status != PhoneCenterStockStatus.LOADING)) {
                                 lookupPhoneCenterImei(dev, force = false)
+                            }
+                        }
+                    }
+                }
+
+                // Consulta automática de Garantia Apple quando ativada nas configurações de Automação
+                if (_automationConfig.value.autoCheckAppleWarranty) {
+                    sorted.forEach { dev ->
+                        val info = dev.info
+                        if (!dev.isAndroid && !dev.isSamsungDownloadMode && info != null &&
+                            (info.imei.isNotBlank() || info.serialNumber.isNotBlank())
+                        ) {
+                            val wKey = dev.udid.ifBlank { dev.sessionKey }
+                            if (wKey !in warrantyQueriedKeys && !_appleWarranties.value.containsKey(wKey)) {
+                                checkAppleWarranty(dev, force = false)
                             }
                         }
                     }
@@ -957,12 +976,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         if (key in _phoneCenterSendingKeys.value) return
 
         val bat = _batteryDetails.value?.takeIf { it.udid == device.udid && it.error == null }
+        val warranty = _appleWarranties.value[device.udid.ifBlank { device.sessionKey }]
         val imei = overridePayload?.imei?.takeIf { it.isNotBlank() } ?: PhoneCenterNormalizer.cleanImeiOrSerial(device)
         val modelo = overridePayload?.modelo?.takeIf { it.isNotBlank() } ?: device.displayModel
 
         viewModelScope.launch {
             _phoneCenterSendingKeys.update { it + key }
-            val result = PhoneCenterClient.registerDevice(cfg, device, bat, custo, preco, overridePayload)
+            val result = PhoneCenterClient.registerDevice(cfg, device, bat, custo, preco, overridePayload, warranty)
             appendPhoneCenterHistory(
                 PhoneCenterHistoryEntry(
                     action = "Cadastro",
@@ -995,12 +1015,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         if (key in _phoneCenterSendingKeys.value) return
 
         val bat = _batteryDetails.value?.takeIf { it.udid == device.udid && it.error == null }
+        val warranty = _appleWarranties.value[device.udid.ifBlank { device.sessionKey }]
         val imei = overridePayload?.imei?.takeIf { it.isNotBlank() } ?: PhoneCenterNormalizer.cleanImeiOrSerial(device)
         val modelo = overridePayload?.modelo?.takeIf { it.isNotBlank() } ?: device.displayModel
 
         viewModelScope.launch {
             _phoneCenterSendingKeys.update { it + key }
-            val result = PhoneCenterClient.updateDevice(cfg, device, bat, imeiOuId, overridePayload)
+            val result = PhoneCenterClient.updateDevice(cfg, device, bat, imeiOuId, overridePayload, warranty)
             appendPhoneCenterHistory(
                 PhoneCenterHistoryEntry(
                     action = "Atualização",
@@ -1017,6 +1038,51 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 lookupPhoneCenterImei(device, force = true)
             }
         }
+    }
+
+    fun checkAppleWarranty(device: AppleDeviceUiState, force: Boolean = false) {
+        val info = device.info ?: return
+        val wKey = device.udid.ifBlank { device.sessionKey }
+        if (!force && wKey in warrantyQueriedKeys) return
+        warrantyQueriedKeys.add(wKey)
+
+        _appleWarranties.update {
+            it + (wKey to com.applebatch.activator.erp.AppleWarrantyResult(
+                status = com.applebatch.activator.erp.AppleWarrantyStatus.LOADING
+            ))
+        }
+
+        viewModelScope.launch {
+            val res = com.applebatch.activator.erp.AppleWarrantyClient.checkWarranty(
+                imei = info.imei,
+                serial = info.serialNumber,
+                config = _automationConfig.value
+            )
+            _appleWarranties.update { it + (wKey to res) }
+            if (res.status == com.applebatch.activator.erp.AppleWarrantyStatus.ACTIVE && res.obsTag.isNotBlank()) {
+                showBanner("Garantia Apple ativa! Será incluído ${res.obsTag} nas observações.")
+            } else if (force && res.errorMessage != null) {
+                showBanner("Garantia Apple: ${res.errorMessage}")
+            }
+        }
+    }
+
+    fun setManualAppleWarranty(device: AppleDeviceUiState, mmYyInput: String) {
+        val wKey = device.udid.ifBlank { device.sessionKey }
+        val parsed = com.applebatch.activator.erp.AppleWarrantyClient.createManual(mmYyInput)
+        if (parsed == null) {
+            showBanner("Data inválida. Use o formato MM/AA (ex: 04/27).")
+            return
+        }
+        warrantyQueriedKeys.add(wKey)
+        _appleWarranties.update { it + (wKey to parsed) }
+        showBanner("Garantia Apple definida: ${parsed.obsTag} será incluída nas observações!")
+    }
+
+    fun clearAppleWarranty(device: AppleDeviceUiState) {
+        val wKey = device.udid.ifBlank { device.sessionKey }
+        warrantyQueriedKeys.remove(wKey)
+        _appleWarranties.update { it - wKey }
     }
 
     private fun appendPhoneCenterHistory(entry: PhoneCenterHistoryEntry) {

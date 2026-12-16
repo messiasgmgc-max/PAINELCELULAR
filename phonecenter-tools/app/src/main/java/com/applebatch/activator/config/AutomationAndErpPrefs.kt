@@ -14,7 +14,12 @@ data class AutomationConfig(
     val restartAfterSkipSetup: Boolean = false,
     val setupLanguage: String = "pt-BR",
     val autoSyncErpOnRead: Boolean = false,
-    val autoSyncErpOnActivate: Boolean = false
+    val autoSyncErpOnActivate: Boolean = false,
+    val autoCheckAppleWarranty: Boolean = false,
+    val warrantyProvider: String = "SICKW",
+    val warrantyApiKey: String = "",
+    val warrantyServiceId: String = "30",
+    val warrantyCustomUrl: String = ""
 )
 
 enum class ErpAuthType(val label: String) {
@@ -52,7 +57,12 @@ object AppPrefsStore {
             restartAfterSkipSetup = p.getBoolean("restart_after_skip", false),
             setupLanguage = p.getString("setup_lang", "pt-BR") ?: "pt-BR",
             autoSyncErpOnRead = p.getBoolean("auto_erp_read", false),
-            autoSyncErpOnActivate = p.getBoolean("auto_erp_activate", false)
+            autoSyncErpOnActivate = p.getBoolean("auto_erp_activate", false),
+            autoCheckAppleWarranty = p.getBoolean("auto_apple_warranty", false),
+            warrantyProvider = p.getString("warranty_provider", "SICKW") ?: "SICKW",
+            warrantyApiKey = p.getString("warranty_api_key", "") ?: "",
+            warrantyServiceId = p.getString("warranty_service_id", "30") ?: "30",
+            warrantyCustomUrl = p.getString("warranty_custom_url", "") ?: ""
         )
     }
 
@@ -65,6 +75,11 @@ object AppPrefsStore {
             .putString("setup_lang", cfg.setupLanguage)
             .putBoolean("auto_erp_read", cfg.autoSyncErpOnRead)
             .putBoolean("auto_erp_activate", cfg.autoSyncErpOnActivate)
+            .putBoolean("auto_apple_warranty", cfg.autoCheckAppleWarranty)
+            .putString("warranty_provider", cfg.warrantyProvider)
+            .putString("warranty_api_key", cfg.warrantyApiKey)
+            .putString("warranty_service_id", cfg.warrantyServiceId)
+            .putString("warranty_custom_url", cfg.warrantyCustomUrl)
             .apply()
     }
 

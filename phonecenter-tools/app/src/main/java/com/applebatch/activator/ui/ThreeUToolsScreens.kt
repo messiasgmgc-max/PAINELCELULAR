@@ -85,6 +85,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.applebatch.activator.model.AppleDeviceUiState
 import com.applebatch.activator.model.ConsoleLogEntry
 import com.applebatch.activator.model.DetailedBatteryPayload
@@ -516,12 +517,65 @@ private fun SpecsTableCard(
 ) {
     val c = LocalThreeUColors.current
     val info = device.info
+    val warranties by viewModel.appleWarranties.collectAsStateWithLifecycle()
+    val warranty = warranties[device.udid.ifBlank { device.sessionKey }]
+    var showManualWarrantyDialog by remember { mutableStateOf(false) }
+    var manualWarrantyInput by remember { mutableStateOf(warranty?.shortMonthYear.orEmpty()) }
 
     fun copyField(label: String, value: String) {
         if (value.isBlank() || value == "—") return
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, value))
         viewModel.showBanner("$label copiado: $value")
+    }
+
+    if (showManualWarrantyDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showManualWarrantyDialog = false },
+            title = { Text("Definir Garantia Apple (G.A. MM/AA)", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Informe o mês/ano de vencimento da garantia Apple (ex: 04/27). Será adicionado automaticamente (G.A. MM/AA) nas observações do aparelho.",
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(
+                        value = manualWarrantyInput,
+                        onValueChange = { manualWarrantyInput = it },
+                        label = { Text("Vencimento (MM/AA)") },
+                        placeholder = { Text("Ex: 04/27") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.setManualAppleWarranty(device, manualWarrantyInput)
+                        showManualWarrantyDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.verifyGreen, contentColor = Color.White)
+                ) {
+                    Text("Salvar G.A.")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (warranty != null) {
+                        OutlinedButton(onClick = {
+                            viewModel.clearAppleWarranty(device)
+                            showManualWarrantyDialog = false
+                        }) {
+                            Text("Limpar", fontSize = 12.sp)
+                        }
+                    }
+                    OutlinedButton(onClick = { showManualWarrantyDialog = false }) {
+                        Text("Cancelar", fontSize = 12.sp)
+                    }
+                }
+            }
+        )
     }
 
     Surface(
@@ -531,24 +585,84 @@ private fun SpecsTableCard(
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = "INFORMAÇÕES DO DISPOSITIVO (TOQUE PARA COPIAR)",
-                color = c.accentBlue,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "INFORMAÇÕES DO DISPOSITIVO (TOQUE PARA COPIAR)",
+                    color = c.accentBlue,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp
+                )
+                if (info != null && !device.isAndroid && !device.isSamsungDownloadMode) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { viewModel.checkAppleWarranty(device, force = true) },
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, c.accentBlue.copy(alpha = 0.7f)),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(26.dp)
+                        ) {
+                            Text("Garantia API", color = c.accentBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val serial = info.serialNumber.trim()
+                                if (serial.isNotBlank()) copyField("Serial (CheckCoverage)", serial)
+                                runCatching {
+                                    val i = android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse("https://checkcoverage.apple.com/")
+                                    )
+                                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(i)
+                                }
+                            },
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, c.border),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(26.dp)
+                        ) {
+                            Text("CheckCoverage", color = c.textSecondary, fontSize = 10.sp)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                manualWarrantyInput = warranty?.shortMonthYear.orEmpty()
+                                showManualWarrantyDialog = true
+                            },
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, c.verifyGreen.copy(alpha = 0.7f)),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(26.dp)
+                        ) {
+                            Text("G.A. MM/AA", color = c.verifyGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(6.dp))
 
             val activated = info?.security?.activationState?.equals("Activated", true) == true ||
                 info?.security?.activationState?.equals("WildcardActivated", true) == true
             val batHealth = info?.battery?.healthPercent ?: -1
             val batCycles = info?.battery?.cycleCount ?: -1
+            val warrantyText = warranty?.displaySummary ?: "Não consultada (toque em Garantia API ou G.A. MM/AA)"
+            val warrantyColor = when (warranty?.status) {
+                com.applebatch.activator.erp.AppleWarrantyStatus.ACTIVE -> c.verifyGreen
+                com.applebatch.activator.erp.AppleWarrantyStatus.LOADING -> c.accentBlue
+                com.applebatch.activator.erp.AppleWarrantyStatus.ERROR,
+                com.applebatch.activator.erp.AppleWarrantyStatus.NEEDS_API_KEY -> c.warningAmber
+                else -> c.textSecondary
+            }
 
             val rows = listOf(
                 Triple("Product Type", info?.productType?.ifBlank { "—" } ?: "—", c.textPrimary),
                 Triple("iOS Version", "${info?.iosVersion?.ifBlank { "—" } ?: "—"} (${info?.buildVersion?.ifBlank { "—" } ?: "—"})", c.textPrimary),
                 Triple("Activated", if (activated) "Yes (${info?.security?.activationState})" else (info?.security?.activationState ?: "—"), if (activated) c.verifyGreen else c.warningAmber),
+                Triple("Garantia Apple", warrantyText, warrantyColor),
                 Triple("Jailbroken", if (info?.jailbroken == true) "Yes" else "No", if (info?.jailbroken == true) c.errorRed else c.verifyGreen),
                 Triple("Serial Number", info?.serialNumber?.ifBlank { "—" } ?: "—", c.textPrimary),
                 Triple("IMEI", info?.imei?.ifBlank { "—" } ?: "—", c.textPrimary),

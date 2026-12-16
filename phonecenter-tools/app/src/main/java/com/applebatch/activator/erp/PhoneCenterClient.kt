@@ -418,7 +418,8 @@ object PhoneCenterNormalizer {
     fun normalize(
         device: AppleDeviceUiState,
         battery: DetailedBatteryPayload?,
-        forUpdate: Boolean = false
+        forUpdate: Boolean = false,
+        warranty: AppleWarrantyResult? = null
     ): NormalizedPhoneCenterPayload {
         device.androidInfo?.let { a ->
             val cap = when {
@@ -466,6 +467,8 @@ object PhoneCenterNormalizer {
 
         val report = VerificationReportBuilder.build(device, battery)
         val obsParts = mutableListOf<String>()
+        // Quando o aparelho possui Garantia Apple ativa, inclui "(G.A. MM/AA)" nas observações
+        warranty?.obsTag?.takeIf { it.isNotBlank() }?.let { obsParts += it }
         info?.serialNumber?.takeIf { it.isNotBlank() }?.let { obsParts += "Serial: $it" }
         if (cycles >= 0) obsParts += "Ciclos: $cycles"
         info?.iosVersion?.takeIf { it.isNotBlank() }?.let { obsParts += "iOS $it" }
@@ -634,9 +637,10 @@ object PhoneCenterClient {
         battery: DetailedBatteryPayload?,
         custo: Double = 0.0,
         preco: Double = 0.0,
-        overridePayload: NormalizedPhoneCenterPayload? = null
+        overridePayload: NormalizedPhoneCenterPayload? = null,
+        warranty: AppleWarrantyResult? = null
     ): PhoneCenterActionResult = withContext(Dispatchers.IO) {
-        val norm = overridePayload ?: PhoneCenterNormalizer.normalize(device, battery, forUpdate = false)
+        val norm = overridePayload ?: PhoneCenterNormalizer.normalize(device, battery, forUpdate = false, warranty = warranty)
         val args = buildJsonObject {
             put("marca", norm.marca.trim().ifBlank { "Apple" })
             put("modelo", norm.modelo.trim())
@@ -663,9 +667,10 @@ object PhoneCenterClient {
         device: AppleDeviceUiState,
         battery: DetailedBatteryPayload?,
         imeiOuId: String,
-        overridePayload: NormalizedPhoneCenterPayload? = null
+        overridePayload: NormalizedPhoneCenterPayload? = null,
+        warranty: AppleWarrantyResult? = null
     ): PhoneCenterActionResult = withContext(Dispatchers.IO) {
-        val norm = overridePayload ?: PhoneCenterNormalizer.normalize(device, battery, forUpdate = true)
+        val norm = overridePayload ?: PhoneCenterNormalizer.normalize(device, battery, forUpdate = true, warranty = warranty)
         val args = buildJsonObject {
             put("imei_ou_id", imeiOuId.ifBlank { norm.imei.trim() })
             put("saude_bateria", norm.saudeBateria.coerceIn(0, 100))

@@ -183,6 +183,66 @@ fun BatchHubView(
                             modifier = Modifier.weight(1f)
                         )
                     }
+
+                    // Parâmetro de Consulta Automática de Garantia Apple -> adiciona (G.A. MM/AA) nas observações
+                    AutomationToggleRow(
+                        title = "Consultar Garantia Apple Automaticamente",
+                        subtitle = "Quando ativa, adiciona (G.A. MM/AA) automaticamente nas observações do aparelho",
+                        checked = automation.autoCheckAppleWarranty,
+                        onCheckedChange = { v -> viewModel.updateAutomationConfig { it.copy(autoCheckAppleWarranty = v) } },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (automation.autoCheckAppleWarranty) {
+                        val curProvider = com.applebatch.activator.erp.AppleWarrantyProvider.fromId(automation.warrantyProvider)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(c.surfaceSubtle)
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Provedor:", color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                com.applebatch.activator.erp.AppleWarrantyProvider.entries.forEach { prov ->
+                                    FilterChip(
+                                        selected = curProvider == prov,
+                                        onClick = { viewModel.updateAutomationConfig { it.copy(warrantyProvider = prov.id) } },
+                                        label = { Text(prov.label, fontSize = 10.5.sp) }
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = automation.warrantyApiKey,
+                                    onValueChange = { v -> viewModel.updateAutomationConfig { it.copy(warrantyApiKey = v) } },
+                                    label = { Text("API Key (${curProvider.label})", fontSize = 11.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (curProvider != com.applebatch.activator.erp.AppleWarrantyProvider.CUSTOM_URL) {
+                                    androidx.compose.material3.OutlinedTextField(
+                                        value = automation.warrantyServiceId,
+                                        onValueChange = { v -> viewModel.updateAutomationConfig { it.copy(warrantyServiceId = v) } },
+                                        label = { Text("Service ID", fontSize = 11.sp) },
+                                        singleLine = true,
+                                        modifier = Modifier.width(108.dp)
+                                    )
+                                }
+                            }
+                            if (curProvider == com.applebatch.activator.erp.AppleWarrantyProvider.CUSTOM_URL) {
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = automation.warrantyCustomUrl,
+                                    onValueChange = { v -> viewModel.updateAutomationConfig { it.copy(warrantyCustomUrl = v) } },
+                                    label = { Text("URL com {imei} ou {serial}", fontSize = 11.sp) },
+                                    placeholder = { Text("https://app.phonecenter.tech/api/warranty?imei={imei}", fontSize = 11.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

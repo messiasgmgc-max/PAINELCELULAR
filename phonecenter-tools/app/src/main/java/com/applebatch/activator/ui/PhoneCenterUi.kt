@@ -298,14 +298,16 @@ fun PhoneCenterDeviceStockCard(
     if ((device.info == null && device.androidInfo == null) || device.isRecoveryOrDfu) return
 
     var showEditDialogForUpdate by remember { mutableStateOf<Boolean?>(null) }
+    val warranties by viewModel.appleWarranties.collectAsStateWithLifecycle()
+    val warranty = warranties[device.udid.ifBlank { device.sessionKey }]
     val lookup = lookups[device.sessionKey]
     val isSending = device.sessionKey in sendingKeys
     val storeName = lookup?.response?.loja?.nome?.ifBlank { config.storeName } ?: config.storeName
 
     showEditDialogForUpdate?.let { isUpdateMode ->
         val bat = batteryDetails?.takeIf { it.udid == device.udid && it.error == null }
-        val preview = remember(device, bat, isUpdateMode) {
-            PhoneCenterNormalizer.normalize(device, bat, forUpdate = isUpdateMode)
+        val preview = remember(device, bat, isUpdateMode, warranty) {
+            PhoneCenterNormalizer.normalize(device, bat, forUpdate = isUpdateMode, warranty = warranty)
         }
         PhoneCenterEditAndSendDialog(
             initial = preview,
@@ -919,8 +921,10 @@ fun PhoneCenterWorkspaceView(
             PhoneCenterDeviceStockCard(device = device, viewModel = viewModel)
 
             // Preview dos dados normalizados que serão enviados
+            val warranties by viewModel.appleWarranties.collectAsStateWithLifecycle()
+            val warranty = warranties[device.udid.ifBlank { device.sessionKey }]
             val bat = batteryDetails?.takeIf { it.udid == device.udid && it.error == null }
-            val norm = remember(device, bat) { PhoneCenterNormalizer.normalize(device, bat) }
+            val norm = remember(device, bat, warranty) { PhoneCenterNormalizer.normalize(device, bat, warranty = warranty) }
             Surface(
                 color = c.cardBg,
                 shape = RoundedCornerShape(10.dp),
