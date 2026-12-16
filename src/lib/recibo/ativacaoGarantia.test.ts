@@ -118,6 +118,8 @@ describe('ativacaoGarantia', () => {
     assert.equal(recibo.cliente?.cpf, '***.***.247-25');
     assert.equal(recibo.cliente?.telefone, '(11) *****-5432');
     assert.equal(recibo.cliente?.email, 'm***@exemplo.com');
+    assert.equal(recibo.venda.assinaturaClienteUrl, 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==');
+    assert.equal(recibo.ativacao.assinaturaUrl, 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==');
 
     // E zera a pendência de termo no fechamento da loja
     const pend = pendenciasDaVenda({ ...venda, vendedor: 'Edgard' });

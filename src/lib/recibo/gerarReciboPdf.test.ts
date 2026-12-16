@@ -117,3 +117,30 @@ test('gerarReciboPdfBuffer remove rótulo interno (Moderador Master) do vendedor
   assert.equal(buffer.slice(0, 4).toString(), '%PDF');
   assert.equal(buffer.toString('latin1').toLowerCase().includes('moderador'), false);
 });
+
+test('gerarReciboPdfBuffer inclui assinaturaUrl do cliente ao lado da assinatura da loja', async () => {
+  const png1x1 =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+  const semAssinaturaCliente = await gerarReciboPdfBuffer({
+    vendaId: '99999999-b19d-4289-a4a2-bac8955d06e8',
+    codigoVenda: '777777',
+    loja: { nome: 'Lucas Imports', assinaturaUrl: png1x1 },
+    cliente: { nome: 'Maria Silva' },
+    aparelho: { modelo: 'iPhone 16', valor: 4200 },
+    pagamento: { forma: 'pix', valorTotal: 4200, valorFinal: 4200 },
+  });
+
+  const comAssinaturaCliente = await gerarReciboPdfBuffer({
+    vendaId: '99999999-b19d-4289-a4a2-bac8955d06e8',
+    codigoVenda: '777777',
+    loja: { nome: 'Lucas Imports', assinaturaUrl: png1x1 },
+    cliente: { nome: 'Maria Silva', assinaturaUrl: png1x1 },
+    aparelho: { modelo: 'iPhone 16', valor: 4200 },
+    pagamento: { forma: 'pix', valorTotal: 4200, valorFinal: 4200 },
+  });
+
+  assert.equal(comAssinaturaCliente.slice(0, 4).toString(), '%PDF');
+  // Embutir a imagem da assinatura do cliente adiciona o objeto de imagem no PDF
+  assert.ok(comAssinaturaCliente.length > semAssinaturaCliente.length);
+});

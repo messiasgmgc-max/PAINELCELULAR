@@ -1,4 +1,5 @@
 import type { DadosReciboPdf } from './gerarReciboPdf';
+import { extrairAssinaturaClienteDaVenda } from './ativacaoGarantia';
 
 /**
  * Monta os dados do recibo em PDF a partir de uma venda já gravada, para o servidor gerar e
@@ -102,6 +103,7 @@ export function dadosReciboDaVenda(e: {
       telefone: texto(cliente?.telefone),
       email: texto(cliente?.email),
       endereco: texto(cliente?.endereco),
+      assinaturaUrl: extrairAssinaturaClienteDaVenda(venda),
     },
     aparelho: { modelo: primeiro.modelo, imei: primeiro.imei ?? null, valor: primeiro.valor },
     itens,

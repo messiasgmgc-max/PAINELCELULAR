@@ -62,6 +62,7 @@ import { aplicarMudancaEstoque, gerarLoteId, registrarEntradaEstoque } from '@/l
 import { toast } from 'sonner';
 import { registrarLog } from '@/lib/logger';
 import { generateReciboA4Html } from '@/lib/reciboA4';
+import { ModalAnexosVenda } from '@/components/vendas/ModalAnexosVenda';
 import { adicionarForma, aplicarTroca, receberRestante, valorTrocaPelaVolta } from '@/lib/pdv/pagamentos';
 import { MARCADORES } from '@/lib/pdv/cadastroRapido';
 import {
@@ -350,6 +351,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
 
   const [showReenviarNotinhaPrompt, setShowReenviarNotinhaPrompt] = useState(false);
   const [vendaEditadaNotinha, setVendaEditadaNotinha] = useState<Venda | null>(null);
+  const [vendaAnexosModal, setVendaAnexosModal] = useState<Venda | null>(null);
   const [textoPedido, setTextoPedido] = useState('');
   // Estados para o modal "Completar com Formulário" (preenche dados + envia recibo)
   const [showCompletarFormularioModal, setShowCompletarFormularioModal] = useState(false);
@@ -5005,6 +5007,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                     onCompletarFormulario={abrirCompletarFormulario}
                     onImprimirCupom={handleGerarCupomTermico}
                     onImprimirA4={handleGerarReciboA4}
+                    onVerAnexos={setVendaAnexosModal}
                     onReenviarRecibo={handleReenviarRecibo}
                     onEmitirFiscal={(v) => handleEmitirFiscalManual(v, 'nfce')}
                     onConsultarFiscal={handleConsultarFiscalManual}
@@ -5172,6 +5175,16 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
           }}
         />
       </ModalPortal>
+      {vendaAnexosModal && (
+        <ModalAnexosVenda
+          vendaId={vendaAnexosModal.id}
+          clienteNome={vendaAnexosModal.clienteNome}
+          onClose={() => setVendaAnexosModal(null)}
+          onAtualizado={() => {
+            void carregarVendas();
+          }}
+        />
+      )}
     </div>
   );
 }

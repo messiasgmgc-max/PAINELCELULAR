@@ -24,6 +24,7 @@ export interface DadosReciboPdf {
     telefone?: string | null;
     email?: string | null;
     endereco?: string | null;
+    assinaturaUrl?: string | null;
   };
   aparelho: {
     modelo: string;
@@ -136,9 +137,10 @@ async function carregarBufferImagem(src?: string | null): Promise<Buffer | null>
  * tabela de produtos/aparelhos com IMEI, termo oficial de garantia da loja e assinaturas (com assinatura da loja).
  */
 export async function gerarReciboPdfBuffer(dados: DadosReciboPdf): Promise<Buffer> {
-  const [logoBuffer, assinaturaBuffer] = await Promise.all([
+  const [logoBuffer, assinaturaBuffer, assinaturaClienteBuffer] = await Promise.all([
     carregarBufferImagem(dados.loja.logoUrl),
     carregarBufferImagem(dados.loja.assinaturaUrl),
+    carregarBufferImagem(dados.cliente.assinaturaUrl),
   ]);
 
   return new Promise((resolve, reject) => {
@@ -512,6 +514,18 @@ export async function gerarReciboPdfBuffer(dados: DadosReciboPdf): Promise<Buffe
       // 7. ASSINATURAS (CLIENTE E LOJA)
       // ─────────────────────────────────────────────────────────────
       y = Math.min(y + 48, 730);
+
+      if (assinaturaClienteBuffer) {
+        try {
+          doc.image(assinaturaClienteBuffer, x + 60, y - 44, {
+            fit: [140, 42],
+            align: 'center',
+            valign: 'bottom',
+          });
+        } catch (errAssCli) {
+          console.warn('[gerarReciboPdfBuffer] Falha ao inserir assinatura do cliente no PDF:', errAssCli);
+        }
+      }
 
       if (assinaturaBuffer) {
         try {

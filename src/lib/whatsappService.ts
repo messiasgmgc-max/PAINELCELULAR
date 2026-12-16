@@ -199,6 +199,85 @@ export async function enviarTextoWhatsApp({
 }
 
 /**
+ * Envia uma imagem ou documento (PDF) pela Evolution API (sendMedia), suportando tanto
+ * números individuais (com retry de 12/13 dígitos) quanto grupos (@g.us).
+ */
+export async function enviarMidiaWhatsApp({
+  lojaId,
+  telefone,
+  base64,
+  mimetype,
+  mediatype,
+  nomeArquivo,
+  legenda,
+}: {
+  lojaId?: string | null;
+  telefone: string;
+  /** Conteúdo do arquivo em base64 (com ou sem prefixo data:). */
+  base64: string;
+  mimetype: string;
+  mediatype?: 'image' | 'document';
+  nomeArquivo: string;
+  legenda?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  const rawDestino = String(telefone || '').trim();
+  const isGroup = rawDestino.endsWith('@g.us');
+  const cleanPhone = isGroup ? rawDestino : formatarTelefoneWhatsApp(rawDestino);
+  if (!cleanPhone || (!isGroup && cleanPhone.length < 10)) {
+    return { success: false, error: 'Telefone inválido ou não informado' };
+  }
+
+  const mediaLimpa = String(base64 || '')
+    .trim()
+    .replace(/^data:[^;]+;base64,/i, '')
+    .replace(/\s+/g, '');
+  if (!mediaLimpa) {
+    return { success: false, error: 'Arquivo de mídia vazio' };
+  }
+
+  const tipoMidia: 'image' | 'document' =
+    mediatype || (mimetype.toLowerCase().startsWith('image/') ? 'image' : 'document');
+
+  const { evolutionUrl, apiKey, instanceName } = await getEvolutionConfig(lojaId);
+  const endpoint = `${evolutionUrl}/message/sendMedia/${instanceName}`;
+
+  const numeros = [cleanPhone];
+  if (!isGroup && cleanPhone.startsWith('55') && cleanPhone.length === 13) {
+    numeros.push(cleanPhone.slice(0, 4) + cleanPhone.slice(5));
+  }
+  if (!isGroup && cleanPhone.startsWith('55') && cleanPhone.length === 12) {
+    numeros.push(cleanPhone.slice(0, 4) + '9' + cleanPhone.slice(4));
+  }
+
+  let ultimoErro = '';
+  for (const numero of numeros) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+          ? AbortSignal.timeout(25000)
+          : undefined,
+        headers: { 'Content-Type': 'application/json', apikey: apiKey },
+        body: JSON.stringify({
+          number: numero,
+          mediatype: tipoMidia,
+          mimetype,
+          fileName: nomeArquivo,
+          caption: legenda ? sanitizarTextoWhatsApp(legenda) : '',
+          media: mediaLimpa,
+        }),
+      });
+      if (res.ok) return { success: true };
+      ultimoErro = `Evolution API (${res.status}): ${(await res.text()).slice(0, 150)}`;
+      console.warn(`[Evolution API] Envio de mídia (${tipoMidia}) falhou para ${numero}: ${ultimoErro}`);
+    } catch (err: any) {
+      ultimoErro = err?.message || 'Erro de conexão com Evolution API';
+    }
+  }
+  return { success: false, error: ultimoErro };
+}
+
+/**
  * Envia um PDF como documento pela Evolution API (sendMedia), com as mesmas tentativas
  * de número com e sem o 9 do envio de texto.
  */
@@ -216,41 +295,15 @@ export async function enviarDocumentoWhatsApp({
   nomeArquivo: string;
   legenda?: string;
 }): Promise<{ success: boolean; error?: string }> {
-  const cleanPhone = formatarTelefoneWhatsApp(telefone);
-  if (!cleanPhone || cleanPhone.length < 10) {
-    return { success: false, error: 'Telefone inválido ou não informado' };
-  }
-
-  const { evolutionUrl, apiKey, instanceName } = await getEvolutionConfig(lojaId);
-  const endpoint = `${evolutionUrl}/message/sendMedia/${instanceName}`;
-
-  const numeros = [cleanPhone];
-  if (cleanPhone.startsWith('55') && cleanPhone.length === 13) numeros.push(cleanPhone.slice(0, 4) + cleanPhone.slice(5));
-  if (cleanPhone.startsWith('55') && cleanPhone.length === 12) numeros.push(cleanPhone.slice(0, 4) + '9' + cleanPhone.slice(4));
-
-  let ultimoErro = '';
-  for (const numero of numeros) {
-    try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', apikey: apiKey },
-        body: JSON.stringify({
-          number: numero,
-          mediatype: 'document',
-          mimetype: 'application/pdf',
-          fileName: nomeArquivo,
-          caption: legenda ? sanitizarTextoWhatsApp(legenda) : '',
-          media: base64,
-        }),
-      });
-      if (res.ok) return { success: true };
-      ultimoErro = `Evolution API (${res.status}): ${(await res.text()).slice(0, 150)}`;
-      console.warn(`[Evolution API] Envio de documento falhou para ${numero}: ${ultimoErro}`);
-    } catch (err: any) {
-      ultimoErro = err?.message || 'Erro de conexão com Evolution API';
-    }
-  }
-  return { success: false, error: ultimoErro };
+  return enviarMidiaWhatsApp({
+    lojaId,
+    telefone,
+    base64,
+    mimetype: 'application/pdf',
+    mediatype: 'document',
+    nomeArquivo,
+    legenda,
+  });
 }
 
 function normalizarNomeGrupo(nome: string): string {

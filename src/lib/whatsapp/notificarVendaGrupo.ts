@@ -4,6 +4,7 @@ import { ehNomeDeGrupoDeAtacado } from '@/lib/atacado/saidaPeloGrupo';
 import { isVendaAtacado } from '@/lib/vendas/pendencias';
 import {
   buscarGrupoWhatsAppPorNomes,
+  enviarMidiaWhatsApp,
   enviarTextoWhatsApp,
   listarGruposWhatsAppInstancia,
 } from '@/lib/whatsappService';
@@ -69,6 +70,68 @@ export interface VendaParaNotificacaoGrupo {
   dataPagamento?: string | null;
   dataVencimento?: string | null;
   created_at?: string | null;
+  anexos?: unknown;
+}
+
+export interface AnexoVendaGrupo {
+  tipo: 'comprovante' | 'termo' | 'upgrade' | 'termo_assinado';
+  caminho?: string | null;
+  url?: string | null;
+  nome?: string | null;
+}
+
+const ROTULO_ANEXO_GRUPO: Record<AnexoVendaGrupo['tipo'], string> = {
+  comprovante: 'Comprovante de pagamento',
+  termo: 'Termo de garantia',
+  termo_assinado: 'Assinatura digital do termo',
+  upgrade: 'Foto do aparelho (Upgrade)',
+};
+
+export function inferirMimeDoAnexo(caminhoOuNome?: string | null): {
+  mimetype: string;
+  mediatype: 'image' | 'document';
+  nomeArquivo: string;
+} {
+  const bruto = String(caminhoOuNome || '').trim();
+  const base = bruto.split('/').pop() || 'anexo.jpg';
+  const lower = base.toLowerCase();
+  if (lower.endsWith('.pdf')) {
+    return { mimetype: 'application/pdf', mediatype: 'document', nomeArquivo: base };
+  }
+  if (lower.endsWith('.png')) {
+    return { mimetype: 'image/png', mediatype: 'image', nomeArquivo: base };
+  }
+  if (lower.endsWith('.webp')) {
+    return { mimetype: 'image/webp', mediatype: 'image', nomeArquivo: base };
+  }
+  return { mimetype: 'image/jpeg', mediatype: 'image', nomeArquivo: base };
+}
+
+/**
+ * Filtra de `vendas.anexos` os arquivos visuais/documentos que devem acompanhar
+ * a confirmação da venda no grupo (comprovante, termo, fotos do upgrade, assinatura).
+ */
+export function extrairAnexosEnviaveisGrupo(anexos: unknown): AnexoVendaGrupo[] {
+  if (!Array.isArray(anexos)) return [];
+  const saida: AnexoVendaGrupo[] = [];
+  for (const item of anexos) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const tipo = String(obj.tipo || '').trim();
+    if (tipo !== 'comprovante' && tipo !== 'termo' && tipo !== 'upgrade' && tipo !== 'termo_assinado') {
+      continue;
+    }
+    const caminho = typeof obj.caminho === 'string' ? obj.caminho.trim() : '';
+    const url = typeof obj.url === 'string' ? obj.url.trim() : '';
+    if (!caminho && !url) continue;
+    saida.push({
+      tipo,
+      caminho: caminho || null,
+      url: url || null,
+      nome: typeof obj.nome === 'string' ? obj.nome.trim() : null,
+    });
+  }
+  return saida;
 }
 
 export const MARCADOR_VENDA_SITE_GRUPO = '_Registrada pelo site · Painel Phone Center_';
@@ -386,7 +449,158 @@ export interface ResultadoNotificarVendaGrupo {
   tipo: TipoGrupoVenda;
   grupoId?: string;
   grupoNome?: string;
+  anexosEnviados?: number;
   motivo?: string;
+}
+
+async function baixarBase64DoAnexo(
+  supabase: SupabaseClient | null | undefined,
+  anexo: AnexoVendaGrupo
+): Promise<{ base64: string; mimetype: string; mediatype: 'image' | 'document'; nomeArquivo: string } | null> {
+  if (anexo.caminho && supabase && typeof (supabase as any).storage?.from === 'function') {
+    try {
+      const { data, error } = await supabase.storage.from('vendas-anexos').download(anexo.caminho);
+      if (!error && data) {
+        const arr = await data.arrayBuffer();
+        const buf = Buffer.from(arr);
+        if (buf.length > 0) {
+          const info = inferirMimeDoAnexo(anexo.nome || anexo.caminho);
+          const mimeReal = data.type && data.type !== 'application/octet-stream' ? data.type : info.mimetype;
+          const mediatypeReal: 'image' | 'document' = mimeReal.startsWith('image/') ? 'image' : 'document';
+          return {
+            base64: buf.toString('base64'),
+            mimetype: mimeReal,
+            mediatype: mediatypeReal,
+            nomeArquivo: info.nomeArquivo,
+          };
+        }
+      }
+    } catch (err) {
+      console.warn('[Notificar Venda Grupo] Falha ao baixar anexo do Storage:', err);
+    }
+  }
+
+  if (anexo.url) {
+    const matchData = anexo.url.match(/^data:([^;]+);base64,([\s\S]+)$/i);
+    if (matchData?.[1] && matchData?.[2]) {
+      const mimetype = matchData[1].toLowerCase();
+      const mediatype: 'image' | 'document' = mimetype.startsWith('image/') ? 'image' : 'document';
+      const ext = mimetype.includes('pdf') ? 'pdf' : mimetype.includes('png') ? 'png' : mimetype.includes('webp') ? 'webp' : 'jpg';
+      return {
+        base64: matchData[2].replace(/\s+/g, ''),
+        mimetype,
+        mediatype,
+        nomeArquivo: anexo.nome || `${anexo.tipo}.${ext}`,
+      };
+    }
+  }
+
+  return null;
+}
+
+async function enviarAnexosNoGrupo(params: {
+  supabase: SupabaseClient | null | undefined;
+  lojaId: string | null;
+  grupoId: string;
+  venda: Pick<VendaParaNotificacaoGrupo, 'id' | 'clienteNome'>;
+  anexos: AnexoVendaGrupo[];
+}): Promise<number> {
+  const { supabase, lojaId, grupoId, venda, anexos } = params;
+  if (!anexos.length) return 0;
+
+  const codigo = venda.id.replace(/-/g, '').slice(-6).toUpperCase();
+  const cliente = String(venda.clienteNome || 'Cliente').trim();
+  let enviados = 0;
+
+  for (let i = 0; i < anexos.length; i++) {
+    const anexo = anexos[i];
+    const idAnexo = anexo.caminho || `${anexo.tipo}-${i}`;
+    const chaveAnexo = `notificacao_venda_anexo:${lojaId || 'sem-loja'}:${venda.id}:${idAnexo}`.slice(0, 240);
+
+    if (supabase && typeof (supabase as any).from === 'function') {
+      try {
+        const { data: jaEnviado } = await supabase
+          .from('whatsapp_antiflood_cache')
+          .select('chave')
+          .eq('chave', chaveAnexo)
+          .limit(1);
+        if (Array.isArray(jaEnviado) && jaEnviado.length > 0) continue;
+      } catch {
+        // segue
+      }
+    }
+
+    const midia = await baixarBase64DoAnexo(supabase, anexo);
+    if (!midia) continue;
+
+    const rotulo = ROTULO_ANEXO_GRUPO[anexo.tipo] || 'Anexo da venda';
+    const legenda = `📎 *${rotulo}* — Venda #${codigo} (${cliente})`;
+
+    const res = await enviarMidiaWhatsApp({
+      lojaId,
+      telefone: grupoId,
+      base64: midia.base64,
+      mimetype: midia.mimetype,
+      mediatype: midia.mediatype,
+      nomeArquivo: midia.nomeArquivo,
+      legenda,
+    });
+
+    if (res.success) {
+      enviados += 1;
+      if (supabase && typeof (supabase as any).from === 'function') {
+        try {
+          const agora = Date.now();
+          await supabase.from('whatsapp_antiflood_cache').upsert(
+            [{ chave: chaveAnexo, timestamp: agora, created_at: new Date(agora).toISOString() }],
+            { onConflict: 'chave' }
+          );
+        } catch {
+          // silencioso
+        }
+      }
+    }
+  }
+
+  return enviados;
+}
+
+/**
+ * Envia um anexo adicionado posteriormente (comprovante, termo ou foto do upgrade)
+ * para o mesmo grupo da venda no WhatsApp, sem duplicar envios já feitos.
+ */
+export async function enviarAnexoVendaNoGrupoWhatsApp(params: {
+  supabase: SupabaseClient | null | undefined;
+  lojaId: string | null;
+  venda: VendaParaNotificacaoGrupo;
+  anexo: AnexoVendaGrupo;
+}): Promise<{ enviado: boolean; motivo?: string }> {
+  const { supabase, venda, anexo } = params;
+  const lojaId = params.lojaId || venda.loja_id || null;
+  if (!venda?.id) return { enviado: false, motivo: 'Venda sem ID.' };
+
+  const tipo = classificarCanalVendaGrupo(venda, null);
+  let nomeLoja: string | null = null;
+  if (lojaId && supabase && typeof (supabase as any).from === 'function') {
+    try {
+      const { data: loja } = await supabase.from('lojas').select('nome').eq('id', lojaId).maybeSingle();
+      if (loja?.nome) nomeLoja = String(loja.nome);
+    } catch {
+      // silencioso
+    }
+  }
+
+  const grupo = await resolverGrupoDestinoVenda(lojaId, tipo, nomeLoja);
+  if (!grupo) return { enviado: false, motivo: 'Grupo não encontrado.' };
+
+  const qtd = await enviarAnexosNoGrupo({
+    supabase,
+    lojaId,
+    grupoId: grupo.id,
+    venda,
+    anexos: [anexo],
+  });
+  return { enviado: qtd > 0 };
 }
 
 /**
@@ -520,7 +734,23 @@ export async function notificarVendaNoGrupoWhatsApp(
     };
   }
 
-  // 6. Log best-effort
+  // 6. Envia as fotos/comprovantes/termo/upgrade anexados junto com a confirmação da venda
+  const anexosEnviaveis = extrairAnexosEnviaveisGrupo(venda.anexos);
+  const anexosEnviados =
+    anexosEnviaveis.length > 0
+      ? await enviarAnexosNoGrupo({
+          supabase,
+          lojaId,
+          grupoId: grupo.id,
+          venda,
+          anexos: anexosEnviaveis,
+        }).catch((errAnexos) => {
+          console.warn('[Notificar Venda Grupo] Aviso ao enviar anexos no grupo:', errAnexos);
+          return 0;
+        })
+      : 0;
+
+  // 7. Log best-effort
   if (supabase && typeof (supabase as any).from === 'function') {
     try {
       await supabase.from('whatsapp_logs').insert({
@@ -538,5 +768,6 @@ export async function notificarVendaNoGrupoWhatsApp(
     tipo,
     grupoId: grupo.id,
     grupoNome: grupo.nome,
+    anexosEnviados,
   };
 }

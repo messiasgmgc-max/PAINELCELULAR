@@ -57,7 +57,11 @@ export default function ReciboPublicoPage() {
   };
 
   const handleImprimirReciboA4 = () => {
-    const htmlA4 = generateReciboA4Html(venda, loja, cliente);
+    const vendaComAssinatura = {
+      ...venda,
+      assinaturaClienteUrl: ativacao?.assinaturaUrl || venda?.assinaturaClienteUrl || null,
+    };
+    const htmlA4 = generateReciboA4Html(vendaComAssinatura, loja, cliente);
     const printWindow = window.open('', '_blank', 'width=850,height=900');
     if (printWindow) {
       printWindow.document.write(htmlA4);
@@ -418,39 +422,58 @@ export default function ReciboPublicoPage() {
             <p className="text-slate-400 print:text-slate-700 leading-relaxed text-[11px]">
               Garantia legal de {venda.garantia || "90 dias"} referente aos serviços ou peças fornecidos. A garantia é anulada em casos de quedas, oxidação por líquidos, mau uso, lacre violado ou manutenção efetuada por terceiros.
             </p>
-            {ativacao?.assinaturaUrl && (
-              <div className="pt-3 mt-2 border-t border-slate-800/80 print:border-slate-300 flex flex-col items-center">
-                <div className="bg-white rounded-xl p-2 border border-slate-200">
-                  <img
-                    src={ativacao.assinaturaUrl}
-                    alt="Assinatura digital do cliente"
-                    className="h-16 w-auto max-w-[260px] object-contain"
-                  />
-                </div>
-                <p className="text-[10px] text-slate-400 print:text-slate-700 font-semibold mt-1.5">
-                  Assinatura digital de {ativacao.clienteNomeAssinado || clienteNome}
-                </p>
-              </div>
-            )}
           </div>
 
-          {/* Assinatura de Validação */}
-          <div className="pt-6 border-t border-slate-800 print:border-slate-300 flex flex-col sm:flex-row justify-between items-center gap-6">
+          {/* Assinaturas de Validação (Cliente e Loja lado a lado) */}
+          <div className="pt-6 border-t border-slate-800 print:border-slate-300 space-y-5">
+            {(ativacao?.assinaturaUrl || loja?.assinatura_url) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
+                <div className="text-center">
+                  <div className="h-16 flex items-end justify-center mb-1">
+                    {ativacao?.assinaturaUrl ? (
+                      <div className="bg-white rounded-lg px-3 py-1 border border-slate-200 inline-flex items-center justify-center">
+                        <img
+                          src={ativacao.assinaturaUrl}
+                          alt="Assinatura digital do cliente"
+                          className="h-12 w-auto max-w-[200px] object-contain"
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                  <p className="text-[10px] text-slate-300 print:text-slate-800 font-semibold border-t border-slate-700 print:border-slate-400 pt-1">
+                    Assinatura do Cliente
+                  </p>
+                  <p className="text-[10px] text-slate-400 print:text-slate-600">
+                    {ativacao?.clienteNomeAssinado || clienteNome}
+                  </p>
+                </div>
+
+                <div className="text-center">
+                  <div className="h-16 flex items-end justify-center mb-1">
+                    {loja?.assinatura_url ? (
+                      <img
+                        src={loja.assinatura_url}
+                        alt="Assinatura da Loja"
+                        className="h-14 w-auto max-w-[200px] object-contain mx-auto"
+                      />
+                    ) : null}
+                  </div>
+                  <p className="text-[10px] text-slate-300 print:text-slate-800 font-semibold border-t border-slate-700 print:border-slate-400 pt-1">
+                    Assinatura / Carimbo da Loja
+                  </p>
+                  <p className="text-[10px] text-slate-400 print:text-slate-600">
+                    {loja?.nome || loja?.nomeLoja || "Phone Center"}
+                  </p>
+                </div>
+              </div>
+            )}
+
             <div className="text-center sm:text-left">
-              <div className="flex items-center gap-1.5 text-emerald-400 font-bold text-xs">
+              <div className="flex items-center justify-center sm:justify-start gap-1.5 text-emerald-400 font-bold text-xs">
                 <CheckCircle2 className="w-4 h-4" /> Autenticado por {loja?.nome || "Phone Center"}
               </div>
               <p className="text-[10px] text-slate-500 print:text-slate-600 mt-0.5">Recibo registrado eletronicamente no sistema de gestão.</p>
             </div>
-
-            {loja?.assinatura_url && (
-              <div className="text-center">
-                <img src={loja.assinatura_url} alt="Assinatura da Loja" className="h-12 w-auto object-contain mx-auto mb-1" />
-                <p className="text-[10px] text-slate-400 print:text-slate-700 font-semibold border-t border-slate-700 print:border-slate-300 pt-1">
-                  Assinatura Autorizada
-                </p>
-              </div>
-            )}
           </div>
 
           {/* Ações */}

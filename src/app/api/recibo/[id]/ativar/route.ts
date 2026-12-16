@@ -29,6 +29,7 @@ import {
   nomeArquivoRecibo,
 } from '@/lib/whatsapp/reciboWhatsapp';
 import { enviarDocumentoWhatsApp } from '@/lib/whatsappService';
+import { enviarAnexoVendaNoGrupoWhatsApp, type VendaParaNotificacaoGrupo } from '@/lib/whatsapp/notificarVendaGrupo';
 
 export const dynamic = 'force-dynamic';
 
@@ -156,7 +157,7 @@ export async function POST(
       clienteSalvo = criado;
     }
 
-    // 2. Monta anexo de termo assinado + atualiza a venda
+    // 2. Monta anexo de termo assinado + sobe PNG no Storage (best-effort) + atualiza a venda
     const agoraIso = new Date().toISOString();
     const ipHeader =
       request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
@@ -164,11 +165,32 @@ export async function POST(
       null;
     const userAgent = (request.headers.get('user-agent') || '').slice(0, 180) || null;
 
+    let caminhoAssinatura = '';
+    if (dados.assinaturaDataUrl) {
+      try {
+        const matchB64 = dados.assinaturaDataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([\s\S]+)$/i);
+        if (matchB64?.[1] && matchB64?.[2]) {
+          const mime = matchB64[1].toLowerCase();
+          const ext = mime.includes('jpeg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png';
+          const caminho = `${lojaId}/${vendaId}/termo_assinado-${Date.now()}.${ext}`;
+          const buf = Buffer.from(matchB64[2].replace(/\s+/g, ''), 'base64');
+          const uploadRes = await supabaseAdmin.storage
+            .from('vendas-anexos')
+            .upload(caminho, buf, { contentType: mime, upsert: false });
+          if (!uploadRes.error) {
+            caminhoAssinatura = caminho;
+          }
+        }
+      } catch (errUploadAss) {
+        console.warn('[recibo/ativar] Aviso ao arquivar assinatura no Storage:', errUploadAss);
+      }
+    }
+
     const novoTermo: AnexoTermoAssinado = {
       tipo: 'termo_assinado',
       nome: 'termo-garantia-assinado.png',
       url: dados.assinaturaDataUrl || '',
-      caminho: '',
+      caminho: caminhoAssinatura,
       adicionado_em: agoraIso,
       ativado_em: agoraIso,
       aceite_termo: true,
@@ -281,7 +303,33 @@ export async function POST(
       console.error('[recibo/ativar] Aviso ao gerar/enviar PDF:', errPdf);
     }
 
-    // 5. Log de auditoria
+    // 5. Encaminha a assinatura digital ao grupo da loja (se a venda já foi notificada) + log
+    if (dados.assinaturaDataUrl) {
+      try {
+        const chaveNotif = `notificacao_venda_grupo:${lojaId}:${vendaId}`;
+        const { data: jaNotif } = await supabaseAdmin
+          .from('whatsapp_antiflood_cache')
+          .select('chave')
+          .eq('chave', chaveNotif)
+          .limit(1);
+        if (Array.isArray(jaNotif) && jaNotif.length > 0) {
+          await enviarAnexoVendaNoGrupoWhatsApp({
+            supabase: supabaseAdmin,
+            lojaId,
+            venda: vendaAtualizada as VendaParaNotificacaoGrupo,
+            anexo: {
+              tipo: 'termo_assinado',
+              caminho: caminhoAssinatura || null,
+              url: dados.assinaturaDataUrl,
+              nome: 'assinatura-cliente.png',
+            },
+          });
+        }
+      } catch {
+        // silencioso
+      }
+    }
+
     try {
       await registrarLog({
         loja_id: lojaId,

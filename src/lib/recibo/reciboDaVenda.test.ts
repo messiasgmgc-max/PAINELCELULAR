@@ -55,6 +55,20 @@ describe('dadosReciboDaVenda', () => {
     assert.equal(r.pagamento.valorFinal, 2800);
     assert.deepEqual(r.upgrades, [{ modelo: 'iPhone 13 128GB Preto', imei: '350000000000001', valor: 2200 }]);
   });
+  it('extrai a assinatura digital do cliente a partir de vendas.anexos (termo_assinado)', () => {
+    const assinatura =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const r = dadosReciboDaVenda({
+      venda: {
+        ...venda,
+        anexos: [{ tipo: 'termo_assinado', url: assinatura, caminho: '', cliente_nome: 'Maria Silva' }],
+      },
+      loja: { nome: 'Lucas Imports', assinatura_url: 'https://exemplo.com/loja.png' },
+      cliente: { nome: 'Maria Silva' },
+    });
+    assert.equal(r.cliente.assinaturaUrl, assinatura);
+    assert.equal(r.loja.assinaturaUrl, 'https://exemplo.com/loja.png');
+  });
 });
 
 describe('contatos do recibo', () => {

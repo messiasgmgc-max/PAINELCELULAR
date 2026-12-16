@@ -1,4 +1,5 @@
 import { sanitizarVendedorPublico } from './recibo/publico';
+import { extrairAssinaturaClienteDaVenda } from './recibo/ativacaoGarantia';
 
 export function generateReciboA4Html(venda: any, loja: any, cliente: any, isForEmail: boolean = false) {
   const safeDataPagamento = (() => {
@@ -15,6 +16,11 @@ export function generateReciboA4Html(venda: any, loja: any, cliente: any, isForE
   const horaAtual = safeDataPagamento.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
   const assinaturaEmpresaUrl = loja?.assinatura_url || loja?.assinaturaLoja;
+  const assinaturaClienteUrl =
+    extrairAssinaturaClienteDaVenda(venda) ||
+    cliente?.assinatura_url ||
+    cliente?.assinaturaUrl ||
+    null;
   const logoUrl = loja?.logo_url || loja?.logoLoja;
   const logoHtml = logoUrl ? `<img src="${logoUrl}" style="max-height: 80px; max-width: 140px; display: block;" />` : '';
 
@@ -283,7 +289,9 @@ export function generateReciboA4Html(venda: any, loja: any, cliente: any, isForE
         <!-- Assinaturas -->
         <div class="signature-row">
           <div class="signature-col">
-            <div class="signature-holder"></div>
+            <div class="signature-holder">
+              ${assinaturaClienteUrl ? `<img src="${assinaturaClienteUrl}" alt="Assinatura do cliente" class="signature-image" onerror="this.style.display='none'" />` : ''}
+            </div>
             <div class="signature-line">
               Assinatura do Cliente
               <span class="signature-subtitle">${nomeClienteFinal}</span>

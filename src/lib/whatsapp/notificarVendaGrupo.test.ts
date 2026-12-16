@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   classificarCanalVendaGrupo,
   escolherGrupoAtacado,
+  extrairAnexosEnviaveisGrupo,
   formatarMensagemVendaGrupo,
+  inferirMimeDoAnexo,
   MARCADOR_VENDA_SITE_GRUPO,
 } from './notificarVendaGrupo';
 
@@ -179,5 +181,40 @@ describe('formatarMensagemVendaGrupo', () => {
     assert.match(msg, /💳 \*Pagamento:\* Fiado \/ A Prazo/);
     assert.match(msg, /⚠️ \*Saldo em aberto:\* R\$ 9\.400,00 \(venc\. 22\/12\/2026\)/);
     assert.ok(msg.includes(MARCADOR_VENDA_SITE_GRUPO));
+  });
+});
+
+describe('anexos enviados no grupo da venda', () => {
+  it('filtra comprovante, termo, upgrade e assinatura ignorando marcadores internos', () => {
+    const lista = extrairAnexosEnviaveisGrupo([
+      { tipo: 'aguardando_ativacao', criado_em: '2026-12-16T10:00:00Z' },
+      { tipo: 'pedido_cancelamento', motivo: 'teste' },
+      { tipo: 'comprovante', caminho: 'loja/venda/comprovante-1.jpg' },
+      { tipo: 'upgrade', caminho: 'loja/venda/upgrade-2.png' },
+      { tipo: 'termo_assinado', url: 'data:image/png;base64,abc', caminho: '' },
+    ]);
+    assert.equal(lista.length, 3);
+    assert.deepEqual(
+      lista.map((a) => a.tipo),
+      ['comprovante', 'upgrade', 'termo_assinado']
+    );
+  });
+
+  it('infere mimetype e mediatype corretos para imagens e PDF', () => {
+    assert.deepEqual(inferirMimeDoAnexo('loja/v1/comprovante-1.pdf'), {
+      mimetype: 'application/pdf',
+      mediatype: 'document',
+      nomeArquivo: 'comprovante-1.pdf',
+    });
+    assert.deepEqual(inferirMimeDoAnexo('loja/v1/foto.png'), {
+      mimetype: 'image/png',
+      mediatype: 'image',
+      nomeArquivo: 'foto.png',
+    });
+    assert.deepEqual(inferirMimeDoAnexo('loja/v1/foto.jpg'), {
+      mimetype: 'image/jpeg',
+      mediatype: 'image',
+      nomeArquivo: 'foto.jpg',
+    });
   });
 });

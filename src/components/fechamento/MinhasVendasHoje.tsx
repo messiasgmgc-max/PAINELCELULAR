@@ -12,7 +12,8 @@ import { vendaCancelada } from '@/lib/vendas/situacao';
 import { Vazio, erroTexto } from '@/components/contador/comum';
 import { enviarFoto, enviarRecibo } from '@/components/vendas/LancarVenda';
 import { EditarVenda } from '@/components/vendas/EditarVenda';
-import { abrirFotos, horaDaVenda, numeroDaVenda, pedir, type VendaComPendencias } from './comum';
+import { ModalAnexosVenda, contarAnexosVisuais } from '@/components/vendas/ModalAnexosVenda';
+import { horaDaVenda, numeroDaVenda, pedir, type VendaComPendencias } from './comum';
 
 const FOTO_DA_PENDENCIA: Partial<Record<Pendencia, TipoAnexo>> = { sem_termo: 'termo', sem_comprovante: 'comprovante' };
 const ACAO = 'text-[11px] font-semibold px-2 py-1 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:border-cyan-500/50 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50';
@@ -23,6 +24,7 @@ const ACAO = 'text-[11px] font-semibold px-2 py-1 rounded-lg border border-borde
  */
 export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; gestor?: boolean }) {
   const [editando, setEditando] = useState<string | null>(null);
+  const [vendoAnexos, setVendoAnexos] = useState<{ id: string; cliente?: string | null } | null>(null);
   const [vendas, setVendas] = useState<VendaComPendencias[] | null>(null);
   const [cancelando, setCancelando] = useState<{ id: string; motivo: string } | null>(null);
   const [ocupada, setOcupada] = useState<string | null>(null);
@@ -51,13 +53,8 @@ export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; 
     }
   };
 
-  const verFotos = async (vendaId: string) => {
-    try {
-      const abertas = await abrirFotos(vendaId);
-      if (abertas === 0) toast.info('Essa venda não tem foto guardada.');
-    } catch (err) {
-      toast.error(erroTexto(err));
-    }
+  const verFotos = (vendaId: string, cliente?: string | null) => {
+    setVendoAnexos({ id: vendaId, cliente });
   };
 
   const reenviarRecibo = async (vendaId: string) => {
@@ -139,8 +136,9 @@ export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; 
             const anexos = Array.isArray(v.anexos)
               ? (v.anexos as Array<{ tipo?: unknown; caminho?: unknown; telefone_sugerido?: string | null }>)
               : [];
-            const temFoto = anexos.some((a) => Boolean(a?.caminho));
-            const temFotoUpgrade = anexos.some((a) => a?.tipo === 'upgrade' && Boolean(a?.caminho));
+            const resumoAnexos = contarAnexosVisuais(v.anexos);
+            const temFoto = resumoAnexos.total > 0;
+            const temFotoUpgrade = resumoAnexos.temUpgrade;
             const garantiaAtivada = anexos.some((a) => a?.tipo === 'termo_assinado');
             const marcadorAguardando = anexos.find((a) => a?.tipo === 'aguardando_ativacao');
             const aguardandoCliente = !garantiaAtivada && Boolean(marcadorAguardando);
@@ -245,11 +243,9 @@ export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; 
                       />
                     </label>
                   )}
-                  {temFoto && (
-                    <button className={ACAO} onClick={() => verFotos(v.id)}>
-                      <ImageIcon className="w-3 h-3" /> Fotos
-                    </button>
-                  )}
+                  <button className={ACAO} onClick={() => verFotos(v.id, v.clienteNome)}>
+                    <ImageIcon className="w-3 h-3" /> {temFoto ? `Anexos (${resumoAnexos.total})` : 'Anexos'}
+                  </button>
                   <a className={ACAO} href={`/recibo/${v.id}`} target="_blank" rel="noreferrer">
                     <FileText className="w-3 h-3" /> Abrir recibo
                   </a>
@@ -292,6 +288,14 @@ export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; 
         </ul>
       )}
       {editando && <EditarVenda vendaId={editando} gestor={gestor} onFechar={() => setEditando(null)} onSalva={carregar} />}
+      {vendoAnexos && (
+        <ModalAnexosVenda
+          vendaId={vendoAnexos.id}
+          clienteNome={vendoAnexos.cliente}
+          onClose={() => setVendoAnexos(null)}
+          onAtualizado={carregar}
+        />
+      )}
     </GlassCard>
   );
 }

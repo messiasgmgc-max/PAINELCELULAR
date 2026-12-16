@@ -30,9 +30,11 @@ import {
   CreditCard,
   Edit,
   FileText,
+  Image as ImageIcon,
   Mail,
   MessageCircle,
   MoreVertical,
+  PenLine,
   Printer,
   Repeat,
   RotateCcw,
@@ -45,6 +47,7 @@ import {
   User,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { contarAnexosVisuais } from '@/components/vendas/ModalAnexosVenda';
 
 export interface VendaRowCardProps {
   venda: Venda;
@@ -59,6 +62,7 @@ export interface VendaRowCardProps {
   onCompletarFormulario: (venda: Venda) => void;
   onImprimirCupom: (venda: Venda) => void;
   onImprimirA4: (venda: Venda) => void;
+  onVerAnexos?: (venda: Venda) => void;
   onReenviarRecibo: (venda: Venda, canal: 'todos' | 'email' | 'whatsapp') => void;
   onEmitirFiscal: (venda: Venda) => void;
   onConsultarFiscal: (venda: Venda) => void;
@@ -114,6 +118,7 @@ export function VendaRowCard({
   onCompletarFormulario,
   onImprimirCupom,
   onImprimirA4,
+  onVerAnexos,
   onReenviarRecibo,
   onEmitirFiscal,
   onConsultarFiscal,
@@ -137,6 +142,7 @@ export function VendaRowCard({
   const idCurto = venda.id ? venda.id.slice(-6).toUpperCase() : 'N/A';
   const statusInfo = badgeStatus(venda.status);
   const margem = calcularMargemVenda(venda.valor, venda.lucro);
+  const resumoAnexos = contarAnexosVisuais(venda.anexos);
 
   const clienteEncontrado = clientes.find(
     (cl) => (venda.clienteId && cl.id === venda.clienteId) || cl.nome === venda.clienteNome
@@ -175,6 +181,17 @@ export function VendaRowCard({
           <Edit className="mr-2 h-4 w-4 text-amber-400" />
           Editar Venda / Cliente / Custos
         </DropdownMenuItem>
+        {onVerAnexos && (
+          <DropdownMenuItem
+            onClick={() => onVerAnexos(venda)}
+            className="cursor-pointer hover:bg-slate-800 rounded-lg"
+          >
+            <ImageIcon className="mr-2 h-4 w-4 text-cyan-400" />
+            {resumoAnexos.total > 0
+              ? `Fotos, Comprovantes e Assinatura (${resumoAnexos.total})`
+              : 'Anexos / Comprovantes'}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           onClick={() => onReabrirPDV(venda)}
           disabled={cancelada}
@@ -447,6 +464,28 @@ export function VendaRowCard({
               >
                 {statusInfo.label}
               </Badge>
+
+              {resumoAnexos.temAssinatura && (
+                <button
+                  type="button"
+                  onClick={() => onVerAnexos?.(venda)}
+                  className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                  title="Ver assinatura digital do cliente"
+                >
+                  <PenLine className="w-2.5 h-2.5" /> Assinado
+                </button>
+              )}
+
+              {resumoAnexos.total > 0 && onVerAnexos && (
+                <button
+                  type="button"
+                  onClick={() => onVerAnexos(venda)}
+                  className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-cyan-500/35 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 cursor-pointer"
+                  title="Ver comprovantes, fotos e assinatura desta venda"
+                >
+                  <ImageIcon className="w-2.5 h-2.5" /> {resumoAnexos.total} {resumoAnexos.total === 1 ? 'anexo' : 'anexos'}
+                </button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-400">
@@ -599,6 +638,30 @@ export function VendaRowCard({
 
         {/* Zona 4: Ações Diretas */}
         <div className="flex items-center justify-end gap-1.5 pt-1 lg:pt-0 border-t lg:border-t-0 border-slate-800">
+          {onVerAnexos && (
+            <button
+              type="button"
+              onClick={() => onVerAnexos(venda)}
+              title={
+                resumoAnexos.total > 0
+                  ? `Ver ${resumoAnexos.total} anexo(s) (comprovantes, fotos e assinatura)`
+                  : 'Ver ou enviar comprovantes e fotos'
+              }
+              className={cn(
+                'relative p-2 rounded-xl border transition-colors cursor-pointer',
+                resumoAnexos.total > 0
+                  ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-400 hover:bg-cyan-500/20'
+                  : 'bg-slate-800/80 border-slate-800 text-slate-400 hover:text-cyan-400 hover:border-cyan-500/40'
+              )}
+            >
+              <ImageIcon className="h-4 w-4" />
+              {resumoAnexos.total > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-cyan-500 text-slate-950 text-[9px] font-extrabold flex items-center justify-center">
+                  {resumoAnexos.total}
+                </span>
+              )}
+            </button>
+          )}
           {!cancelada && (
             <button
               type="button"

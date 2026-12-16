@@ -123,6 +123,9 @@ export function AtivacaoGarantiaForm({
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#0f172a';
+    ctx.lineTo(x + 0.1, y + 0.1);
+    ctx.stroke();
+    if (!temAssinatura) setTemAssinatura(true);
   };
 
   const moverTraco = (e: React.PointerEvent<HTMLCanvasElement>) => {

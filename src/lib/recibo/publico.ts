@@ -179,6 +179,7 @@ export function montarReciboPublico(
   return {
     venda: {
       ...vendaPublica,
+      ...(ativacao.assinaturaUrl ? { assinaturaClienteUrl: ativacao.assinaturaUrl } : {}),
       itens: itens.map((item) => escolher(item, CAMPOS_ITEM_RECIBO)),
     },
     loja: loja ? escolher(loja, CAMPOS_LOJA_RECIBO) : null,

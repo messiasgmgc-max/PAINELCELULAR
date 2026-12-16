@@ -34,6 +34,26 @@ describe('Recibo para PDF', () => {
     assert.ok(saida.includes('LUCAS IMPORTS'));
     assert.ok(saida.includes('.recibo-pdf .section-title'));
   });
+
+  it('renderiza a assinatura digital do cliente no campo do cliente igual à da loja', () => {
+    const assCliente =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const html = generateReciboA4Html(
+      {
+        id: 'bd1a4e8d-5a3e-4684-aab3-0d30b4106952',
+        valor: 4500,
+        metodo: 'pix',
+        anexos: [{ tipo: 'termo_assinado', url: assCliente }],
+        itens: [{ descricao: 'iPhone 15', valorExibir: 4500, quantidade: 1 }],
+      },
+      { nome: 'Lucas Imports', assinatura_url: 'https://exemplo.com/assinatura-loja.png' },
+      { nome: 'Laís Fernandes' },
+      true
+    );
+    assert.ok(html.includes(`src="${assCliente}"`));
+    assert.ok(html.includes('alt="Assinatura do cliente"'));
+    assert.ok(html.includes('alt="Assinatura da loja"'));
+  });
 });
 
 describe('Cópia da página para o PDF', () => {

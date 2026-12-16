@@ -133,13 +133,21 @@ function textoDoRecibo(r: EstadoRecibo): { texto: string; tom: 'ok' | 'aviso' | 
   return { texto: partes.join(' '), tom: enviados.length > 0 && falhas.length === 0 ? 'ok' : 'aviso' };
 }
 
-export async function enviarFoto(vendaId: string, tipo: TipoAnexo, arquivo: File): Promise<string | null> {
+export async function enviarFoto(
+  vendaId: string,
+  tipo: TipoAnexo,
+  arquivo: File,
+  opcoes?: { aguardarNotificacaoVenda?: boolean }
+): Promise<string | null> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   const corpo = new FormData();
   corpo.append('vendaId', vendaId);
   corpo.append('tipo', tipo);
   corpo.append('arquivo', await fotoLeve(arquivo));
+  if (opcoes?.aguardarNotificacaoVenda) {
+    corpo.append('aguardarNotificacaoVenda', '1');
+  }
   const res = await fetch('/api/vendas/anexos', { method: 'POST', body: corpo, credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : undefined });
   const json = await res.json().catch(() => ({}));
   return res.ok && json?.ok ? null : json?.error || 'Não foi possível guardar a foto.';
@@ -456,6 +464,9 @@ export function LancarVenda({
     }
     setSalvando(true);
     try {
+      const temFotosParaSubir = Boolean(
+        fotos.comprovante || fotos.termo || (temUpgrade && fotosUpgrade.length > 0)
+      );
       const { venda, aparelhoIds, tradeIn } = montarVendaSimples(entrada);
       const r = await registrarVendaAtomica(supabase, {
         venda,
@@ -465,6 +476,9 @@ export function LancarVenda({
         usuarioId: usuario?.id || null,
         usuarioNome: usuario?.nome || null,
         observacao: usandoLinkCliente ? 'Venda lançada pelo vendedor (PDV Facilitado)' : 'Venda lançada pelo vendedor',
+        // Quando há fotos anexadas, aguardamos o upload terminar antes de notificar o grupo
+        // para que o resumo da venda e os comprovantes/fotos cheguem juntos no WhatsApp.
+        silenciarGrupoWhatsApp: temFotosParaSubir,
       });
       const salva = r.venda as { id: string; valor?: number; lucro?: number; clienteId?: string | null; clienteNome?: string | null; dataPagamento?: string | null };
       // A venda já está gravada: a tela de sucesso aparece na hora e o resto segue por trás.
@@ -518,16 +532,37 @@ export function LancarVenda({
               }
               continue;
             }
-            const erro = await enviarFoto(salva.id, tipo, arquivo).catch(() => 'Não foi possível guardar a foto.');
+            const erro = await enviarFoto(salva.id, tipo, arquivo, { aguardarNotificacaoVenda: temFotosParaSubir }).catch(
+              () => 'Não foi possível guardar a foto.'
+            );
             if (erro) avisar(`${titulo}: ${erro}`);
           }
           if (temUpgrade && fotosUpgrade.length > 0) {
             for (const arquivo of fotosUpgrade) {
-              const erro = await enviarFoto(salva.id, 'upgrade', arquivo).catch(() => 'Não foi possível guardar a foto.');
+              const erro = await enviarFoto(salva.id, 'upgrade', arquivo, { aguardarNotificacaoVenda: temFotosParaSubir }).catch(
+                () => 'Não foi possível guardar a foto.'
+              );
               if (erro) avisar(`Foto do upgrade (${arquivo.name}): ${erro}`);
             }
           }
         } finally {
+          if (temFotosParaSubir) {
+            try {
+              const headers = await cabecalhosAutenticados();
+              await fetch('/api/vendas/notificar-grupo', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json', ...headers },
+                body: JSON.stringify({
+                  vendaId: salva.id,
+                  lojaId,
+                  origem: 'venda',
+                }),
+              });
+            } catch {
+              // silencioso: a venda e as fotos já foram gravadas
+            }
+          }
           setGuardandoFotos(false);
           onLancada?.();
         }

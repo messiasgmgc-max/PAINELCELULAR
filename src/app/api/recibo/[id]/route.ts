@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/integrations/supabase/server';
+import { extrairAtivacaoDosAnexos } from '@/lib/recibo/ativacaoGarantia';
 import { CAMPOS_LOJA_RECIBO, idReciboValido, montarReciboPublico } from '@/lib/recibo/publico';
 
 /**
@@ -53,7 +54,25 @@ export async function GET(
       cliente = data;
     }
 
-    return NextResponse.json(montarReciboPublico(venda, loja, cliente), { headers: semCache });
+    // Se o termo assinado tiver apenas `caminho` no Storage (sem data URL inline),
+    // gera URL assinada para a assinatura do cliente nunca sumir no recibo público.
+    const termoAssinado = extrairAtivacaoDosAnexos(venda.anexos);
+    let vendaParaMontar: Record<string, unknown> = venda as Record<string, unknown>;
+    if (termoAssinado && !termoAssinado.url && termoAssinado.caminho) {
+      const { data: signed } = await supabaseAdmin.storage
+        .from('vendas-anexos')
+        .createSignedUrl(termoAssinado.caminho, 3600);
+      if (signed?.signedUrl && Array.isArray(venda.anexos)) {
+        vendaParaMontar = {
+          ...venda,
+          anexos: venda.anexos.map((a: Record<string, unknown>) =>
+            a?.tipo === 'termo_assinado' ? { ...a, url: signed.signedUrl } : a
+          ),
+        };
+      }
+    }
+
+    return NextResponse.json(montarReciboPublico(vendaParaMontar, loja, cliente), { headers: semCache });
   } catch (error) {
     console.error('Erro na API pública de recibo:', error);
     return NextResponse.json({ error: 'Erro ao carregar recibo' }, { status: 500, headers: semCache });

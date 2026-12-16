@@ -173,6 +173,34 @@ export function extrairAtivacaoDosAnexos(anexos: unknown): AnexoTermoAssinado | 
   return achado || null;
 }
 
+/**
+ * Extrai a imagem/URL da assinatura do cliente a partir da venda (campo direto ou
+ * anexo `termo_assinado`). Aceita data URL (PNG/JPEG/WEBP) ou URL HTTP(S).
+ */
+export function extrairAssinaturaClienteDaVenda(
+  venda: Record<string, unknown> | null | undefined
+): string | null {
+  if (!venda || typeof venda !== 'object') return null;
+  const candidatos = [
+    venda.assinaturaClienteUrl,
+    venda.assinatura_cliente_url,
+    venda.assinatura_cliente,
+    extrairAtivacaoDosAnexos(venda.anexos)?.url,
+  ];
+  for (const cand of candidatos) {
+    if (typeof cand !== 'string') continue;
+    const limpo = cand.trim();
+    if (!limpo) continue;
+    if (
+      /^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(limpo) ||
+      /^https?:\/\/\S+$/i.test(limpo)
+    ) {
+      return limpo;
+    }
+  }
+  return null;
+}
+
 export function extrairMarcadorAguardandoAtivacao(anexos: unknown): AnexoAguardandoAtivacao | null {
   if (!Array.isArray(anexos)) return null;
   const achado = anexos.find(

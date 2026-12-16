@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/integrations/supabase/server';
 import { exigirAcesso } from '@/lib/auth/servidor';
 import { lojaEfetiva } from '@/lib/auth/acesso';
 import { TAMANHO_MAXIMO_ANEXO, caminhoDoAnexo, extensaoDoAnexo, type AnexoVenda, type TipoAnexo } from '@/lib/vendas/vendaSimples';
+import { enviarAnexoVendaNoGrupoWhatsApp, type VendaParaNotificacaoGrupo } from '@/lib/whatsapp/notificarVendaGrupo';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -48,14 +49,41 @@ export async function GET(request: Request) {
     if (venda === 'sem_migration') return erro(MIGRATION, 503, { migrationPendente: true });
     if (!venda) return erro('Venda não encontrada.', 404);
 
-    const anexos = await Promise.all(
-      venda.anexos
-        .filter((a) => typeof a?.caminho === 'string' && a.caminho)
-        .map(async (a) => {
-        const { data } = await supabaseAdmin.storage.from(BUCKET).createSignedUrl(a.caminho, 3600);
-        return { ...a, url: data?.signedUrl || null };
-      })
-    );
+    const anexosBrutos = venda.anexos as unknown as Array<Record<string, unknown>>;
+    const anexos = (
+      await Promise.all(
+        anexosBrutos.map(async (a) => {
+          if (!a || typeof a !== 'object') return null;
+          const tipo = String(a.tipo || '');
+          // Ignora marcadores internos que não são fotos/assinaturas visualizáveis.
+          if (tipo === 'aguardando_ativacao' || tipo === 'pedido_cancelamento') return null;
+
+          const caminho = typeof a.caminho === 'string' ? a.caminho.trim() : '';
+          const urlInline = typeof a.url === 'string' ? a.url.trim() : '';
+
+          if (tipo === 'termo_assinado') {
+            let urlFinal: string | null = urlInline || null;
+            if (!urlFinal && caminho) {
+              const { data } = await supabaseAdmin.storage.from(BUCKET).createSignedUrl(caminho, 3600);
+              urlFinal = data?.signedUrl || null;
+            }
+            if (!urlFinal) return null;
+            return {
+              ...a,
+              tipo: 'termo_assinado',
+              caminho,
+              url: urlFinal,
+              em: (a.ativado_em as string) || (a.adicionado_em as string) || (a.em as string) || '',
+              enviado_por: (a.cliente_nome as string) || (a.enviado_por as string) || 'Cliente',
+            };
+          }
+
+          if (!caminho) return null;
+          const { data } = await supabaseAdmin.storage.from(BUCKET).createSignedUrl(caminho, 3600);
+          return { ...a, url: data?.signedUrl || null };
+        })
+      )
+    ).filter(Boolean);
     return NextResponse.json({ ok: true, anexos });
   } catch (err) {
     console.error('Erro ao listar anexos da venda:', err);
@@ -98,11 +126,44 @@ export async function POST(request: Request) {
     }
 
     const anexo: AnexoVenda = { tipo, caminho, enviado_por: usuario.nome || usuario.email, em: agora.toISOString() };
-    const { error } = await supabaseAdmin.from('vendas').update({ anexos: [...venda.anexos, anexo] }).eq('id', vendaId).eq('loja_id', lojaId);
+    const { data: vendaAtualizada, error } = await supabaseAdmin
+      .from('vendas')
+      .update({ anexos: [...venda.anexos, anexo] })
+      .eq('id', vendaId)
+      .eq('loja_id', lojaId)
+      .select('*')
+      .maybeSingle();
     if (error) {
       await supabaseAdmin.storage.from(BUCKET).remove([caminho]);
       throw error;
     }
+
+    // Se esta venda já teve notificação enviada no grupo do WhatsApp (upload posterior
+    // via Minha Área / Fechamento / Vendas), encaminha automaticamente a foto nova no grupo.
+    const enviarNoGrupoDepois = String(form.get('aguardarNotificacaoVenda') || '') !== '1';
+    if (enviarNoGrupoDepois && vendaAtualizada) {
+      const chaveNotif = `notificacao_venda_grupo:${lojaId}:${vendaId}`;
+      void (async () => {
+        try {
+          const { data: jaNotif } = await supabaseAdmin
+            .from('whatsapp_antiflood_cache')
+            .select('chave')
+            .eq('chave', chaveNotif)
+            .limit(1);
+          if (Array.isArray(jaNotif) && jaNotif.length > 0) {
+            await enviarAnexoVendaNoGrupoWhatsApp({
+              supabase: supabaseAdmin,
+              lojaId,
+              venda: vendaAtualizada as VendaParaNotificacaoGrupo,
+              anexo: { tipo, caminho },
+            });
+          }
+        } catch (errGrp) {
+          console.warn('[vendas/anexos] Aviso ao encaminhar anexo ao grupo:', errGrp);
+        }
+      })();
+    }
+
     return NextResponse.json({ ok: true, anexo });
   } catch (err) {
     console.error('Erro ao guardar anexo da venda:', err);

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Image as ImageIcon, Pencil, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Image as ImageIcon, Pencil, RotateCcw, ShieldCheck } from 'lucide-react';
 import { GlassCard } from '@/components/GlassCard';
 import { cn } from '@/lib/utils';
 import { formatarReais, rotuloFormaPagamento } from '@/lib/dashboard/resumo';
@@ -12,7 +12,8 @@ import { ROTULO_CATEGORIA, ROTULO_ORIGEM_VENDA, origemVendaValida } from '@/lib/
 import { vendaCancelada } from '@/lib/vendas/situacao';
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, Kpi, Vazio, dataBr, erroTexto, nomeDoMes } from '@/components/contador/comum';
 import { EditarVenda } from '@/components/vendas/EditarVenda';
-import { abrirFotos, horaDaVenda, numeroDaVenda, pedir, type DadosFechamento, type VendaComPendencias } from './comum';
+import { ModalAnexosVenda, contarAnexosVisuais } from '@/components/vendas/ModalAnexosVenda';
+import { horaDaVenda, numeroDaVenda, pedir, type DadosFechamento, type VendaComPendencias } from './comum';
 
 function Quebra({ titulo, linhas }: { titulo: string; linhas: Array<{ nome: string; detalhe?: string; valor: number }> }) {
   return (
@@ -37,19 +38,19 @@ function Quebra({ titulo, linhas }: { titulo: string; linhas: Array<{ nome: stri
   );
 }
 
-function LinhaVenda({ venda, onEditar }: { venda: VendaComPendencias; onEditar: () => void }) {
+function LinhaVenda({
+  venda,
+  onEditar,
+  onVerAnexos,
+}: {
+  venda: VendaComPendencias;
+  onEditar: () => void;
+  onVerAnexos: () => void;
+}) {
   const cancelada = vendaCancelada(venda);
-  const temFoto = Array.isArray(venda.anexos) && venda.anexos.some((a) => Boolean((a as { caminho?: string })?.caminho));
+  const resumoAnexos = contarAnexosVisuais(venda.anexos);
   const pedido = pedidoDeCancelamento(venda);
   const origem = origemVendaValida(venda.origem_venda);
-  const verFotos = async () => {
-    try {
-      const abertas = await abrirFotos(venda.id);
-      if (abertas === 0) toast.info('Essa venda não tem foto guardada.');
-    } catch (err) {
-      toast.error(erroTexto(err));
-    }
-  };
   return (
     <li className={cn('py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4', cancelada && 'opacity-50')}>
       <div className="min-w-0 flex-1">
@@ -66,6 +67,11 @@ function LinhaVenda({ venda, onEditar }: { venda: VendaComPendencias; onEditar: 
               }
             >
               {ROTULO_ORIGEM_VENDA[origem]}
+            </span>
+          )}
+          {resumoAnexos.temAssinatura && (
+            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-500 inline-flex items-center gap-1">
+              <ShieldCheck className="w-3 h-3" /> Assinado
             </span>
           )}
         </div>
@@ -94,11 +100,9 @@ function LinhaVenda({ venda, onEditar }: { venda: VendaComPendencias; onEditar: 
             <Pencil className="w-3.5 h-3.5" /> Editar
           </button>
         )}
-        {temFoto && (
-          <button className={cn(BOTAO_SECUNDARIO, 'h-8 px-2.5')} onClick={verFotos}>
-            <ImageIcon className="w-3.5 h-3.5" /> Fotos
-          </button>
-        )}
+        <button className={cn(BOTAO_SECUNDARIO, 'h-8 px-2.5')} onClick={onVerAnexos}>
+          <ImageIcon className="w-3.5 h-3.5" /> {resumoAnexos.total > 0 ? `Anexos (${resumoAnexos.total})` : 'Anexos'}
+        </button>
         <span className="text-sm font-bold tabular-nums text-foreground whitespace-nowrap">{formatarReais(Number(venda.valor) || 0)}</span>
       </div>
     </li>
@@ -114,6 +118,7 @@ export function SecaoFechamento() {
   const [gravando, setGravando] = useState(false);
   const [soPendentes, setSoPendentes] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
+  const [vendoAnexos, setVendoAnexos] = useState<{ id: string; cliente?: string | null } | null>(null);
   const pedido = useRef(0);
 
   const carregar = useCallback(async () => {
@@ -270,12 +275,25 @@ export function SecaoFechamento() {
         ) : (
           <ul className="mt-2 divide-y divide-border/60">
             {vendas.map((v) => (
-              <LinhaVenda key={v.id} venda={v} onEditar={() => setEditando(v.id)} />
+              <LinhaVenda
+                key={v.id}
+                venda={v}
+                onEditar={() => setEditando(v.id)}
+                onVerAnexos={() => setVendoAnexos({ id: v.id, cliente: v.clienteNome })}
+              />
             ))}
           </ul>
         )}
       </GlassCard>
       {editando && <EditarVenda vendaId={editando} gestor onFechar={() => setEditando(null)} onSalva={carregar} />}
+      {vendoAnexos && (
+        <ModalAnexosVenda
+          vendaId={vendoAnexos.id}
+          clienteNome={vendoAnexos.cliente}
+          onClose={() => setVendoAnexos(null)}
+          onAtualizado={carregar}
+        />
+      )}
     </div>
   );
 }
