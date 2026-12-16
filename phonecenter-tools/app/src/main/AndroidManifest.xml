@@ -23,6 +23,17 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!--
+        CRÍTICO NO ANDROID 10–16 (Samsung One UI):
+        iPhones (PID 0x12A8) expõem interfaces USB Audio/PTP junto com o usbmux.
+        Sem RECORD_AUDIO e CAMERA concedidas, o UsbResolverActivity do Android mostra
+        "Este app não tem permissão..." e DESABILITA o botão "Sempre" (deixando só "Só uma vez").
+    -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
