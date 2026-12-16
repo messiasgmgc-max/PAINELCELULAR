@@ -1260,63 +1260,104 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             showBanner("Conecte um iPhone (Normal, Recovery ou DFU) para iniciar o Smart Flash.")
             return
         }
-        val ipswFile = _selectedLocalIpswFile.value
-        if (ipswFile == null || !ipswFile.exists()) {
-            showBanner("Baixe o firmware .ipsw pelo catálogo (ou selecione um .ipsw já baixado no tablet) antes de iniciar o flash.")
-            return
-        }
         if (_flashStatus.value.isRunning) {
             showBanner("Já existe um Smart Flash em andamento.")
             return
         }
 
-        val rawEcidHex = device.info?.ecidHex?.takeIf { it.isNotBlank() }
-            ?: device.recoveryInfo?.ecidHex.orEmpty()
-        val ecidDec = rawEcidHex
-            .removePrefix("0x")
-            .removePrefix("0X")
-            .trim()
-            .toLongOrNull(16)
-            ?.toString()
-            ?: device.recoveryInfo?.ecidDec.orEmpty()
-
-        val cacheDir = File(getApplication<Application>().filesDir, "idevicerestore_cache").apply { mkdirs() }
-        val eraseMode = _flashMode.value != SmartFlashMode.RETAIN_DATA
-
-        val rc = AppleNativeBridge.nativeStartIpswFlash(
-            udid = device.udid,
-            ecidDec = ecidDec,
-            ipswPath = ipswFile.absolutePath,
-            cacheDir = cacheDir.absolutePath,
-            eraseMode = eraseMode
-        )
-        if (rc != 0) {
-            showBanner("Não foi possível iniciar o Smart Flash (rc=$rc).")
+        val localFile = _selectedLocalIpswFile.value
+        val localUri = _selectedLocalIpswUri.value
+        if ((localFile == null || !localFile.exists()) && localUri == null) {
+            showBanner("Baixe ou selecione um firmware .ipsw antes de começar o flash.")
             return
         }
 
-        showBanner("Smart Flash iniciado! Não desconecte o cabo USB-C.")
-        flashPollingJob?.cancel()
-        flashPollingJob = viewModelScope.launch {
-            while (true) {
-                val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    AppleNativeBridge.nativeGetFlashStatusJson()
+        viewModelScope.launch {
+            val ipswFile: File = if (localFile != null && localFile.exists()) {
+                localFile
+            } else {
+                showBanner("Preparando arquivo .ipsw importado...")
+                val safeName = (_selectedLocalIpswLabel.value ?: "imported.ipsw")
+                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val dest = File(ipswFlashManager.getIpswDirectory(), safeName)
+                val copied = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        getApplication<Application>().contentResolver.openInputStream(localUri!!)?.use { input ->
+                            dest.outputStream().use { out ->
+                                val buf = ByteArray(1024 * 1024)
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    out.write(buf, 0, n)
+                                }
+                            }
+                        }
+                        dest.exists() && dest.length() > 0L
+                    }.getOrDefault(false)
                 }
-                val parsed = runCatching {
-                    flashJson.decodeFromString<FlashExecutionStatus>(raw)
-                }.getOrDefault(_flashStatus.value)
-                _flashStatus.value = parsed
+                if (!copied) {
+                    showBanner("Não foi possível ler o arquivo .ipsw importado.")
+                    return@launch
+                }
+                _selectedLocalIpswFile.value = dest
+                _downloadedIpsws.value = ipswFlashManager.listDownloadedIpsws()
+                dest
+            }
 
-                if (!parsed.isRunning && parsed.finished) {
-                    if (parsed.success) {
-                        showBanner("Smart Flash concluído com sucesso! O iPhone está reiniciando.")
-                        rescanUsbHub()
-                    } else if (parsed.errorMessage.isNotBlank()) {
-                        showBanner("Smart Flash falhou: ${parsed.errorMessage}")
+            // Garante que o FD ativo de Recovery/DFU esteja registrado no libirecovery antes de iniciar
+            val recFd = usbService?.getRecoveryFd(device.sessionKey) ?: -1
+            if (recFd >= 0) {
+                AppleNativeBridge.nativeSetRecoveryUsbFd(recFd)
+            }
+
+            val rawEcidHex = device.info?.ecidHex?.takeIf { it.isNotBlank() }
+                ?: device.recoveryInfo?.ecidHex.orEmpty()
+            val ecidDec = rawEcidHex
+                .removePrefix("0x")
+                .removePrefix("0X")
+                .trim()
+                .toLongOrNull(16)
+                ?.toString()
+                ?: device.recoveryInfo?.ecidDec.orEmpty()
+
+            val cacheDir = File(getApplication<Application>().filesDir, "idevicerestore_cache").apply { mkdirs() }
+            val eraseMode = _flashMode.value != SmartFlashMode.RETAIN_DATA
+
+            val rc = AppleNativeBridge.nativeStartIpswFlash(
+                udid = device.udid,
+                ecidDec = ecidDec,
+                ipswPath = ipswFile.absolutePath,
+                cacheDir = cacheDir.absolutePath,
+                eraseMode = eraseMode
+            )
+            if (rc != 0) {
+                showBanner("Não foi possível iniciar o Smart Flash (rc=$rc).")
+                return@launch
+            }
+
+            showBanner("Smart Flash iniciado! Acompanhe o passo a passo abaixo e não desconecte o cabo USB-C.")
+            flashPollingJob?.cancel()
+            flashPollingJob = viewModelScope.launch {
+                while (true) {
+                    val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        AppleNativeBridge.nativeGetFlashStatusJson()
                     }
-                    break
+                    val parsed = runCatching {
+                        flashJson.decodeFromString<FlashExecutionStatus>(raw)
+                    }.getOrDefault(_flashStatus.value)
+                    _flashStatus.value = parsed
+
+                    if (!parsed.isRunning && parsed.finished) {
+                        if (parsed.success) {
+                            showBanner("Smart Flash concluído com sucesso! O iPhone está reiniciando.")
+                            rescanUsbHub()
+                        } else if (parsed.errorMessage.isNotBlank()) {
+                            showBanner("Smart Flash falhou: ${parsed.errorMessage}")
+                        }
+                        break
+                    }
+                    kotlinx.coroutines.delay(350)
                 }
-                kotlinx.coroutines.delay(350)
             }
         }
     }

@@ -715,55 +715,30 @@ fun SmartFlashView(
                 Button(
                     onClick = { showFlashConfirmDialog = true },
                     enabled = !selectedLabel.isNullOrBlank() && !flashStatus.isRunning && device != null && !device.isAndroid,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.accentBlue, contentColor = Color.White)
-                ) {
-                    Icon(Icons.Default.SystemUpdate, null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (flashStatus.isRunning) "PASSANDO SOFTWARE..." else "FLASH NOW — PASSAR SOFTWARE (${flashMode.restoreBehavior.uppercase()})",
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp
-                    )
-                }
-
-                Button(
-                    onClick = { viewModel.verifySelectedIpswTss(device) },
-                    enabled = !selectedLabel.isNullOrBlank() && !tssVerifying && !flashStatus.isRunning && device != null,
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = c.verifyGreen, contentColor = Color.White)
                 ) {
-                    if (tssVerifying) {
+                    if (flashStatus.isRunning) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Consultando gs.apple.com (libtatsu TSS)...", fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(10.dp))
+                        Text("EXECUTANDO PASSO A PASSO...", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                     } else {
-                        Icon(Icons.Default.VerifiedUser, null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("VALIDAR IPSW + OBTER TICKET SHSH2 (gs.apple.com)", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                        Text(
+                            text = "COMEÇAR FLASH (${flashMode.restoreBehavior.uppercase()})",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp
+                        )
                     }
                 }
 
-                // Fase 2: Pre-Flight nativo em Recovery/DFU (libirecovery Android FD + libzip + ApNonce REAL de hardware)
-                OutlinedButton(
-                    onClick = { viewModel.runRecoveryFlashPreFlight(device) },
-                    enabled = !selectedLabel.isNullOrBlank() && !flashPreFlightBusy && device?.isRecoveryOrDfu == true,
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, c.accentBlue)
-                ) {
-                    if (flashPreFlightBusy) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.accentBlue)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Executando Pre-Flight libirecovery + libzip...", color = c.accentBlue, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    } else {
-                        Icon(Icons.Default.SystemUpdate, null, tint = c.accentBlue, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("FASE 2 PRE-FLIGHT RECOVERY (libirecovery + libzip + ApNonce Real)", color = c.accentBlue, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    }
-                }
+                Text(
+                    text = "Ao clicar em Começar, o app executa automaticamente o passo a passo completo: valida o IPSW, solicita a assinatura oficial na Apple (TSS/SHSH2 + Cryptex), envia o firmware para o aparelho e reinicia ao concluir.",
+                    color = c.textSecondary,
+                    fontSize = 11.sp
+                )
 
                 flashPreFlightJson?.let { raw ->
                     val ok = raw.contains("\"readyToFlash\":true")
