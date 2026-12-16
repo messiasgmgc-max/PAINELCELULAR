@@ -52,6 +52,7 @@ export function itensDoRecibo(venda: Linha): NonNullable<DadosReciboPdf['itens']
     const descricao = texto(i.descricao) || 'Produto';
     return {
       modelo: quantidade > 1 ? `${quantidade}x ${descricao}` : descricao,
+      condicao: texto(i.condicao),
       imei: texto(i.imei),
       observacao: texto(i.observacao),
       valor: numero(i.total) || numero(i.valorExibir) * quantidade,

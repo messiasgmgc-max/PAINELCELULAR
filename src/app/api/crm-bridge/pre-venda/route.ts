@@ -145,6 +145,7 @@ export async function POST(req: NextRequest) {
         {
           id: Date.now().toString(),
           aparelhoId: aparelhoRow?.id || undefined,
+          condicao: aparelhoRow?.condicao || undefined,
           descricao: descricaoAparelho,
           quantidade: 1,
           valorInterno: custo,

@@ -1,3 +1,4 @@
+import { rotuloCondicao } from '@/lib/whatsapp/condicao';
 import { textoTermo } from './recibo/termo';
 import { sanitizarVendedorPublico } from './recibo/publico';
 import { extrairAssinaturaClienteDaVenda } from './recibo/ativacaoGarantia';
@@ -87,6 +88,7 @@ export function generateReciboA4Html(venda: any, loja: any, cliente: any, isForE
     return '';
   };
 
+  const escapar = (valor: string) => String(valor).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const itensHtmlA4 = venda.itens && venda.itens.length > 0
     ? venda.itens.map((item: any, index: number) => {
         const imeiValor = extrairImei(item) || extrairImei(venda);
@@ -99,7 +101,7 @@ export function generateReciboA4Html(venda: any, loja: any, cliente: any, isForE
         <tr>
           <td style="text-align: center; border: 1px solid #000; padding: 6px;">${item.codigo || index + 1}</td>
           <td style="border: 1px solid #000; padding: 6px;">
-            <b style="font-size: 12px; color: #000;">${item.descricao}</b>
+            <b style="font-size: 12px; color: #000;">${escapar(item.descricao || "")}${rotuloCondicao(item.condicao)}</b>
             ${imeiHtml}
             ${obsHtml}
           </td>
@@ -153,7 +155,6 @@ export function generateReciboA4Html(venda: any, loja: any, cliente: any, isForE
 
   const nomeClienteFinal = cliente?.nome || venda.clienteNome || 'Não informado';
   const nomeLoja = loja?.nome || loja?.nomeLoja || 'Phone Center';
-  const escapar = (valor: string) => String(valor).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const enderecoLoja = loja?.endereco || loja?.enderecoLoja || 'Endereço não configurado';
   const cnpjLoja = loja?.cnpj || loja?.cnpjLoja || 'Não informado';
   const telefoneLoja = loja?.telefone || loja?.telefoneLoja || 'Não informado';

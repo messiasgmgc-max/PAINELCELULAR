@@ -1,5 +1,6 @@
 "use client";
 
+import { rotuloCondicao } from '@/lib/whatsapp/condicao';
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { generateReciboA4Html } from "@/lib/reciboA4";
@@ -317,7 +318,7 @@ export default function ReciboPublicoPage() {
                     venda.itens.map((item: any, idx: number) => (
                       <tr key={idx} className="hover:bg-slate-800/30 print:hover:bg-transparent">
                         <td className="p-3">
-                          <p className="font-bold text-white print:text-black text-sm">{item.descricao}</p>
+                          <p className="font-bold text-white print:text-black text-sm">{item.descricao}{rotuloCondicao(item.condicao)}</p>
                           {item.observacao && (
                             <p className="text-xs text-emerald-400 print:text-emerald-800 mt-1 font-mono font-medium bg-emerald-950/40 print:bg-emerald-50 p-1.5 rounded border border-emerald-500/20 inline-block">
                               {item.observacao}

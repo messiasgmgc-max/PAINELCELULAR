@@ -1,5 +1,6 @@
 'use client';
 
+import { rotuloCondicao } from '@/lib/whatsapp/condicao';
 import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
@@ -250,7 +251,7 @@ export function AtivacaoGarantiaForm({
                   <span className="min-w-0">
                     <span className="font-semibold">
                       {it.quantidade > 1 ? `${it.quantidade}x ` : ''}
-                      {it.descricao || 'Aparelho'}
+                      {it.descricao || 'Aparelho'}{rotuloCondicao(it.condicao)}
                     </span>
                     {it.imei && (
                       <span className="block text-[11px] font-mono text-slate-400">

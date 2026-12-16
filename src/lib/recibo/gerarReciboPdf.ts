@@ -1,3 +1,4 @@
+import { rotuloCondicao } from '@/lib/whatsapp/condicao';
 import { textoTermo } from './termo';
 import PDFDocument from 'pdfkit';
 import { sanitizarVendedorPublico } from './publico';
@@ -312,26 +313,27 @@ export async function gerarReciboPdfBuffer(dados: DadosReciboPdf): Promise<Buffe
       // Linhas dos Itens Vendidos (suporta 1 ou múltiplos aparelhos)
       const listaItensPdf =
         Array.isArray(dados.itens) && dados.itens.length > 0 ? dados.itens : [dados.aparelho];
-      const altLinhaItem = listaItensPdf.length > 1 ? 28 : 34;
-
       listaItensPdf.forEach((itemAp, idxItem) => {
-        doc.rect(x, y, w, altLinhaItem).stroke('#000000');
-
-        doc.fillColor('#000000').fontSize(8).font('Helvetica');
-        doc.text(String(idxItem + 1), x, y + 6, { width: colW.cod, align: 'center' });
-
         const batTxt = (itemAp as any).bateria ? ` (Bat: ${(itemAp as any).bateria}%)` : '';
         const obsTxt = (itemAp as any).observacao ? ` - ${(itemAp as any).observacao}` : '';
         const modCompleto = limparTextoPdf(
-          `${itemAp.modelo} ${itemAp.capacidade || ''} ${itemAp.cor || ''}${batTxt}${obsTxt}`
+          `${itemAp.modelo} ${itemAp.capacidade || ''} ${itemAp.cor || ''}${rotuloCondicao(itemAp.condicao)}${batTxt}${obsTxt}`
         );
 
         doc.fontSize(8.5).font('Helvetica-Bold');
+        const alturaDescricao = doc.heightOfString(modCompleto, { width: colW.desc - 6 });
+        const altLinhaItem = Math.max(34, Math.ceil(alturaDescricao) + (itemAp.imei ? 22 : 10));
+        if (y + altLinhaItem > 755) {
+          doc.addPage();
+          y = 35;
+        }
+        doc.rect(x, y, w, altLinhaItem).stroke('#000000');
+        doc.fillColor('#000000').text(String(idxItem + 1), x, y + 6, { width: colW.cod, align: 'center' });
         doc.text(modCompleto, x + colW.cod + 4, y + 4, { width: colW.desc - 6, ellipsis: true });
 
         if (itemAp.imei) {
           doc.fontSize(7.5).font('Helvetica-Bold');
-          doc.text(`IMEI / Serial: ${limparTextoPdf(itemAp.imei)}`, x + colW.cod + 4, y + (altLinhaItem > 30 ? 18 : 15), {
+          doc.text(`IMEI / Serial: ${limparTextoPdf(itemAp.imei)}`, x + colW.cod + 4, y + alturaDescricao + 7, {
             width: colW.desc - 6,
           });
         }

@@ -2346,6 +2346,7 @@ export async function emitirNotinhaVenda(
       return {
         id: `${Date.now()}-${idx}`,
         aparelhoId: it.aparelhoId || undefined,
+        condicao: it.condicao,
         descricao: `${it.modelo} ${it.capacidade || ''} ${it.cor || ''}`.replace(/\s+/g, ' ').trim(),
         quantidade: 1,
         valorInterno: Number(it.custo || 0),
@@ -2614,7 +2615,7 @@ export async function emitirNotinhaVenda(
           imei: it.imei || null,
           bateria: it.bateria || null,
           observacao: it.observacaoItem || null,
-          condicao: it.condicao === 'novo' ? 'Lacrado / Novo' : 'Seminovo',
+          condicao: it.condicao || null,
           valor: Number(itensVendaPayload[idx]?.total || it.valorUnitario || 0),
         })),
         upgrade: {

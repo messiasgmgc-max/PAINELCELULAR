@@ -64,6 +64,7 @@ const CAMPOS_ITEM_RECIBO = [
   'total',
   'desconto',
   'tipoDesconto',
+  'condicao',
   'observacao',
   'imei',
   'codigo',
