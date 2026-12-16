@@ -403,7 +403,7 @@ export function AtivacaoGarantiaForm({
             </div>
 
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Garantia de <strong className="text-slate-200">{garantiaTexto}</strong> a partir da data da compra para defeitos de fabricação. Não cobre danos por queda, tela trincada, umidade/líquidos, mau uso ou abertura do aparelho por terceiros não autorizados.
+              {venda.termo_garantia ? <span className="whitespace-pre-wrap break-words text-base text-slate-200 print:text-black">{venda.termo_garantia}</span> : <>Garantia de <strong className="text-slate-200">{garantiaTexto}</strong> a partir da data da compra para defeitos de fabricação. Não cobre danos por queda, tela trincada, umidade/líquidos, mau uso ou abertura do aparelho por terceiros não autorizados.</>}
             </p>
 
             <div className="relative rounded-xl overflow-hidden border border-slate-700 bg-white">

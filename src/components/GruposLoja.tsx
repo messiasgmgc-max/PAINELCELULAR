@@ -48,6 +48,7 @@ export function GruposLoja() {
   const campo='w-full min-w-0 bg-slate-900 text-white border border-slate-600 rounded-xl p-2';
   return <details className="mt-4 rounded-2xl border border-slate-500/40 p-4 text-sm" onToggle={e=>abrir(e.currentTarget.open)}>
     <summary className="font-bold cursor-pointer">Grupos do WhatsApp por loja</summary>
+    <p>O responsável cadastrado pode enviar no próprio grupo <code>!config entradas</code>, <code>!config vendas</code>, <code>!config estoque</code> ou <code>!config atacado</code>. Para desvincular, use <code>!config off</code>.</p>
     <p className="my-3">Grupos sem vínculo não recebem avisos. Entradas usam o grupo de estoque da mesma loja quando não há grupo específico.</p>
     {erro || (!dados ? 'Carregando…' : <div className="grid gap-3">
       <label>Loja<select className={campo} value={dados.alvo} onChange={e=>{selecionar(e.target.value);conectar('');}}>

@@ -1,3 +1,4 @@
+import { ajudaGrupo, lerConfig, numeroParticipante, respostaConfig } from '@/lib/whatsapp/configGrupo';
 import { grupoDaLoja, vinculoGrupo } from '@/lib/whatsapp/gruposLoja';
 import { NextResponse, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
@@ -1069,17 +1070,14 @@ async function resolverLojaEUsuarioPorTelefone(
     // fixa derrubaria a busca inteira da equipe antes dela.
     const qTecs = supabase.from('tecnicos').select('*');
     const qPerms = supabase.from('whatsapp_permissoes').select('loja_id, telefone, nome, papel, ativo').eq('ativo', true);
-    const qPerfis = supabase.from('perfis').select('id, nome, telefone, loja_id, role');
 
-    const [resTecs, resPerms, resPerfis] = await Promise.all([
+    const [resTecs, resPerms] = await Promise.all([
       lojaIdInstancia ? qTecs.eq('loja_id', lojaIdInstancia) : qTecs,
       lojaIdInstancia ? qPerms.eq('loja_id', lojaIdInstancia) : qPerms,
-      lojaIdInstancia ? qPerfis.eq('loja_id', lojaIdInstancia) : qPerfis,
     ]);
 
     let tecs = resTecs.data || [];
     let perms = resPerms.data || [];
-    let perfis = resPerfis.data || [];
 
     const acharTec = (lista: typeof tecs) => {
       const matchingTecs = lista.filter((t) => {
@@ -1096,7 +1094,6 @@ async function resolverLojaEUsuarioPorTelefone(
 
     let matchTec = acharTec(tecs);
     let matchPerm = !matchTec ? acharPerm(perms) : undefined;
-    let matchPerfil = !matchTec && !matchPerm ? perfis.find((p) => telefonesConferem(p.telefone, normPhone)) : undefined;
 
     if (matchTec && matchTec.loja_id) {
       const { data: loja } = await supabase
@@ -1161,28 +1158,8 @@ async function resolverLojaEUsuarioPorTelefone(
       }
     }
 
-    if (matchPerfil && matchPerfil.loja_id) {
-      const { data: loja } = await supabase
-        .from('lojas')
-        .select('id, nome, plano_tipo, plano_status, data_vencimento').eq('ativo',true)
-        .eq('id', matchPerfil.loja_id)
-        .maybeSingle();
-
-      if (loja) {
-        return salvarECachear({
-          lojaId: loja.id,
-          lojaNome: loja.nome || 'Phone Center',
-          usuarioNome: matchPerfil.nome || 'Equipe',
-          usuarioId: matchPerfil.id,
-          papel: matchPerfil.role === 'admin' || matchPerfil.role === 'super_admin' ? 'owner' : 'staff',
-          planoTipo: loja.plano_tipo,
-          planoStatus: loja.plano_status || 'ativo',
-          dataVencimento: loja.data_vencimento || undefined,
-        });
-      }
-    }
   } catch (err) {
-    console.warn('Erro ao consultar equipe/permissoes/perfis:', err);
+    console.warn('Erro ao consultar equipe/permissoes:', err);
   }
 
   // 4. Busca na tabela lojas (dono da loja)
@@ -4474,12 +4451,37 @@ export async function POST(request: Request) {
         msgData.message?.ephemeralMessage?.message?.extendedTextMessage?.text ||
         ''
     ).trim();
-    const ehComandoAdminFromMe = /^!(?:modo|config|processar|rodarauto|varrer|autonotas|fecharnotas|fecharvendas|fechamento|fechamentodia|resumodia|pendencias|pend[êe]ncias|pendenciasgarantia|garantiaspendentes)\b/i.test(textoPreviewFromMe);
+    const ehComandoAdminFromMe = /^!(?:modo|processar|rodarauto|varrer|autonotas|fecharnotas|fecharvendas|fechamento|fechamentodia|resumodia|pendencias|pend[êe]ncias|pendenciasgarantia|garantiaspendentes)\b/i.test(textoPreviewFromMe);
     const remoteJid = String(key.remoteJid || reactionMessagePreview?.key?.remoteJid || '');
 
     const isGroup = remoteJid.endsWith('@g.us');
     const instanciaInformada = payload.instance || payload.instanceName || payload.data?.instance;
     if (!instanciaInformada) return NextResponse.json({ status: 'ignored' });
+    // Única operação permitida antes de conhecer a loja do grupo.
+    if (/^!config\b/i.test(textoPreviewFromMe)) {
+      if (!isGroup || auth.modo !== 'verificado' || key.fromMe || !key.id ||
+          !eventName.includes('upsert') || reactionMessagePreview ||
+          !/^[0-9]+(-[0-9]+)?@g\.us$/.test(remoteJid)) {
+        return NextResponse.json({ status: 'ignored' });
+      }
+      const comando = lerConfig(textoPreviewFromMe);
+      const telefone = numeroParticipante(escolherJidDeTelefone([
+        key.participantPn, msgData.participantPn, key.participantAlt,
+        msgData.participantAlt, key.participant, msgData.participant,
+      ]));
+      let resposta = ajudaGrupo;
+      if (comando && !telefone) resposta = 'Número indisponível. Configure o grupo pelo painel.';
+      if (comando && telefone) {
+        const { data, error } = await supabase.rpc('configurar_grupo_bot', {
+          p_instancia: instanceName, p_grupo: remoteJid, p_fone: telefone,
+          p_canal: comando.canal, p_nome: comando.loja, p_msg: key.id,
+        });
+        if (error) return NextResponse.json({ status: 'error' }, { status: 503 });
+        resposta = respostaConfig(data, comando.canal);
+      }
+      if (resposta) await despacharMensagemWhatsApp(instanceName, remoteJid, resposta);
+      return NextResponse.json({ status: 'ok' });
+    }
     const vinculo = isGroup ? await vinculoGrupo(remoteJid, { instancia: instanceName }) : null;
     const lojaId = isGroup ? vinculo?.loja_id : await resolverLojaId(instanceName);
     if (!lojaId) return NextResponse.json({ status: 'ignored' });
@@ -4629,8 +4631,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const chaveModo = [lojaId, encodeURIComponent(instanceName), remoteJid].join(':');
-    const modoChat = await obterModoChat(chaveModo);
+    const chaveModo = [lojaId, encodeURIComponent(instanceName), remoteJid, vinculo?.atualizado_em].filter(Boolean).join(':');
+    const modoManual = await obterModoChat(chaveModo);
+    const modoChat: ModoChat = modoManual !== 'padrao' || !vinculo ? modoManual
+      : vinculo.finalidade === 'vendas' ? 'vendas'
+      : vinculo.finalidade === 'atacado' ? 'multiplo' : 'estoque';
 
     // ── 2.9. RECONHECIMENTO DE COMANDOS POR ÁUDIO (RESTRITO AO PRIVADO PESSOAL DO DONO) ──
     const rawMsgEnvelope = msgData.message || {};
@@ -6186,7 +6191,7 @@ export async function POST(request: Request) {
 
     const lowerText = textContent.toLowerCase().trim();
     const ehComandoExplicito = textContent.trim().startsWith('!');
-    const ehComandoModo = lowerText.startsWith('!modo') || lowerText.startsWith('!config');
+    const ehComandoModo = lowerText.startsWith('!modo');
     const ehComandoProcessarAuto = Boolean(interpretarComandoProcessarAuto(textContent));
     const ehComandoPendenciasGarantia = /^!(?:pendencias|pend[êe]ncias|pendenciasgarantia|garantiaspendentes)\b/i.test(lowerText);
 
@@ -6335,7 +6340,7 @@ export async function POST(request: Request) {
     const planoLoja: TipoPlano = await obterPlanoLoja(lojaId);
     const papelCapability: PapelUsuario = (papelUsuario as PapelUsuario) || 'staff';
 
-    // ── VERIFICAÇÃO DO MODO DO CHAT (CONFIGURÁVEL VIA !modo OU !config) ──
+    // ── VERIFICAÇÃO DO MODO DO CHAT (CONFIGURÁVEL VIA !modo) ──
     const ehComandoFechamento = /^!(?:fechamento|fechamentodia|resumodia)\b/i.test(lowerText);
     const ehComandoEmprestados = ehComandoListarEmprestados(textContent);
     const emprestimoDetectado = detectarComandoAparelhoEmprestado(textContent);
@@ -6365,7 +6370,7 @@ export async function POST(request: Request) {
     } else if (modoChat === 'vendas' || modoChat === 'multiplo' || modoChat === 'auto') {
       // ── MODO AUTO / VENDAS / MÚLTIPLO: Foco exclusivo em vendas/notinhas/atacado ──
       // O bot atende estritamente a:
-      // 1. Comando de modo (!modo / !config), !processar, !pendencias, !fechamento e !emprestados
+      // 1. Comando de modo (!modo), !processar, !pendencias, !fechamento e !emprestados
       // 2. Formulários de venda / pedidos ou venda atacado por foto + nome (e múltiplos valores no !modo multiplo)
       // 3. Confirmações, cancelamentos ou correções quando HÁ notinha pendente, atacado pendente ou edição de valor de atacado recente
       // 4. Marcação do bot em mensagens de formulário ou etiquetas de aparelhos
@@ -6456,7 +6461,7 @@ export async function POST(request: Request) {
         );
       }
 
-      const comandoEstoquePermitido = /^!\s*(?:modo|config|processar|rodarauto|varrer|autonotas|pendencias|pend[êe]ncias|ajuda|menu|estoque|lista(?:atacado)?|entradas?|importar|checarimei|etiquetas?|manutencao|manuten[cç][aã]o|baixa|emprestados?|emprestar|devolver|devolvido|fechamento|fechamentodia|resumodia|limparestoque|conferencia|buscar|modelo)(?=\s|$)/i.test(
+      const comandoEstoquePermitido = /^!\s*(?:modo|processar|rodarauto|varrer|autonotas|pendencias|pend[êe]ncias|ajuda|menu|estoque|lista(?:atacado)?|entradas?|importar|checarimei|etiquetas?|manutencao|manuten[cç][aã]o|baixa|emprestados?|emprestar|devolver|devolvido|fechamento|fechamentodia|resumodia|limparestoque|conferencia|buscar|modelo)(?=\s|$)/i.test(
         lowerText
       );
       if (ehComandoExplicito && !comandoEstoquePermitido) {
@@ -8720,8 +8725,8 @@ Envie o modelo que deseja consultar no estoque:
       return NextResponse.json({ status: 'ok', message: `Busca respondida (${aparelhosFiltrados.length} itens).` }, { status: 200 });
     }
 
-    // ── 10.2. COMANDO: !modo [teste | padrao | off | status] (ou !config) ──
-    if (lowerText.startsWith('!modo') || lowerText.startsWith('!config')) {
+    // ── 10.2. COMANDO: !modo [teste | padrao | off | status] ──
+    if (lowerText.startsWith('!modo')) {
       let isDonoOuMaster = ehModeradorMaster || papelUsuario === 'owner' || Boolean(key.fromMe);
 
       if (!isDonoOuMaster && lojaId) {
@@ -9581,7 +9586,7 @@ Digite: *!broadcast agora*`;
         `• *!modo completo* — Aceita todos os comandos e tudo\n` +
         `• *!modo off* — Desativa completamente\n` +
         `\n⚡ *Atalhos Rápidos:* *!fechamento [data]* · *!emprestados* · *!devolver [IMEI]* · *IMEI [MANUTENÇÃO "Nome"]* · *IMEI [BAIXA "Motivo"]*\n` +
-        `\n⚙️ *Outros:* *!plano* (assinatura) · *!config* (modo do chat) · *!ajuda*`;
+        `\n⚙️ *Outros:* *!plano* (assinatura) · *!config entradas|vendas|estoque|atacado|off* · *!ajuda*`;
 
       await enviarMensagemWhatsApp(instanceName, targetDestination, menuAjuda);
       return NextResponse.json({ status: 'ok', message: 'Menu de ajuda enviado.' }, { status: 200 });

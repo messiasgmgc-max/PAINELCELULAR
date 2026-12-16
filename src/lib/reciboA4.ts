@@ -1,3 +1,4 @@
+import { textoTermo } from './recibo/termo';
 import { sanitizarVendedorPublico } from './recibo/publico';
 import { extrairAssinaturaClienteDaVenda } from './recibo/ativacaoGarantia';
 
@@ -152,6 +153,7 @@ export function generateReciboA4Html(venda: any, loja: any, cliente: any, isForE
 
   const nomeClienteFinal = cliente?.nome || venda.clienteNome || 'Não informado';
   const nomeLoja = loja?.nome || loja?.nomeLoja || 'Phone Center';
+  const escapar = (valor: string) => String(valor).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const enderecoLoja = loja?.endereco || loja?.enderecoLoja || 'Endereço não configurado';
   const cnpjLoja = loja?.cnpj || loja?.cnpjLoja || 'Não informado';
   const telefoneLoja = loja?.telefone || loja?.telefoneLoja || 'Não informado';
@@ -169,7 +171,7 @@ export function generateReciboA4Html(venda: any, loja: any, cliente: any, isForE
         .no-border, .no-border td { border: none; padding: 2px; }
         .section-title { background-color: #f0f0f0; font-weight: bold; text-align: center; padding: 6px 4px; font-size: 11px; text-transform: uppercase; }
         .small-text { font-size: 10px; line-height: 1.3; }
-        .signature-row { display: flex; gap: 24px; justify-content: space-between; align-items: flex-end; margin-top: 20px; }
+        .signature-row { break-inside: avoid; display: flex; gap: 24px; justify-content: space-between; align-items: flex-end; margin-top: 20px; }
         .signature-col { width: 48%; text-align: center; }
         .signature-holder { height: 44px; display: flex; align-items: flex-end; justify-content: center; margin-bottom: -4px; }
         .signature-image { max-width: 180px; max-height: 64px; object-fit: contain; display: block; }
@@ -273,9 +275,15 @@ export function generateReciboA4Html(venda: any, loja: any, cliente: any, isForE
         </table>
 
         <!-- Termos de Garantia -->
+        ${venda.termo_garantia !== null ? `
+        <section style="margin-top:12px; font-size:12pt; line-height:1.35; overflow-wrap:anywhere">
+          <strong>VENDA E GARANTIA · #${escapar(String(venda.id || '').slice(-6).toUpperCase())}</strong>
+          <p>Prazo informado na venda: ${escapar(venda.garantia || '90 dias')}</p>
+          <div style="white-space:pre-wrap">${escapar(textoTermo(venda.termo_garantia))}</div>
+        </section>` : `
         <div style="margin-top: 10px; margin-bottom: 8px; padding: 10px; border: 1px solid #000;">
           <div style="font-weight: bold; margin-bottom: 6px;">TERMO DE GARANTIA</div>
-          <div class="small-text">Garantia de <b>${venda.garantia || '90 dias'}</b> a partir da data da compra. Válida somente para serviços e peças fornecidos pela empresa.</div>
+          <div class="small-text">Garantia de <b>${escapar(venda.garantia || '90 dias')}</b> a partir da data da compra. Válida somente para serviços e peças fornecidos pela empresa.</div>
           <div class="small-text" style="margin-top: 6px;">Esta garantia não cobre:</div>
           <ul class="small-text" style="margin: 4px 0 0 16px; padding: 0; list-style: disc inside;">
             <li>Queda, umidade, líquidos ou danos acidentais;</li>
@@ -284,7 +292,7 @@ export function generateReciboA4Html(venda: any, loja: any, cliente: any, isForE
             <li>Não pode molhar e não pode abrir o aparelho.</li>
           </ul>
           <div class="small-text" style="margin-top: 6px;"><b>Apresente este recibo junto com o equipamento no atendimento.</b></div>
-        </div>
+        </div>`}
 
         <!-- Assinaturas -->
         <div class="signature-row">

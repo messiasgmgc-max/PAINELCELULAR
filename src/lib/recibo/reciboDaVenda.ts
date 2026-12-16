@@ -109,6 +109,8 @@ export function dadosReciboDaVenda(e: {
     itens,
     ...(upgrades.length > 0 ? { upgrades } : {}),
     pagamento: { forma: formaDePagamentoDaVenda(venda), valorTotal: valor, valorEntrada, valorFinal },
+    termoGarantia: venda.termo_garantia == null ? venda.termo_garantia as null | undefined : String(venda.termo_garantia),
+    prazoGarantia: String(venda.garantia || ''),
     diasGarantia: dias > 0 ? dias : 90,
     vendedor: texto(venda.vendedor),
     linkRecibo: e.linkRecibo || null,

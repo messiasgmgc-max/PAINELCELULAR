@@ -2,7 +2,7 @@ import { supabaseAdmin } from '@/integrations/supabase/server';
 
 export const canais = ['estoque', 'vendas', 'entradas', 'atacado'] as const;
 export type Canal = typeof canais[number];
-type Vinculo = { loja_id: string; instancia: string; finalidade: Canal; jid: string; nome: string };
+type Vinculo = { atualizado_em: string; loja_id: string; instancia: string; finalidade: Canal; jid: string; nome: string };
 
 export async function grupoDaLoja(lojaId: string | null | undefined, canal: Canal, db = supabaseAdmin) {
   if (!lojaId) return null;

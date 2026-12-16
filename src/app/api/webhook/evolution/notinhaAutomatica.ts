@@ -2211,11 +2211,9 @@ export async function emitirNotinhaVenda(
 
     // 0. Carrega os dados oficiais da loja (nome, CNPJ, telefone, endereço, logo, assinatura e dias de garantia)
     const COLUNAS_LOJA_PDF =
-      'id, nome, subtitulo, cnpj, telefone, dono_whatsapp, email, endereco, cidade, logo_url, assinatura_url, garantia_dias, dias_garantia';
-    const lojaIdCandidata =
-      (lojaId && lojaId !== 'loja-master' ? lojaId : proposta.lojaId) ||
-      lojaId ||
-      'e2858e7b-3046-4211-ac06-3ad45e3ea6af';
+      'id, nome, subtitulo, cnpj, telefone, dono_whatsapp, email, endereco, cidade, logo_url, assinatura_url, garantia_dias, dias_garantia, termo_garantia';
+    const lojaIdCandidata = lojaId && lojaId !== 'loja-master' ? lojaId : proposta.lojaId;
+    if (!lojaIdCandidata || lojaIdCandidata === 'loja-master') throw new Error('Loja não identificada.');
 
     let dadosLoja: any = null;
     try {
@@ -2226,15 +2224,6 @@ export async function emitirNotinhaVenda(
           .eq('id', lojaIdCandidata)
           .maybeSingle();
         dadosLoja = l;
-      }
-      if (!dadosLoja) {
-        const { data: lLucas } = await supabase
-          .from('lojas')
-          .select(COLUNAS_LOJA_PDF)
-          .ilike('nome', '%lucas%')
-          .limit(1)
-          .maybeSingle();
-        dadosLoja = lLucas;
       }
     } catch (errLoja) {
       console.warn('Erro ao carregar dados da loja para o PDF:', errLoja);
@@ -2247,7 +2236,7 @@ export async function emitirNotinhaVenda(
       remetente: remetenteLimpo,
     });
     const diasGarantiaLoja = Number(dadosLoja?.garantia_dias || dadosLoja?.dias_garantia || 90);
-    const nomeLojaResolvido = (dadosLoja?.nome || 'Lucas Imports').trim();
+    const nomeLojaResolvido = (dadosLoja?.nome || 'Phone Center').trim();
 
     // 1. Cadastra ou atualiza o cliente na base de dados da loja
     let clienteId: string | undefined = undefined;
@@ -2647,6 +2636,7 @@ export async function emitirNotinhaVenda(
           valorEntrada: proposta.valorTroca || 0,
           valorFinal: Number(proposta.valorTotal || 0) - (proposta.valorTroca || 0),
         },
+        termoGarantia: (resultado.venda as any)?.termo_garantia ?? dadosLoja?.termo_garantia ?? undefined,
         diasGarantia: diasGarantiaLoja,
         vendedor: vendedorLimpo,
         linkRecibo,
@@ -3871,24 +3861,8 @@ export async function emitirVendaAtacadoComFoto(params: {
   }
 
   try {
-    const lojaIdCandidata =
-      (lojaId && lojaId !== 'loja-master' ? lojaId : null) ||
-      'e2858e7b-3046-4211-ac06-3ad45e3ea6af';
-
-    let lojaIdFinal = lojaIdCandidata;
-    if (!lojaId || lojaId === 'loja-master') {
-      try {
-        const { data: lLucas } = await supabase
-          .from('lojas')
-          .select('id')
-          .ilike('nome', '%lucas%')
-          .limit(1)
-          .maybeSingle();
-        if (lLucas?.id) lojaIdFinal = lLucas.id;
-      } catch {
-        // usa fallback padrão
-      }
-    }
+    if (!lojaId || lojaId === 'loja-master') throw new Error('Loja não identificada.');
+    const lojaIdFinal = lojaId;
 
     const agora = new Date().toISOString();
     const temValoresIndividuais =

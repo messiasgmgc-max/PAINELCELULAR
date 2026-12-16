@@ -161,6 +161,7 @@ export async function POST(req: NextRequest) {
     };
 
     let vendaId = '';
+    let termoVenda: unknown;
     if (aparelhoRow?.id) {
       try {
         const resAtom = await registrarVendaAtomica(supabaseAdmin, {
@@ -172,6 +173,7 @@ export async function POST(req: NextRequest) {
           usuarioNome: vendedorNome,
           observacao: `Venda fechada no PhoneCenterCRM para ${clienteNome}`,
         });
+        termoVenda = resAtom.venda.termo_garantia;
         vendaId = String(resAtom.venda.id);
       } catch (err) {
         if (err instanceof ErroVenda && err.codigo === 'fora_do_estoque') {
@@ -183,11 +185,12 @@ export async function POST(req: NextRequest) {
       const { data: vIns, error: vErr } = await supabaseAdmin
         .from('vendas')
         .insert(registroVenda)
-        .select('id')
+        .select('id, termo_garantia')
         .single();
       if (vErr || !vIns?.id) {
         throw new Error(vErr?.message || 'Erro ao registrar venda no banco.');
       }
+      termoVenda = vIns.termo_garantia;
       vendaId = String(vIns.id);
     }
 
@@ -210,7 +213,7 @@ export async function POST(req: NextRequest) {
     // 4. Gera Notinha PDF oficial + link público
     const { data: lojaInfo } = await supabaseAdmin
       .from('lojas')
-      .select('nome, cnpj, telefone, endereco, logo_url, assinatura_url, garantia_dias, dias_garantia')
+      .select('nome, cnpj, telefone, endereco, logo_url, assinatura_url, garantia_dias, dias_garantia, termo_garantia')
       .eq('id', loja.id)
       .maybeSingle();
 
@@ -259,6 +262,7 @@ export async function POST(req: NextRequest) {
         valorEntrada: entradaPix + valorTroca,
         valorFinal: valorLiquido,
       },
+      termoGarantia: typeof termoVenda === 'string' ? termoVenda : lojaInfo?.termo_garantia ?? undefined,
       diasGarantia: Number(lojaInfo?.garantia_dias || lojaInfo?.dias_garantia || 90),
       vendedor: vendedorNome,
       linkRecibo,

@@ -1,5 +1,6 @@
 'use client';
 
+import { TERMO_PADRAO } from '@/lib/recibo/termo';
 import { GruposLoja } from './GruposLoja';
 import { checkIsStoreAdmin } from '@/lib/utils';
 import { useEffect, useState } from 'react';
@@ -53,6 +54,7 @@ export function ConfiguracoesTab() {
   const [emailEmpresa, setEmailEmpresa] = useState('');
   const [chavePix, setChavePix] = useState('');
   const [cnpj, setCnpj] = useState('');
+  const [termo, setTermo] = useState<{ loja: string; texto: string } | null>(null);
   const [garantiaDias, setGarantiaDias] = useState(90);
 
   const { tecnicos, fetchTecnicos } = useTecnicos();
@@ -122,14 +124,16 @@ export function ConfiguracoesTab() {
 
   useEffect(() => {
     if (!usuario?.lojaId) return;
+    const dataLoja = usuario.lojaId;
     let cancelado = false;
     supabase
       .from('lojas')
-      .select('configuracoes')
+      .select('configuracoes, termo_garantia')
       .eq('id', usuario.lojaId)
       .maybeSingle()
       .then(({ data }) => {
         if (cancelado || !data) return;
+        setTermo({ loja: dataLoja, texto: data.termo_garantia || TERMO_PADRAO });
         const configObj = (data.configuracoes && typeof data.configuracoes === 'object' && !Array.isArray(data.configuracoes))
           ? (data.configuracoes as Record<string, any>)
           : {};
@@ -303,6 +307,7 @@ export function ConfiguracoesTab() {
           chave_pix: chavePix,
           pix: chavePix,
           chave_pix_cobranca: chavePix,
+          ...(termo?.loja === usuario.lojaId ? { termo_garantia: termo.texto.trim() || null } : {}),
           garantia_dias: Number(garantiaDias),
           dias_garantia: Number(garantiaDias),
         }).eq('id', usuario.lojaId);
@@ -1385,6 +1390,17 @@ export function ConfiguracoesTab() {
                         Defina o tempo padrão de garantia (em dias) que será aplicado nas novas vendas e recibos. Ex: 90 (para 90 dias), 180 (para 180 dias).
                       </p>
                     </div>
+
+                    {termo && termo.loja === usuario?.lojaId && <div className="space-y-2">
+                      <label htmlFor="termo-a4" className="text-sm font-medium">Termo de venda e garantia · A4</label>
+                      <p className="text-xs text-muted-foreground">Vale para novas vendas desta loja. O prazo da venda aparece acima do texto. Revise com sua assessoria jurídica antes de usar. Se ficar vazio, será usado o modelo padrão.</p>
+                      <textarea id="termo-a4" rows={14} maxLength={8000} className="w-full rounded-lg border bg-background p-3 text-sm leading-relaxed"
+                        value={termo.texto} onChange={e => setTermo({ ...termo, texto: e.target.value })} />
+                      <div className="flex justify-between text-xs">
+                        <span>{termo.texto.length} / 8000</span>
+                        <button type="button" className="underline" onClick={() => setTermo({...termo, texto: TERMO_PADRAO})}>Restaurar modelo padrão</button>
+                      </div>
+                    </div>}
 
                     <Button 
                       onClick={handleSalvarConfiguracoes}

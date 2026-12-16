@@ -1,3 +1,4 @@
+import { textoTermo } from './termo';
 import PDFDocument from 'pdfkit';
 import { sanitizarVendedorPublico } from './publico';
 
@@ -63,6 +64,8 @@ export interface DadosReciboPdf {
     valorEntrada?: number | null;
     valorFinal: number;
   };
+  termoGarantia?: string | null;
+  prazoGarantia?: string;
   diasGarantia?: number;
   vendedor?: string | null;
   linkRecibo?: string | null;
@@ -487,28 +490,46 @@ export async function gerarReciboPdfBuffer(dados: DadosReciboPdf): Promise<Buffe
       // 6. TERMO DE GARANTIA (Texto oficial de reciboA4.ts)
       // ─────────────────────────────────────────────────────────────
       const diasGar = dados.diasGarantia || 90;
-      doc.rect(x, y, w, 92).stroke('#000000');
+      if (dados.termoGarantia === null) {
+        doc.rect(x, y, w, 92).stroke('#000000');
 
-      doc.fillColor('#000000').fontSize(8.5).font('Helvetica-Bold');
-      doc.text('TERMO DE GARANTIA', x + 10, y + 8);
+        doc.fillColor('#000000').fontSize(8.5).font('Helvetica-Bold');
+        doc.text('TERMO DE GARANTIA', x + 10, y + 8);
 
-      doc.fontSize(7.5).font('Helvetica');
-      doc.text(
-        `Garantia de ${diasGar} dias a partir da data da compra. Válida somente para serviços e peças fornecidos pela empresa.`,
-        x + 10,
-        y + 22
-      );
-      doc.text('Esta garantia não cobre:', x + 10, y + 33);
+        doc.fontSize(7.5).font('Helvetica');
+        doc.text(
+          `Garantia de ${diasGar} dias a partir da data da compra. Válida somente para serviços e peças fornecidos pela empresa.`,
+          x + 10,
+          y + 22
+        );
+        doc.text('Esta garantia não cobre:', x + 10, y + 33);
 
-      doc.text('• Queda, umidade, líquidos ou danos acidentais;', x + 18, y + 43);
-      doc.text('• Uso indevido, instalação incorreta ou violação do produto;', x + 18, y + 53);
-      doc.text('• Abertura ou tentativa de conserto por terceiros não autorizados;', x + 18, y + 63);
-      doc.text('• Não pode molhar e não pode abrir o aparelho.', x + 18, y + 73);
+        doc.text('• Queda, umidade, líquidos ou danos acidentais;', x + 18, y + 43);
+        doc.text('• Uso indevido, instalação incorreta ou violação do produto;', x + 18, y + 53);
+        doc.text('• Abertura ou tentativa de conserto por terceiros não autorizados;', x + 18, y + 63);
+        doc.text('• Não pode molhar e não pode abrir o aparelho.', x + 18, y + 73);
 
-      doc.fontSize(7.5).font('Helvetica-Bold');
-      doc.text('Apresente este recibo junto com o equipamento no atendimento.', x + 10, y + 84);
+        doc.fontSize(7.5).font('Helvetica-Bold');
+        doc.text('Apresente este recibo junto com o equipamento no atendimento.', x + 10, y + 84);
 
-      y += 104;
+        y += 104;
+      } else {
+        if (y > 570) {
+          doc.addPage();
+          y = 25;
+        }
+        const titulo = 'VENDA E GARANTIA  |  #' + dados.codigoVenda;
+        doc.fillColor('#000000').font('Helvetica-Bold').fontSize(14).text(titulo, x, y + 10, { width: w });
+        doc.fontSize(12).text(nomeLoja + '  -  Prazo informado: ' + (dados.prazoGarantia || diasGar + ' dias'), { width: w });
+        doc.moveDown(0.7);
+        doc.font('Helvetica').fontSize(12).text(textoTermo(dados.termoGarantia), x, doc.y, { width: w, lineGap: 2 });
+        y = doc.y + 10;
+        if (y > 676) {
+          doc.addPage();
+          doc.font('Helvetica-Bold').text(titulo, x, 35, { width: w });
+          y = doc.y + 15;
+        }
+      }
 
       // ─────────────────────────────────────────────────────────────
       // 7. ASSINATURAS (CLIENTE E LOJA)

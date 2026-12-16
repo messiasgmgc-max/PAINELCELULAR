@@ -48,6 +48,7 @@ const CAMPOS_VENDA_RECIBO = [
   'formaPagamento',
   'descricao',
   'garantia',
+  'termo_garantia',
   'descontoTotal',
   'pagamentos',
   'saldoDevedor',

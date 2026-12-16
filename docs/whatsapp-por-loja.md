@@ -1,6 +1,18 @@
 # Um bot para várias lojas
 
-## Ativação
+## Configuração pelo grupo
+
+Com o bot conectado e o webhook autenticado por `EVOLUTION_WEBHOOK_SECRET`, envie uma mensagem de texto pelo WhatsApp do responsável da loja. O remetente deve ser o titular cadastrado em Acessos ao Bot (owner ativo) ou o número de dono da loja sem permissão conflitante. Não use o próprio número do bot. Não envie senha nem código de acesso.
+
+- `!config vendas` recebe as vendas e os anexos.
+- `!config estoque` recebe movimentações e conferências de upgrade.
+- `!config entradas` recebe entradas avulsas.
+- `!config atacado` recebe as vendas de atacado.
+- `!config off` desliga o grupo atual. O histórico continua disponível para auditoria.
+
+Se o mesmo responsável gerenciar várias lojas, acrescente o nome exato, por exemplo `!config estoque Lucas Imports`. Nomes ambíguos, números ocultos e grupos de outra loja exigem configuração pelo painel. Trocar o tipo no mesmo grupo é permitido se o novo canal estiver livre. Para mudar de grupo, primeiro desative o anterior. O vínculo identifica a loja pelo cadastro do número, sem criar uma sessão de login web. A auditoria associa o autor do comando a `whatsapp_autores_config`.
+
+## Ativação pelo painel
 
 1. Em **Configurações → Grupos do WhatsApp por loja**, o administrador da plataforma seleciona a loja e a instância conectada. A mesma instância pode atender outras lojas. Quando o número é exclusivo da loja (`loja-<id>`), o administrador ou gerente local também pode configurá-lo.
 2. Confira o nome e o final do ID de cada grupo com o responsável pela loja. Vincule **Vendas e anexos**, **Estoque e upgrades**, **Entradas** e **Atacado**. Grupos podem ter nomes iguais. O ID do WhatsApp é exclusivo. Um grupo não pode ser associado a outra loja nem ocupar dois canais.

@@ -420,7 +420,7 @@ export default function ReciboPublicoPage() {
               )}
             </div>
             <p className="text-slate-400 print:text-slate-700 leading-relaxed text-[11px]">
-              Garantia legal de {venda.garantia || "90 dias"} referente aos serviços ou peças fornecidos. A garantia é anulada em casos de quedas, oxidação por líquidos, mau uso, lacre violado ou manutenção efetuada por terceiros.
+              {venda.termo_garantia ? <span className="whitespace-pre-wrap break-words text-base text-slate-200 print:text-black">{venda.termo_garantia}</span> : <>Garantia legal de {venda.garantia || "90 dias"} referente aos serviços ou peças fornecidos. A garantia é anulada em casos de quedas, oxidação por líquidos, mau uso, lacre violado ou manutenção efetuada por terceiros.</>}
             </p>
           </div>
 
