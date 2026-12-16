@@ -59,7 +59,9 @@ function lista<T>(valor: unknown): T[] {
 }
 
 function temAnexo(venda: VendaFechamento, tipo: 'termo' | 'comprovante'): boolean {
-  return lista<{ tipo?: unknown }>(venda.anexos).some((a) => a?.tipo === tipo);
+  return lista<{ tipo?: unknown }>(venda.anexos).some(
+    (a) => a?.tipo === tipo || (tipo === 'termo' && a?.tipo === 'termo_assinado')
+  );
 }
 
 /**

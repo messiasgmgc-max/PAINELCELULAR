@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { generateReciboA4Html } from "@/lib/reciboA4";
+import { AtivacaoGarantiaForm } from "@/components/recibo/AtivacaoGarantiaForm";
 import { ShieldCheck, Printer, Share2, CheckCircle2, Building2, User, FileText, Phone, MapPin, CreditCard, Smartphone } from "lucide-react";
 
 export default function ReciboPublicoPage() {
@@ -13,6 +14,9 @@ export default function ReciboPublicoPage() {
   const [venda, setVenda] = useState<any>(null);
   const [loja, setLoja] = useState<any>(null);
   const [cliente, setCliente] = useState<any>(null);
+  const [ativacao, setAtivacao] = useState<any>(null);
+  const [prePreenchimento, setPrePreenchimento] = useState<any>(null);
+  const [recemAtivado, setRecemAtivado] = useState<{ whatsapp: string; email: string } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
@@ -34,6 +38,8 @@ export default function ReciboPublicoPage() {
         setVenda(data.venda);
         if (data.loja) setLoja(data.loja);
         if (data.cliente) setCliente(data.cliente);
+        if (data.ativacao) setAtivacao(data.ativacao);
+        if (data.prePreenchimento) setPrePreenchimento(data.prePreenchimento);
       } catch (err: any) {
         console.error("Erro ao carregar recibo público:", err);
         setErro("Não foi possível carregar os detalhes do recibo.");
@@ -157,8 +163,57 @@ export default function ReciboPublicoPage() {
     ? (venda?.valorVolta ? Number(venda.valorVolta) : Math.max(0, totalVenda - valorEntradaTroca))
     : totalVenda;
 
+  if (ativacao?.podeAtivar && ativacao?.aguardandoLink) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 font-sans p-4 sm:p-8 flex flex-col items-center justify-center">
+        <AtivacaoGarantiaForm
+          vendaId={vendaId}
+          venda={venda}
+          loja={loja}
+          prePreenchimento={prePreenchimento}
+          onAtivado={(res) => {
+            if (res.recibo?.venda) setVenda(res.recibo.venda);
+            if (res.recibo?.loja) setLoja(res.recibo.loja);
+            if (res.recibo?.cliente) setCliente(res.recibo.cliente);
+            if (res.recibo?.ativacao) setAtivacao(res.recibo.ativacao);
+            setPrePreenchimento(null);
+            setRecemAtivado({ whatsapp: res.whatsapp, email: res.email });
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      </div>
+    );
+  }
+
+  const ativadoEmFormatado = ativacao?.ativadoEm
+    ? new Date(ativacao.ativadoEm).toLocaleDateString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : null;
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans p-4 sm:p-8 flex flex-col items-center justify-center print:bg-white print:text-black print:p-0">
+    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans p-4 sm:p-8 flex flex-col items-center justify-center gap-4 print:bg-white print:text-black print:p-0">
+      {recemAtivado && (
+        <div className="w-full max-w-2xl rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-5 py-4 text-emerald-100 print:hidden">
+          <p className="text-sm font-bold flex items-center gap-2 text-emerald-300">
+            <CheckCircle2 className="w-5 h-5 shrink-0" /> Garantia ativada com sucesso!
+          </p>
+          <p className="text-xs text-emerald-100/90 mt-1">
+            {recemAtivado.whatsapp === 'enviado' && recemAtivado.email === 'enviado'
+              ? 'Enviamos o PDF da sua notinha no seu WhatsApp e no seu e-mail. Você também pode salvar ou imprimir abaixo.'
+              : recemAtivado.whatsapp === 'enviado'
+                ? 'Enviamos o PDF da sua notinha direto no seu WhatsApp! Você também pode consultar ou imprimir abaixo sempre que precisar.'
+                : recemAtivado.email === 'enviado'
+                  ? 'Enviamos o PDF da sua notinha no seu e-mail! Você também pode consultar ou imprimir abaixo.'
+                  : 'Sua notinha digital já está liberada abaixo. Salve este link ou clique em Imprimir / Salvar PDF.'}
+          </p>
+        </div>
+      )}
+
       {/* Container Principal */}
       <div className="w-full max-w-2xl bg-slate-900/90 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden backdrop-blur-xl print:shadow-none print:border-none print:bg-white print:rounded-none print:max-w-none">
         
@@ -166,7 +221,11 @@ export default function ReciboPublicoPage() {
         <div className="bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-4 flex items-center justify-between text-white print:hidden">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5" />
-            <span className="text-xs font-semibold uppercase tracking-wider">Comprovante Digital Autêntico</span>
+            <span className="text-xs font-semibold uppercase tracking-wider">
+              {ativacao?.status === 'ativada'
+                ? 'Garantia Ativada Digitalmente'
+                : 'Comprovante Digital Autêntico'}
+            </span>
           </div>
           <span className="text-xs bg-white/20 px-3 py-1 rounded-full font-mono font-bold">
             #{venda.id.slice(-6).toUpperCase()}
@@ -346,12 +405,33 @@ export default function ReciboPublicoPage() {
 
           {/* Termo de Garantia */}
           <div className="bg-slate-950/40 print:bg-slate-50 p-4 rounded-2xl border border-slate-800 print:border-slate-200 text-xs space-y-2">
-            <h4 className="font-bold text-slate-200 print:text-black flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-500" /> Termo de Garantia ({venda.garantia || "90 dias"})
-            </h4>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-bold text-slate-200 print:text-black flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-emerald-500" /> Termo de Garantia ({venda.garantia || "90 dias"})
+              </h4>
+              {ativacao?.status === 'ativada' && (
+                <span className="text-[11px] font-semibold text-emerald-400 print:text-emerald-700 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
+                  Aceito digitalmente{ativadoEmFormatado ? ` em ${ativadoEmFormatado}` : ''}
+                </span>
+              )}
+            </div>
             <p className="text-slate-400 print:text-slate-700 leading-relaxed text-[11px]">
               Garantia legal de {venda.garantia || "90 dias"} referente aos serviços ou peças fornecidos. A garantia é anulada em casos de quedas, oxidação por líquidos, mau uso, lacre violado ou manutenção efetuada por terceiros.
             </p>
+            {ativacao?.assinaturaUrl && (
+              <div className="pt-3 mt-2 border-t border-slate-800/80 print:border-slate-300 flex flex-col items-center">
+                <div className="bg-white rounded-xl p-2 border border-slate-200">
+                  <img
+                    src={ativacao.assinaturaUrl}
+                    alt="Assinatura digital do cliente"
+                    className="h-16 w-auto max-w-[260px] object-contain"
+                  />
+                </div>
+                <p className="text-[10px] text-slate-400 print:text-slate-700 font-semibold mt-1.5">
+                  Assinatura digital de {ativacao.clienteNomeAssinado || clienteNome}
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Assinatura de Validação */}

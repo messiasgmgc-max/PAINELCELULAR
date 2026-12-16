@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Ban, Camera, Check, FileText, Image as ImageIcon, Pencil, Send, Undo2 } from 'lucide-react';
+import { Ban, Camera, Check, Clock, Copy, FileText, Image as ImageIcon, Pencil, Send, ShieldCheck, Undo2 } from 'lucide-react';
 import { GlassCard } from '@/components/GlassCard';
 import { formatarReais } from '@/lib/dashboard/resumo';
 import { ehTroca } from '@/lib/pdv/pagamentos';
@@ -70,6 +70,23 @@ export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; 
     else toast.warning('O cliente não tem telefone nem e-mail válidos no cadastro. Abra o recibo e entregue.');
   };
 
+  const enviarLembreteAtivacao = async (vendaId: string, telefoneSugerido?: string | null) => {
+    const telefone =
+      (telefoneSugerido && telefoneSugerido.replace(/\D/g, '').length >= 10
+        ? telefoneSugerido
+        : window.prompt('WhatsApp do cliente com DDD para enviar o lembrete:', telefoneSugerido || '')) || '';
+    if (telefone.replace(/\D/g, '').length < 10) return;
+    setOcupada(vendaId);
+    try {
+      await pedir('/api/vendas/enviar-link-ativacao', { vendaId, telefone, lembrete: true });
+      toast.success('Lembrete com link de ativação enviado no WhatsApp!');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Não foi possível enviar o lembrete.');
+    } finally {
+      setOcupada(null);
+    }
+  };
+
   const pedirCancelamento = async (vendaId: string, corpo: { motivo: string } | { desistir: true }) => {
     setOcupada(vendaId);
     try {
@@ -119,9 +136,14 @@ export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; 
             const pendencias = v.pendencias.filter((p) => p !== 'cancelamento_pedido');
             const origem = origemVendaValida(v.origem_venda);
             const temUpgrade = Array.isArray(v.pagamentos) && v.pagamentos.some((p) => ehTroca(p as { metodo?: unknown }));
-            const anexos = Array.isArray(v.anexos) ? (v.anexos as Array<{ tipo?: unknown; caminho?: unknown }>) : [];
+            const anexos = Array.isArray(v.anexos)
+              ? (v.anexos as Array<{ tipo?: unknown; caminho?: unknown; telefone_sugerido?: string | null }>)
+              : [];
             const temFoto = anexos.some((a) => Boolean(a?.caminho));
             const temFotoUpgrade = anexos.some((a) => a?.tipo === 'upgrade' && Boolean(a?.caminho));
+            const garantiaAtivada = anexos.some((a) => a?.tipo === 'termo_assinado');
+            const marcadorAguardando = anexos.find((a) => a?.tipo === 'aguardando_ativacao');
+            const aguardandoCliente = !garantiaAtivada && Boolean(marcadorAguardando);
             return (
               <li key={v.id} className="py-3 space-y-2">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
@@ -141,7 +163,40 @@ export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; 
                           {ROTULO_ORIGEM_VENDA[origem]}
                         </span>
                       )}
+                      {garantiaAtivada && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-500 inline-flex items-center gap-1">
+                          <ShieldCheck className="w-3 h-3" /> Garantia ativada
+                        </span>
+                      )}
+                      {aguardandoCliente && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-amber-500/40 bg-amber-500/15 text-amber-500 inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3" /> Aguardando cliente
+                        </span>
+                      )}
                     </div>
+                    {aguardandoCliente && (
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          className={ACAO}
+                          onClick={() => {
+                            const link = `${window.location.origin}/recibo/${v.id}`;
+                            void navigator.clipboard?.writeText(link);
+                            toast.success('Link de ativação copiado!');
+                          }}
+                        >
+                          <Copy className="w-3 h-3" /> Copiar link
+                        </button>
+                        <button
+                          type="button"
+                          disabled={ocupada === v.id}
+                          className={ACAO}
+                          onClick={() => void enviarLembreteAtivacao(v.id, marcadorAguardando?.telefone_sugerido)}
+                        >
+                          <Send className="w-3 h-3" /> Lembrar no WhatsApp
+                        </button>
+                      </div>
+                    )}
                     {pendencias.length === 0 ? (
                       <p className="text-[11px] text-emerald-500 inline-flex items-center gap-1">
                         <Check className="w-3 h-3" /> Tudo certo

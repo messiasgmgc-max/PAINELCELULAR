@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AlertTriangle, Camera, Check, ChevronLeft, ChevronRight, ExternalLink, Image as ImageIcon, Loader2, Megaphone, Minus, Plus, Repeat, Search, Send, Sprout, Trash2, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, Image as ImageIcon, Loader2, Megaphone, Minus, Plus, QrCode, Repeat, Search, Send, Sprout, Trash2, UserPlus, X } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/hooks/useAuth';
 import { useAparelhos } from '@/hooks/useAparelhos';
@@ -19,6 +19,8 @@ import { reduzirImagemParaEnvio } from '@/lib/imagens/reduzirImagem';
 import { lerValorDigitado, type BaseComissao } from '@/lib/financeiro/regras';
 import { METODO_TROCA, ehTroca, restante, somaPagamentos, type PagamentoPdv } from '@/lib/pdv/pagamentos';
 import { ErroVenda, registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
+import { lerModoPdvMinhaArea, type ModoPdvMinhaArea } from '@/lib/vendas/configPdv';
+import { formatarTelefoneBr } from '@/lib/recibo/ativacaoGarantia';
 import {
   ROTULO_CATEGORIA,
   ROTULO_ORIGEM_VENDA,
@@ -178,8 +180,16 @@ export function LancarVenda({
   const [previewsUpgrade, setPreviewsUpgrade] = useState<string[]>([]);
   const [fotos, setFotos] = useState<Partial<Record<TipoAnexo, File>>>({});
   const [garantiaDias, setGarantiaDias] = useState<number | undefined>();
+  const [modoPdv, setModoPdv] = useState<ModoPdvMinhaArea>('completo');
+  const [clientePeloLink, setClientePeloLink] = useState(false);
+  const [nomeClienteLink, setNomeClienteLink] = useState('');
+  const [telefoneClienteLink, setTelefoneClienteLink] = useState('');
+  const [qrCodeUrl, setQrCodeUrl] = useState<string | null>(null);
+  const [enviandoLinkWa, setEnviandoLinkWa] = useState(false);
+  const [linkWaEnviado, setLinkWaEnviado] = useState(false);
+  const [telefoneEnvioLink, setTelefoneEnvioLink] = useState('');
   const [salvando, setSalvando] = useState(false);
-  const [resultado, setResultado] = useState<Resultado | null>(null);
+  const [resultado, setResultado] = useState<(Resultado & { clientePeloLink?: boolean; linkAtivacao?: string }) | null>(null);
   const [avisos, setAvisos] = useState<string[]>([]);
   const [guardandoFotos, setGuardandoFotos] = useState(false);
   const [recibo, setRecibo] = useState<EstadoRecibo>({ fase: 'enviando' });
@@ -200,10 +210,17 @@ export function LancarVenda({
     if (!lojaId) return;
     supabase
       .from('lojas')
-      .select('garantia_dias')
+      .select('garantia_dias, configuracoes')
       .eq('id', lojaId)
       .maybeSingle()
-      .then(({ data }) => setGarantiaDias(Number(data?.garantia_dias) || undefined));
+      .then(({ data }) => {
+        setGarantiaDias(Number(data?.garantia_dias) || undefined);
+        const modo = lerModoPdvMinhaArea(data?.configuracoes);
+        setModoPdv(modo);
+        if (modo === 'facilitado') {
+          setClientePeloLink(true);
+        }
+      });
   }, [lojaId]);
 
   // Uma forma só acompanha o total (exceto Upgrade); com Upgrade + 1 outra forma, ajusta o restante.
@@ -372,10 +389,14 @@ export function LancarVenda({
     !temUpgrade ||
     (Boolean(upgrade.modelo.trim()) && (!bateriaUpgrade || (Number(bateriaUpgrade) >= 1 && Number(bateriaUpgrade) <= 100)));
 
+  const usandoLinkCliente = modoPdv === 'facilitado' && clientePeloLink && !cliente;
+
   const entrada = {
     itens,
     clienteId: cliente?.id || null,
-    clienteNome: cliente?.nome || '',
+    clienteNome: cliente?.nome || (usandoLinkCliente ? nomeClienteLink.trim() : ''),
+    clientePeloLink: usandoLinkCliente,
+    telefoneClienteLink: usandoLinkCliente ? telefoneClienteLink.trim() || null : null,
     vendedor,
     pagamentos,
     lojaId,
@@ -390,10 +411,42 @@ export function LancarVenda({
     passo === 0
       ? itens.length > 0 && total > 0
       : passo === 1
-        ? Boolean(cliente && origemVenda)
+        ? Boolean((cliente || usandoLinkCliente) && origemVenda)
         : passo === 2
           ? pago <= total + 0.009 && upgradeValido
           : true;
+
+  const dispararLinkAtivacaoWhatsApp = async (vendaIdAlvo: string, telefoneAlvo: string) => {
+    const digitos = telefoneAlvo.replace(/\D/g, '');
+    if (digitos.length < 10) {
+      toast.error('Informe um WhatsApp válido com DDD para enviar o link.');
+      return;
+    }
+    setEnviandoLinkWa(true);
+    try {
+      const headers = await cabecalhosAutenticados();
+      const res = await fetch('/api/vendas/enviar-link-ativacao', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({
+          vendaId: vendaIdAlvo,
+          lojaId,
+          telefone: telefoneAlvo,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.enviado) {
+        toast.error(json?.error || 'Não foi possível enviar o link no WhatsApp.');
+        return;
+      }
+      setLinkWaEnviado(true);
+      toast.success('Link de ativação enviado no WhatsApp do cliente!');
+    } catch {
+      toast.error('Erro de conexão ao enviar o link no WhatsApp.');
+    } finally {
+      setEnviandoLinkWa(false);
+    }
+  };
 
   const finalizar = async () => {
     const problema = validarVendaSimples(entrada);
@@ -411,15 +464,19 @@ export function LancarVenda({
         origem: 'venda',
         usuarioId: usuario?.id || null,
         usuarioNome: usuario?.nome || null,
-        observacao: 'Venda lançada pelo vendedor',
+        observacao: usandoLinkCliente ? 'Venda lançada pelo vendedor (PDV Facilitado)' : 'Venda lançada pelo vendedor',
       });
       const salva = r.venda as { id: string; valor?: number; lucro?: number; clienteId?: string | null; clienteNome?: string | null; dataPagamento?: string | null };
       // A venda já está gravada: a tela de sucesso aparece na hora e o resto segue por trás.
       // Fotos, garantia e recibo que falharem viram aviso, não erro.
       const avisar = (texto: string) => setAvisos((atual) => (atual.includes(texto) ? atual : [...atual, texto]));
       setAvisos([]);
-      setRecibo({ fase: 'enviando' });
+      const linkAtivacao = `${typeof window !== 'undefined' ? window.location.origin : ''}/recibo/${salva.id}`;
       const descUpgrade = temUpgrade ? descricaoDoUpgrade(upgrade) : null;
+      setQrCodeUrl(null);
+      setLinkWaEnviado(false);
+      setTelefoneEnvioLink(telefoneClienteLink);
+
       setResultado({
         id: salva.id,
         numero: salva.id.replace(/-/g, '').slice(-6).toUpperCase(),
@@ -427,10 +484,21 @@ export function LancarVenda({
         comissao: comissao ? comissaoDaVenda({ valor: Number(salva.valor) || total, lucro: Number(salva.lucro) || 0 }, comissao.percentual, comissao.base) : 0,
         upgradeResumo: descUpgrade,
         upgradeEntrouEstoque: Boolean(r.tradeInId),
+        clientePeloLink: usandoLinkCliente,
+        linkAtivacao,
       });
       if (aparelhoIds.length > 0 || r.tradeInId) void fetchAparelhos();
 
-      void enviarRecibo(salva.id).then(setRecibo);
+      if (usandoLinkCliente) {
+        setRecibo({ fase: 'pronto', whatsapp: 'sem_contato', email: 'sem_contato', link: linkAtivacao });
+        setQrCodeUrl(`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(linkAtivacao)}`);
+        if (telefoneClienteLink.replace(/\D/g, '').length >= 10) {
+          void dispararLinkAtivacaoWhatsApp(salva.id, telefoneClienteLink);
+        }
+      } else {
+        setRecibo({ fase: 'enviando' });
+        void enviarRecibo(salva.id).then(setRecibo);
+      }
 
       const formasComValor = pagamentos.filter((p) => Number(p.valor) > 0 || ehTroca(p));
       const dispensaComprovante = formasComValor.length > 0 && formasComValor.every((p) => p.metodo === 'dinheiro' || ehTroca(p));
@@ -442,8 +510,8 @@ export function LancarVenda({
           for (const { tipo, titulo } of FOTOS) {
             const arquivo = fotos[tipo];
             if (!arquivo) {
-              // O termo só é cobrado quando há celular na venda (acessório não tem garantia assinada).
-              if (tipo === 'termo' && itens.some((i) => i.categoria === 'aparelho')) {
+              // No PDV Facilitado, o termo é assinado digitalmente pelo cliente no link.
+              if (tipo === 'termo' && !usandoLinkCliente && itens.some((i) => i.categoria === 'aparelho')) {
                 avisar(`Faltou a foto: ${titulo.toLowerCase()}.`);
               } else if (tipo === 'comprovante' && !dispensaComprovante) {
                 avisar(`Faltou a foto: ${titulo.toLowerCase()}.`);
@@ -483,6 +551,7 @@ export function LancarVenda({
   };
 
   if (resultado) {
+    const linkFinal = resultado.linkAtivacao || `/recibo/${resultado.id}`;
     return (
       <Modal titulo="Venda lançada" onClose={onClose}>
         <div className="text-center space-y-1">
@@ -491,7 +560,7 @@ export function LancarVenda({
           </div>
           <p className="text-2xl font-bold tabular-nums">{formatarReais(resultado.valor)}</p>
           <p className="text-sm text-slate-400">
-            Venda #{resultado.numero} · {cliente?.nome}
+            Venda #{resultado.numero} · {cliente?.nome || nomeClienteLink.trim() || 'Aguardando cliente'}
             {origemVenda ? ` · ${ROTULO_ORIGEM_VENDA[origemVenda]}` : ''}
           </p>
           {resultado.upgradeResumo && (
@@ -509,33 +578,96 @@ export function LancarVenda({
             <p className="text-xl font-bold text-emerald-400 tabular-nums">{formatarReais(resultado.comissao)}</p>
           </div>
         )}
-        {(() => {
-          const r = textoDoRecibo(recibo);
-          return (
-            <div className={cn('rounded-2xl border p-3 space-y-2', r.tom === 'ok' ? 'border-emerald-500/30 bg-emerald-500/10' : r.tom === 'aviso' ? 'border-amber-500/30 bg-amber-500/10' : 'border-slate-700 bg-slate-800/40')}>
-              <p className="text-xs text-slate-200 flex gap-2">
-                {recibo.fase === 'enviando' ? <Loader2 className="w-3.5 h-3.5 shrink-0 mt-0.5 animate-spin" /> : r.tom === 'ok' ? <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-400" /> : <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400" />}
-                {r.texto}
+
+        {resultado.clientePeloLink ? (
+          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-3">
+            <div className="text-center space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center justify-center gap-1.5">
+                <QrCode className="w-4 h-4" /> Ativação de Garantia pelo Cliente
               </p>
-              {recibo.fase !== 'enviando' && (
-                <div className="flex flex-wrap gap-2">
-                  <a className={cn(BOTAO_SECUNDARIO, 'h-9 px-3')} href={recibo.fase === 'pronto' ? recibo.link : `/recibo/${resultado.id}`} target="_blank" rel="noreferrer">
-                    <ExternalLink className="w-4 h-4" /> Abrir recibo
-                  </a>
-                  <button
-                    className={cn(BOTAO_SECUNDARIO, 'h-9 px-3')}
-                    onClick={() => {
-                      setRecibo({ fase: 'enviando' });
-                      void enviarRecibo(resultado.id).then(setRecibo);
-                    }}
-                  >
-                    <Send className="w-4 h-4" /> Reenviar
-                  </button>
-                </div>
-              )}
+              <p className="text-xs text-slate-300">
+                Peça para o cliente apontar a câmera no QR Code abaixo ou envie o link no WhatsApp dele. Assim que ele preencher e assinar, o PDF da notinha sai automático!
+              </p>
             </div>
-          );
-        })()}
+
+            {qrCodeUrl && (
+              <div className="flex justify-center">
+                <div className="bg-white p-2.5 rounded-2xl shadow-md">
+                  <img src={qrCodeUrl} alt="QR Code para o cliente ativar garantia" className="w-44 h-44 block" />
+                </div>
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <input
+                className={cn(CAMPO, 'h-9 flex-1 text-xs')}
+                inputMode="tel"
+                placeholder="WhatsApp do cliente com DDD"
+                value={telefoneEnvioLink}
+                onChange={(e) => setTelefoneEnvioLink(formatarTelefoneBr(e.target.value))}
+              />
+              <button
+                type="button"
+                disabled={enviandoLinkWa}
+                onClick={() => void dispararLinkAtivacaoWhatsApp(resultado.id, telefoneEnvioLink)}
+                className={cn(BOTAO_PRIMARIO, 'h-9 px-3 text-xs shrink-0')}
+              >
+                {enviandoLinkWa ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                {linkWaEnviado ? 'Reenviar' : 'Enviar'}
+              </button>
+            </div>
+
+            {linkWaEnviado && (
+              <p className="text-[11px] text-emerald-300 flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5 shrink-0" /> Link enviado no WhatsApp do cliente!
+              </p>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={cn(BOTAO_SECUNDARIO, 'h-9 px-3 flex-1')}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(linkFinal);
+                  toast.success('Link de ativação copiado!');
+                }}
+              >
+                <Copy className="w-3.5 h-3.5" /> Copiar link
+              </button>
+              <a className={cn(BOTAO_SECUNDARIO, 'h-9 px-3 flex-1')} href={linkFinal} target="_blank" rel="noreferrer">
+                <ExternalLink className="w-3.5 h-3.5" /> Abrir link
+              </a>
+            </div>
+          </div>
+        ) : (
+          (() => {
+            const r = textoDoRecibo(recibo);
+            return (
+              <div className={cn('rounded-2xl border p-3 space-y-2', r.tom === 'ok' ? 'border-emerald-500/30 bg-emerald-500/10' : r.tom === 'aviso' ? 'border-amber-500/30 bg-amber-500/10' : 'border-slate-700 bg-slate-800/40')}>
+                <p className="text-xs text-slate-200 flex gap-2">
+                  {recibo.fase === 'enviando' ? <Loader2 className="w-3.5 h-3.5 shrink-0 mt-0.5 animate-spin" /> : r.tom === 'ok' ? <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-400" /> : <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400" />}
+                  {r.texto}
+                </p>
+                {recibo.fase !== 'enviando' && (
+                  <div className="flex flex-wrap gap-2">
+                    <a className={cn(BOTAO_SECUNDARIO, 'h-9 px-3')} href={recibo.fase === 'pronto' ? recibo.link : `/recibo/${resultado.id}`} target="_blank" rel="noreferrer">
+                      <ExternalLink className="w-4 h-4" /> Abrir recibo
+                    </a>
+                    <button
+                      className={cn(BOTAO_SECUNDARIO, 'h-9 px-3')}
+                      onClick={() => {
+                        setRecibo({ fase: 'enviando' });
+                        void enviarRecibo(resultado.id).then(setRecibo);
+                      }}
+                    >
+                      <Send className="w-4 h-4" /> Reenviar
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()
+        )}
         {guardandoFotos && (
           <p className="text-xs text-slate-400 flex items-center gap-2">
             <Loader2 className="w-3.5 h-3.5 animate-spin" /> Guardando as fotos... pode fechar, elas continuam subindo.
@@ -681,6 +813,57 @@ export function LancarVenda({
 
       {passo === 1 && (
         <div className="space-y-3">
+          {modoPdv === 'facilitado' && !cliente && (
+            <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                    <QrCode className="w-4 h-4 shrink-0" /> PDV Facilitado · Cliente preenche pelo link
+                  </p>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    Ao finalizar, gera QR Code e link pro cliente preencher CPF, e-mail, assinar o termo e receber a notinha em PDF.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setClientePeloLink((v) => !v)}
+                  className={cn(
+                    'text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 cursor-pointer transition',
+                    clientePeloLink
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'bg-slate-800 text-slate-300 border border-slate-600'
+                  )}
+                >
+                  {clientePeloLink ? 'Ativo' : 'Usar link'}
+                </button>
+              </div>
+
+              {clientePeloLink && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <div>
+                    <label className={ROTULO_CAMPO}>Nome curto (opcional)</label>
+                    <input
+                      className={CAMPO}
+                      placeholder="Ex.: Maria"
+                      value={nomeClienteLink}
+                      onChange={(e) => setNomeClienteLink(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className={ROTULO_CAMPO}>WhatsApp (opcional — envia o link auto)</label>
+                    <input
+                      className={CAMPO}
+                      inputMode="tel"
+                      placeholder="(11) 99999-9999"
+                      value={telefoneClienteLink}
+                      onChange={(e) => setTelefoneClienteLink(formatarTelefoneBr(e.target.value))}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {cliente ? (
             <div className="rounded-2xl border border-cyan-500/40 bg-cyan-500/10 p-3 flex items-center justify-between gap-3">
               <p className="text-sm font-semibold truncate">{cliente.nome}</p>
@@ -713,7 +896,7 @@ export function LancarVenda({
                 </button>
               </div>
             </div>
-          ) : (
+          ) : !usandoLinkCliente ? (
             <>
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
@@ -738,6 +921,14 @@ export function LancarVenda({
                 <UserPlus className="w-3.5 h-3.5" /> Cliente novo
               </button>
             </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setClientePeloLink(false)}
+              className="text-xs font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer"
+            >
+              Ou buscar / cadastrar cliente já existente
+            </button>
           )}
 
           <div className="pt-2 border-t border-slate-800 space-y-2">

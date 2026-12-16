@@ -132,10 +132,22 @@ export function sanitizarVendedorPublico(valor: unknown): string {
   return nome;
 }
 
+import {
+  extrairMarcadorAguardandoAtivacao,
+  statusAtivacaoGarantia,
+  type StatusAtivacaoGarantia,
+} from './ativacaoGarantia';
+import { ehNomeClienteGenerico } from '@/lib/vendas/pendencias';
+
 export interface ReciboPublico {
   venda: Registro;
   loja: Registro | null;
   cliente: Registro | null;
+  ativacao: StatusAtivacaoGarantia;
+  prePreenchimento?: {
+    nome?: string | null;
+    telefone?: string | null;
+  } | null;
 }
 
 export function montarReciboPublico(
@@ -149,6 +161,21 @@ export function montarReciboPublico(
     const vendedorLimpo = sanitizarVendedorPublico(vendaPublica.vendedor);
     vendaPublica.vendedor = vendedorLimpo || null;
   }
+
+  const ativacao = statusAtivacaoGarantia(venda, cliente);
+  const marcador = extrairMarcadorAguardandoAtivacao(venda.anexos);
+  const ativadaDigitalmente = ativacao.status === 'ativada';
+
+  const nomeSugeridoBruto = String(
+    marcador?.nome_sugerido || cliente?.nome || venda.clienteNome || ''
+  ).trim();
+  const nomeSugeridoValido =
+    nomeSugeridoBruto &&
+    !ehNomeClienteGenerico(nomeSugeridoBruto) &&
+    !/aguardando\s+(?:cliente|link|cadastro)/i.test(nomeSugeridoBruto)
+      ? nomeSugeridoBruto
+      : null;
+
   return {
     venda: {
       ...vendaPublica,
@@ -158,10 +185,24 @@ export function montarReciboPublico(
     cliente: cliente
       ? {
           nome: cliente.nome ?? null,
-          cpf: cliente.cpf ?? null,
-          telefone: cliente.telefone ?? null,
-          email: cliente.email && cliente.email !== 'sem@email.com' ? cliente.email : null,
+          cpf: ativadaDigitalmente ? mascararCpf(cliente.cpf) || null : cliente.cpf ?? null,
+          telefone: ativadaDigitalmente ? mascararTelefone(cliente.telefone) || null : cliente.telefone ?? null,
+          email:
+            cliente.email && cliente.email !== 'sem@email.com'
+              ? ativadaDigitalmente
+                ? mascararEmail(cliente.email) || null
+                : cliente.email
+              : null,
         }
       : null,
+    ativacao,
+    ...(ativacao.podeAtivar
+      ? {
+          prePreenchimento: {
+            nome: nomeSugeridoValido,
+            telefone: marcador?.telefone_sugerido || null,
+          },
+        }
+      : {}),
   };
 }

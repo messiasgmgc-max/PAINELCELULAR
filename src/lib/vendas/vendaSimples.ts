@@ -151,6 +151,10 @@ export interface EntradaVendaSimples {
   itens: ItemVendaSimples[];
   clienteId: string | null;
   clienteNome: string;
+  /** Quando true (PDV Facilitado), o cliente preencherá os próprios dados e assinará pelo link/QR Code. */
+  clientePeloLink?: boolean;
+  /** WhatsApp opcional informado pelo vendedor para pré-preencher ou disparar o link de ativação. */
+  telefoneClienteLink?: string | null;
   vendedor: string;
   pagamentos: PagamentoPdv[];
   lojaId: string | null;
@@ -165,7 +169,7 @@ export function validarVendaSimples(e: EntradaVendaSimples): string | null {
   if (!e.lojaId) return 'Não identifiquei a sua loja. Entre de novo e tente outra vez.';
   if (e.itens.length === 0) return 'Adicione o que foi vendido.';
   if (!e.vendedor.trim()) return 'Diga quem vendeu.';
-  if (!e.clienteNome.trim()) return 'Escolha ou cadastre o cliente.';
+  if (!e.clientePeloLink && !e.clienteNome.trim()) return 'Escolha ou cadastre o cliente.';
   if (!origemVendaValida(e.origemVenda)) return 'Informe se a venda foi de orgânico ou tráfego pago.';
   const total = totalDosItens(e.itens);
   if (total <= 0) return 'A venda está com valor zerado. Confira os preços.';
@@ -249,10 +253,23 @@ export function montarVendaSimples(e: EntradaVendaSimples): {
         }
       : null;
 
+  const agoraIso = (e.agora || new Date()).toISOString();
+  const nomeClienteFinal = e.clienteNome.trim() || (e.clientePeloLink ? 'Cliente (aguardando link)' : '');
+  const anexosIniciais = e.clientePeloLink
+    ? [
+        {
+          tipo: 'aguardando_ativacao',
+          criado_em: agoraIso,
+          nome_sugerido: e.clienteNome.trim() || null,
+          telefone_sugerido: String(e.telefoneClienteLink || '').trim() || null,
+        },
+      ]
+    : undefined;
+
   return {
     venda: {
       clienteId: e.clienteId || null,
-      clienteNome: e.clienteNome.trim(),
+      clienteNome: nomeClienteFinal,
       vendedor: e.vendedor.trim(),
       tipoEntrega: 'Varejo',
       itens: e.itens,
@@ -260,13 +277,14 @@ export function montarVendaSimples(e: EntradaVendaSimples): {
       custo,
       lucro,
       percentualLucro: valor > 0 ? (lucro / valor) * 100 : 0,
-      dataPagamento: (e.agora || new Date()).toISOString(),
+      dataPagamento: agoraIso,
       status: pago + 0.009 >= valor ? 'pago' : 'pendente',
       metodo: pagamentos.find((p) => !ehTroca(p))?.metodo || pagamentos[0]?.metodo || 'dinheiro',
       descricao: `Venda lançada pelo vendedor - ${e.itens.length} ${e.itens.length === 1 ? 'item' : 'itens'}${descricaoUpgrade}`,
       garantia: textoGarantiaPadrao(e.garantiaDias),
       descontoTotal: 0,
       pagamentos,
+      ...(anexosIniciais ? { anexos: anexosIniciais } : {}),
       ...(origemVenda ? { origem_venda: origemVenda } : {}),
       loja_id: e.lojaId,
     },

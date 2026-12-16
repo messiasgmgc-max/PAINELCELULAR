@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { MENSAGEM_RECIBO_PADRAO, VARIAVEIS_RECIBO, lerConfigReciboWhatsapp, salvarConfigReciboWhatsapp } from '@/lib/whatsapp/reciboWhatsapp';
+import { lerModoPdvMinhaArea, salvarModoPdvMinhaArea, type ModoPdvMinhaArea } from '@/lib/vendas/configPdv';
 import { buscarTodasPaginas } from '@/lib/supabase/paginar';
 import { GlassCard } from '@/components/GlassCard';
 import { Button } from '@/components/ui/button';
@@ -113,6 +114,10 @@ export function ConfiguracoesTab() {
   const [vendedorBot, setVendedorBot] = useState('');
   const [salvandoVendedorBot, setSalvandoVendedorBot] = useState(false);
 
+  // Modo do PDV Rápido na Minha Área ('completo' | 'facilitado').
+  const [modoPdvMinhaArea, setModoPdvMinhaArea] = useState<ModoPdvMinhaArea>('completo');
+  const [salvandoModoPdv, setSalvandoModoPdv] = useState(false);
+
   useEffect(() => {
     if (!usuario?.lojaId) return;
     let cancelado = false;
@@ -131,6 +136,7 @@ export function ConfiguracoesTab() {
         setReciboWhatsappAtivo(salvo.ativo);
         setReciboWhatsappMensagem(salvo.mensagem);
         setVendedorBot(lerVendedorPadraoBot(data.configuracoes));
+        setModoPdvMinhaArea(lerModoPdvMinhaArea(data.configuracoes));
 
         const notifSalvas = configObj.notificacoes || {};
         if (typeof notifSalvas.email === 'boolean') setNotificacoesEmail(notifSalvas.email);
@@ -148,6 +154,28 @@ export function ConfiguracoesTab() {
       cancelado = true;
     };
   }, [usuario?.lojaId]);
+
+  const salvarModoPdv = async (novoModo: ModoPdvMinhaArea) => {
+    setModoPdvMinhaArea(novoModo);
+    if (!usuario?.lojaId) return;
+    setSalvandoModoPdv(true);
+    try {
+      const { data, error } = await supabase.from('lojas').select('configuracoes').eq('id', usuario.lojaId).maybeSingle();
+      if (error) throw error;
+      const configuracoes = salvarModoPdvMinhaArea(data?.configuracoes, novoModo);
+      const { error: erroUpdate } = await supabase.from('lojas').update({ configuracoes }).eq('id', usuario.lojaId);
+      if (erroUpdate) throw erroUpdate;
+      toast.success(
+        novoModo === 'facilitado'
+          ? 'PDV Rápido (Minha Área) alterado para PDV Facilitado (Link / QR Code para o cliente).'
+          : 'PDV Rápido (Minha Área) alterado para PDV Completo.'
+      );
+    } catch (err: any) {
+      toast.error('Não foi possível salvar o modo do PDV Rápido.', { description: err?.message });
+    } finally {
+      setSalvandoModoPdv(false);
+    }
+  };
 
   const salvarVendedorBot = async () => {
     if (!usuario?.lojaId) return;
@@ -1361,6 +1389,92 @@ export function ConfiguracoesTab() {
                     >
                       Salvar Configurações da Empresa
                     </Button>
+                  </div>
+                </div>
+              </GlassCard>
+
+              {/* Vendas & PDV Rápido da Minha Área */}
+              <GlassCard className="rounded-3xl p-4 sm:p-6 mt-6">
+                <div className="space-y-4">
+                  <div className="pb-3 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                        Vendas &amp; PDV Rápido (Minha Área)
+                      </h3>
+                      <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+                        Escolha como o PDV rápido da Minha Área funciona para os vendedores. Esta opção altera apenas o PDV da Minha Área.
+                      </p>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className={
+                        modoPdvMinhaArea === 'facilitado'
+                          ? 'text-xs font-semibold text-emerald-400 border-emerald-500/40 bg-emerald-500/10 w-fit'
+                          : 'text-xs font-semibold text-blue-400 border-blue-500/40 bg-blue-500/10 w-fit'
+                      }
+                    >
+                      {salvandoModoPdv
+                        ? 'Salvando...'
+                        : modoPdvMinhaArea === 'facilitado'
+                          ? 'PDV Facilitado ativo'
+                          : 'PDV Completo ativo'}
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      disabled={salvandoModoPdv}
+                      onClick={() => void salvarModoPdv('completo')}
+                      className={`text-left p-4 rounded-2xl border transition-all cursor-pointer ${
+                        modoPdvMinhaArea === 'completo'
+                          ? 'border-blue-500 bg-blue-500/15 ring-1 ring-blue-500/40'
+                          : 'border-white/10 bg-white/5 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="text-sm font-bold text-white">PDV Completo</span>
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                            modoPdvMinhaArea === 'completo'
+                              ? 'bg-blue-500 text-white'
+                              : 'bg-white/10 text-slate-400'
+                          }`}
+                        >
+                          {modoPdvMinhaArea === 'completo' ? 'Selecionado' : 'Usar este'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Fluxo tradicional: o vendedor escolhe ou cadastra os dados completos do cliente no momento do lançamento da venda.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={salvandoModoPdv}
+                      onClick={() => void salvarModoPdv('facilitado')}
+                      className={`text-left p-4 rounded-2xl border transition-all cursor-pointer ${
+                        modoPdvMinhaArea === 'facilitado'
+                          ? 'border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500/40'
+                          : 'border-white/10 bg-white/5 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="text-sm font-bold text-white">PDV Facilitado (Link / QR Code)</span>
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                            modoPdvMinhaArea === 'facilitado'
+                              ? 'bg-emerald-500 text-slate-950'
+                              : 'bg-white/10 text-slate-400'
+                          }`}
+                        >
+                          {modoPdvMinhaArea === 'facilitado' ? 'Selecionado' : 'Usar este'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        O vendedor fecha a venda sem precisar digitar CPF/e-mail e gera um QR Code ou link no WhatsApp para o próprio cliente preencher os dados, assinar o termo de garantia no dedo e receber a notinha em PDF na hora.
+                      </p>
+                    </button>
                   </div>
                 </div>
               </GlassCard>
