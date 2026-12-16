@@ -549,11 +549,11 @@ export function sanitizarECompletarVendaParsed(
         result.tradeIn = listaMulti[0];
       } else {
         const unico = parsearTrechoTroca(linhaTroca);
-        modeloTrocaExtraido = unico.modelo;
-        valorTroca = unico.valor;
-        capTroca = unico.capacidade;
-        corTroca = unico.cor;
-        imeiTroca = unico.imei;
+        modeloTrocaExtraido = unico.modelo ?? '';
+        valorTroca = unico.valor ?? 0;
+        capTroca = unico.capacidade ?? '';
+        corTroca = unico.cor ?? '';
+        imeiTroca = unico.imei ?? null;
 
         if (!result.tradeIn || !result.tradeIn.modelo) {
           result.tradeIn = {

@@ -1,0 +1,89 @@
+--- a/include/usbmuxd.h
++++ b/include/usbmuxd.h
+@@ -324,6 +324,28 @@
+  */
+ USBMUXD_API int usbmuxd_delete_pair_record(const char* record_id);
+ 
++#include <stddef.h>
++/**
++ * Android Non-Root Extension:
++ * Sobrescreve em runtime o endereco do socket usbmuxd (ex.: "UNIX:/data/user/0/.../cache/usbmuxd.sock")
++ * sem depender exclusivamente de variaveis de ambiente ou /var/run/usbmuxd.
++ */
++USBMUXD_API void usbmuxd_set_socket_address(const char *address);
++
++/**
++ * Android Non-Root Extension:
++ * Registra callbacks do backend embarcado (usbmuxd in-process) para injecao e remocao
++ * direta de File Descriptors vindos do android.hardware.usb.UsbManager.
++ */
++typedef int (*usbmuxd_android_add_fd_cb_t)(int fd, int bus_num, int dev_addr, char *out_udid, size_t out_udid_len);
++typedef int (*usbmuxd_android_remove_fd_cb_t)(int fd);
++
++USBMUXD_API void usbmuxd_set_android_fd_hooks(
++	usbmuxd_android_add_fd_cb_t add_cb,
++	usbmuxd_android_remove_fd_cb_t remove_cb);
++USBMUXD_API int usbmuxd_android_register_fd(int fd, int bus_num, int dev_addr, char *out_udid, size_t out_udid_len);
++USBMUXD_API int usbmuxd_android_unregister_fd(int fd);
++
+ /**
+  * Enable or disable the use of inotify extension. Enabled by default.
+  * Use 0 to disable and 1 to enable inotify support.
+--- a/src/libusbmuxd.c
++++ b/src/libusbmuxd.c
+@@ -158,10 +158,16 @@
+  * For Mac/Linux it is a unix domain socket,
+  * for Windows it is a tcp socket.
+  */
++static char g_android_socket_address[512] = {0};
++static usbmuxd_android_add_fd_cb_t g_android_add_fd_cb = NULL;
++static usbmuxd_android_remove_fd_cb_t g_android_remove_fd_cb = NULL;
++
+ static int connect_usbmuxd_socket()
+ {
+ 	int res = -1;
+-	char *usbmuxd_socket_addr = getenv("USBMUXD_SOCKET_ADDRESS");
++	const char *usbmuxd_socket_addr = (g_android_socket_address[0] != '\0')
++		? g_android_socket_address
++		: getenv("USBMUXD_SOCKET_ADDRESS");
+ 	if (usbmuxd_socket_addr) {
+ 		if (strncmp(usbmuxd_socket_addr, "UNIX:", 5) == 0) {
+ #if defined(WIN32) || defined(__CYGWIN__)
+@@ -1810,3 +1816,37 @@
+ #endif
+ 	return PACKAGE_VERSION;
+ }
++
++void usbmuxd_set_socket_address(const char *address)
++{
++	if (!address) {
++		g_android_socket_address[0] = '\0';
++		return;
++	}
++	strncpy(g_android_socket_address, address, sizeof(g_android_socket_address) - 1);
++	g_android_socket_address[sizeof(g_android_socket_address) - 1] = '\0';
++}
++
++void usbmuxd_set_android_fd_hooks(
++	usbmuxd_android_add_fd_cb_t add_cb,
++	usbmuxd_android_remove_fd_cb_t remove_cb)
++{
++	g_android_add_fd_cb = add_cb;
++	g_android_remove_fd_cb = remove_cb;
++}
++
++int usbmuxd_android_register_fd(int fd, int bus_num, int dev_addr, char *out_udid, size_t out_udid_len)
++{
++	if (!g_android_add_fd_cb) {
++		return -ENODEV;
++	}
++	return g_android_add_fd_cb(fd, bus_num, dev_addr, out_udid, out_udid_len);
++}
++
++int usbmuxd_android_unregister_fd(int fd)
++{
++	if (!g_android_remove_fd_cb) {
++		return -ENODEV;
++	}
++	return g_android_remove_fd_cb(fd);
++}

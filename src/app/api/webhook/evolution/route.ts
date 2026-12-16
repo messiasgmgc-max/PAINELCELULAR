@@ -4680,7 +4680,9 @@ export async function POST(request: Request) {
       await salvarSnapshotMensagemWebhook(supabase, remoteJid, targetEditId, {
         texto: textoEditadoWebhook,
         pushName: msgData.pushName || snapAnterior?.pushName || null,
-        foto: snapAnterior?.foto || null,
+        foto: snapAnterior?.foto ?? undefined,
+        hasImage: snapAnterior?.hasImage ?? false,
+        timestamp: snapAnterior?.timestamp ?? Date.now(),
       });
       console.log(`✏️ [Webhook Edição] Snapshot atualizado para msg ${targetEditId} (${textoEditadoWebhook.length} chars)`);
       return NextResponse.json({ status: 'ok', message: 'Edição de mensagem sincronizada.' }, { status: 200 });

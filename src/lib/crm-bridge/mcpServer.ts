@@ -1343,7 +1343,7 @@ async function executarToolMcp(
         cpf: args.cliente_cpf ? String(args.cliente_cpf).trim() : null,
         telefone: args.cliente_telefone ? String(args.cliente_telefone).trim() : null,
         email: args.cliente_email ? String(args.cliente_email).trim() : null,
-        enderecoEntrega: args.cliente_endereco ? String(args.cliente_endereco).trim() : null,
+        endereco: args.cliente_endereco ? String(args.cliente_endereco).trim() : null,
       },
       aparelho: aparelhoPrincipal,
       aparelhos: listaAparelhos,
@@ -1406,7 +1406,7 @@ async function executarToolMcp(
           `Agradecemos pela preferência na *${resEmissao.nomeLoja || loja.nome}*!\n\n` +
           `Aqui está o seu *Recibo Digital* com os detalhes da compra e o *Termo de Garantia*:\n` +
           `🔗 ${resEmissao.linkRecibo}`;
-        const env = await enviarTextoWhatsApp(loja.id, telFmt, msgCli).catch(() => ({ success: false }));
+        const env = await enviarTextoWhatsApp({ lojaId: loja.id, telefone: telFmt, texto: msgCli }).catch(() => ({ success: false }));
         whatsappEnviado = Boolean(env?.success);
       }
     }
@@ -1454,6 +1454,7 @@ async function executarToolMcp(
     const categoria = args.categoria === 'acessorio' ? 'acessorio' : 'aparelho';
     const agora = new Date().toISOString();
 
+    // estoque-guard: auditado — seguido imediatamente por registrarEntradaEstoque abaixo
     const { data: inserido, error } = await supabaseAdmin
       .from('aparelhos')
       .insert({
@@ -1578,6 +1579,7 @@ async function executarToolMcp(
       throw new Error('Informe ao menos um campo para atualizar (preco, custo, saude_bateria, cor, capacidade, observacoes ou status).');
     }
 
+    // estoque-guard: auditado — atualização explícita de atributos/status via tool MCP atualizar_aparelho_estoque
     const { data: atualizado, error } = await supabaseAdmin
       .from('aparelhos')
       .update(patch)

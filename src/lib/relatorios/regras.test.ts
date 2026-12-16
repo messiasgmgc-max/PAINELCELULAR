@@ -121,7 +121,7 @@ describe('Vendas', () => {
 
   it('descrição cai no texto da venda quando não há itens', () => {
     assert.equal(descricaoDaVenda({ itens: [], descricao: ' Troca de tela ' }), 'Troca de tela');
-    assert.equal(descricaoDaVenda({ itens: 'lixo' }), '');
+    assert.equal(descricaoDaVenda({ itens: 'lixo' as unknown as VendaRelatorio['itens'] }), '');
   });
 });
 

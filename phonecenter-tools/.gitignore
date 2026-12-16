@@ -1,0 +1,10 @@
+.gradle/
+.idea/
+build/
+app/build/
+app/.cxx/
+local.properties
+*.apk
+*.aab
+app/src/main/cpp/third_party/
+.native-build/
