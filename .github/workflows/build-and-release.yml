@@ -9,7 +9,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v0.1.{0}', github.run_number) }}
 
 jobs:
   build-desktop-windows:
@@ -36,7 +39,9 @@ jobs:
       # auto-update nunca via versão nova.
       - name: Versão do app igual à da release
         shell: bash
-        run: npm pkg set version=0.1.${{ github.run_number }}
+        run: |
+          [[ "$APP_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          npm pkg set version="${APP_VERSION#v}"
 
       # O app desktop abre https://app.phonecenter.tech: não precisa do build do Next
       # (que falhava sem as variáveis do Supabase, e o PowerShell só olhava o último comando).
@@ -49,6 +54,7 @@ jobs:
       - name: Upload Artefato Windows (.exe)
         uses: actions/upload-artifact@v4
         with:
+          if-no-files-found: error
           name: phonecenter-windows-exe
           path: |
             dist-electron/*.exe
@@ -91,22 +97,21 @@ jobs:
         run: pnpm exec cap sync android
 
       - name: Compilar APK Android
-        if: hashFiles('android/gradlew') != ''
         run: |
           cd android
           chmod +x gradlew
+          sed -i -E "s/^([ ]*versionCode )[0-9]+/\1$GITHUB_RUN_NUMBER/; s/^([ ]*versionName ).*/\1\"${APP_VERSION#v}\"/" app/build.gradle
           ./gradlew assembleDebug
 
       - name: Upload Artefato Android Comum (.apk)
-        if: hashFiles('android/app/build/outputs/apk/debug/*.apk') != ''
         run: |
           mkdir -p dist-apk-comum
           cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk-comum/PhoneCenter-Comum-debug.apk
 
       - name: Publicar Artefato Android Comum
-        if: hashFiles('dist-apk-comum/*.apk') != ''
         uses: actions/upload-artifact@v4
         with:
+          if-no-files-found: error
           name: phonecenter-android-apk
           path: dist-apk-comum/*.apk
 
@@ -127,7 +132,10 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq autoconf automake libtool pkg-config cmake ninja-build curl git unzip zip
-          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;26.3.11579264" >/dev/null
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;26.3.11579264" >/dev/null
+          ndk="$ANDROID_HOME/ndk/26.3.11579264"
+          test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
 
       - name: Cache das bibliotecas nativas ARM64 (third_party)
         id: cache-native-deps
@@ -138,8 +146,6 @@ jobs:
 
       - name: Cross-compilar dependências nativas ARM64 (cache miss)
         if: steps.cache-native-deps.outputs.cache-hit != 'true'
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/26.3.11579264
         run: |
           cd phonecenter-tools
           chmod +x scripts/*.sh
@@ -161,27 +167,28 @@ jobs:
           fi
 
       - name: Compilar APK PhoneCenterTools Unified ARM64
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/26.3.11579264
         run: |
           cd phonecenter-tools
           chmod +x gradlew
+          sed -i -E "s/^([ ]*versionCode = )[0-9]+/\1$GITHUB_RUN_NUMBER/; s/^([ ]*versionName = ).*/\1\"${APP_VERSION#v}-Unified-arm64\"/" app/build.gradle.kts
           ./gradlew assembleDebug --no-daemon
           mkdir -p dist-apk-tools
           cp app/build/outputs/apk/debug/app-debug.apk dist-apk-tools/PhoneCenterTools-Unified-arm64-debug.apk
 
       - name: Upload Artefato PhoneCenterTools (.apk)
-        if: hashFiles('phonecenter-tools/dist-apk-tools/*.apk') != ''
         uses: actions/upload-artifact@v4
         with:
+          if-no-files-found: error
           name: phonecenter-tools-android-apk
           path: phonecenter-tools/dist-apk-tools/*.apk
 
   create-github-release:
     name: 🚀 Publicar GitHub Release Automática
     needs: [build-desktop-windows, build-mobile-android, build-phonecenter-tools-android]
-    # Se algum APK falhar, a release sai assim mesmo com os artefatos que passaram.
-    if: ${{ !cancelled() && needs.build-desktop-windows.result == 'success' }}
+    permissions:
+      contents: write
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+    concurrency: phonecenter-release
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Código
@@ -195,29 +202,41 @@ jobs:
 
       - name: Download Artefato Android Comum
         uses: actions/download-artifact@v4
-        continue-on-error: true
         with:
           name: phonecenter-android-apk
           path: release-files/
 
       - name: Download Artefato PhoneCenterTools Unified
         uses: actions/download-artifact@v4
-        continue-on-error: true
         with:
           name: phonecenter-tools-android-apk
           path: release-files/
 
+      - name: Conferir pacote completo e revisão da main
+        run: |
+          cd release-files
+          test -s "PhoneCenter-Setup-${APP_VERSION#v}.exe"
+          test -s latest.yml
+          for apk in PhoneCenter-Comum-debug.apk PhoneCenterTools-Unified-arm64-debug.apk; do
+            unzip -tq "$apk"
+          done
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            git fetch --depth=1 origin main
+            test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          fi
+
       - name: Criar Release no GitHub
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
         with:
-          tag_name: ${{ github.ref_name == 'main' && format('v0.1.{0}', github.run_number) || github.ref_name }}
-          name: ${{ format('Phone Center Release {0}', github.ref_name == 'main' && format('v0.1.{0}', github.run_number) || github.ref_name) }}
+          target_commitish: ${{ github.sha }}
+          tag_name: ${{ env.APP_VERSION }}
+          name: Phone Center Release ${{ env.APP_VERSION }}
+          fail_on_unmatched_files: true
           body: |
             ## 🚀 Nova Versão Disponível do Phone Center!
-            
+
             Atualização automática gerada pelo pipeline de CI/CD.
-            
+
             ### 📥 Downloads:
             - **Windows (.exe Instalável):** Baixe o `PhoneCenter-Setup-<versão>.exe` abaixo.
             - **Android — Phone Center Comum (.apk):** Baixe o `PhoneCenter-Comum-debug.apk` abaixo.
