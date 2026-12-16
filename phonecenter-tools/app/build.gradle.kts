@@ -14,8 +14,8 @@ android {
         applicationId = "com.applebatch.activator"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "2.9.2-OneClickFlash-arm64"
+        versionCode = 18
+        versionName = "2.9.3-RecoveryHotplug-arm64"
 
         ndk {
             // Arquitetura alvo obrigatória: ARM64-v8a
