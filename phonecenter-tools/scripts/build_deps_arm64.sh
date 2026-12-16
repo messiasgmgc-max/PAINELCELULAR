@@ -495,6 +495,8 @@ EOF
         ${COMMON_CFLAGS}
         -DHAVE_CONFIG_H
         -DUSBMUXD_ANDROID_EMBEDDED=1
+        # Keep the embedded daemon log level separate from idevicerestore.
+        -Dlog_level=usbmuxd_android_log_level
         -I"${obj_dir}"
         -I"${dir}/src"
         -I"${PROJECT_ROOT}/app/src/main/cpp/include"
