@@ -1,0 +1,21 @@
+--- a/libusb/core.c
++++ b/libusb/core.c
+@@ -1356,6 +1356,18 @@
+ 
+ 	usbi_dbg(ctx, "wrap_sys_device 0x%" PRIxPTR, (uintptr_t)sys_dev);
+ 
++#if defined(__ANDROID__)
++	/*
++	 * Android Non-Root Safety Guard:
++	 * Valida o File Descriptor oriundo de UsbDeviceConnection.getFileDescriptor()
++	 * antes de delegar ao backend linux_usbfs (sem acesso a /dev/bus/usb).
++	 * Nota: libusb_wrap_sys_device NAO fecha o FD no libusb_close(); o ownership
++	 * do dup(fd) e gerenciado por usbmuxd_android_usb.c.
++	 */
++	if ((int)sys_dev < 0)
++		return LIBUSB_ERROR_INVALID_PARAM;
++#endif
++
+ 	ctx = usbi_get_context(ctx);
+ 
+ 	if (!usbi_backend.wrap_sys_device)

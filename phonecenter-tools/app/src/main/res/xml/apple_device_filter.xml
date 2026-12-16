@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Apple Inc. (0x05AC) -->
+    <usb-device vendor-id="1452" />
+
+    <!-- Android Multi-Marcas (Samsung, Xiaomi, Motorola, Google, Huawei, OnePlus, OPPO/Realme, Vivo, LG, Qualcomm, MediaTek) -->
+    <usb-device vendor-id="1256" />  <!-- Samsung (0x04E8) -->
+    <usb-device vendor-id="10007" /> <!-- Xiaomi (0x2717) -->
+    <usb-device vendor-id="8888" />  <!-- Motorola (0x22B8) -->
+    <usb-device vendor-id="6353" />  <!-- Google (0x18D1) -->
+    <usb-device vendor-id="4817" />  <!-- Huawei (0x12D1) -->
+    <usb-device vendor-id="10864" /> <!-- OnePlus (0x2A70) -->
+    <usb-device vendor-id="8921" />  <!-- OPPO / Realme (0x22D9) -->
+    <usb-device vendor-id="11669" /> <!-- Vivo (0x2D95) -->
+    <usb-device vendor-id="4100" />  <!-- LG (0x1004) -->
+    <usb-device vendor-id="1478" />  <!-- Qualcomm (0x05C6) -->
+    <usb-device vendor-id="3725" />  <!-- MediaTek (0x0E8D) -->
+</resources>

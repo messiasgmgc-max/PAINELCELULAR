@@ -1,0 +1,21 @@
+--- a/src/activation.c
++++ b/src/activation.c
+@@ -1331,7 +1331,17 @@
+ 
+ 	// Added timeouts, default was 300 sec
+ 	curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT, 10L); // 10 sec
+-	curl_easy_setopt(handle, CURLOPT_TIMEOUT, 20L);        // 20 sec total
++	curl_easy_setopt(handle, CURLOPT_TIMEOUT, 45L);        // 45 sec total for batch hubs
++#if defined(__ANDROID__)
++	/* Garante seguranca multi-thread em workers paralelos (evita SIGALRM) e valida TLS com AndroidCAStore */
++	curl_easy_setopt(handle, CURLOPT_NOSIGNAL, 1L);
++	const char *ca_bundle = getenv("CURL_CA_BUNDLE");
++	if (ca_bundle && ca_bundle[0] != '\0') {
++		curl_easy_setopt(handle, CURLOPT_CAINFO, ca_bundle);
++		curl_easy_setopt(handle, CURLOPT_SSL_VERIFYPEER, 1L);
++		curl_easy_setopt(handle, CURLOPT_SSL_VERIFYHOST, 2L);
++	}
++#endif
+ 
+ 	// enable communication debugging
+ 	if (debug_level > 0) {
