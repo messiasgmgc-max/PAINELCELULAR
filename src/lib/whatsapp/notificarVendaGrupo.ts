@@ -1,3 +1,4 @@
+import { rotuloCondicao } from './condicao';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { escolherGrupoVendasSaidas } from '@/app/api/webhook/evolution/auditoriaVendaAuto';
 import { ehNomeDeGrupoDeAtacado } from '@/lib/atacado/saidaPeloGrupo';
@@ -19,6 +20,8 @@ export interface GrupoWhatsAppCandidato {
 
 export interface ItemVendaNotificacao {
   descricao?: string | null;
+  condicaoOriginal?: string | null;
+  condicao?: string | null;
   modelo?: string | null;
   capacidade?: string | null;
   cor?: string | null;
@@ -74,7 +77,7 @@ export interface VendaParaNotificacaoGrupo {
 }
 
 export interface AnexoVendaGrupo {
-  tipo: 'comprovante' | 'termo' | 'upgrade' | 'termo_assinado';
+  tipo: 'aparelho' | 'comprovante' | 'termo' | 'upgrade' | 'termo_assinado';
   caminho?: string | null;
   url?: string | null;
   nome?: string | null;
@@ -84,6 +87,7 @@ const ROTULO_ANEXO_GRUPO: Record<AnexoVendaGrupo['tipo'], string> = {
   comprovante: 'Comprovante de pagamento',
   termo: 'Termo de garantia',
   termo_assinado: 'Assinatura digital do termo',
+  aparelho: 'Foto do aparelho vendido',
   upgrade: 'Foto do aparelho (Upgrade)',
 };
 
@@ -118,7 +122,7 @@ export function extrairAnexosEnviaveisGrupo(anexos: unknown): AnexoVendaGrupo[] 
     if (!item || typeof item !== 'object') continue;
     const obj = item as Record<string, unknown>;
     const tipo = String(obj.tipo || '').trim();
-    if (tipo !== 'comprovante' && tipo !== 'termo' && tipo !== 'upgrade' && tipo !== 'termo_assinado') {
+    if (tipo !== 'comprovante' && tipo !== 'termo' && tipo !== 'aparelho' && tipo !== 'upgrade' && tipo !== 'termo_assinado') {
       continue;
     }
     const caminho = typeof obj.caminho === 'string' ? obj.caminho.trim() : '';
@@ -322,7 +326,7 @@ export function formatarMensagemVendaGrupo(
       const valorItem = Number(it.total ?? (Number(it.valor ?? it.valorExibir ?? it.valorUnitario ?? 0) * qtd));
       const precoStr = valorItem > 0 ? ` — ${formatarReais(valorItem)}` : '';
       const prefixQtd = qtd > 1 ? `${qtd}x ` : '';
-      linhas.push(`${idx + 1}. ${prefixQtd}${descBase}${ident}${precoStr}`);
+      linhas.push(`${idx + 1}. ${prefixQtd}${descBase}${ident}${rotuloCondicao(it.condicaoOriginal || it.condicao)}${precoStr}`);
     });
   } else if (venda.descricao) {
     linhas.push('');

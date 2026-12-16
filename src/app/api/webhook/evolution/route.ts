@@ -2420,7 +2420,7 @@ async function processarVendaAutomaticaComAuditoria(params: {
 
   const { data: apsEstoque } = await supabase
     .from('aparelhos')
-    .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
+    .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, condicao, ativo, data_saida, cliente, dataCadastro')
     .eq('loja_id', lojaId)
     .order('ativo', { ascending: false })
     .order('dataCadastro', { ascending: false })
@@ -2514,7 +2514,7 @@ async function processarVendaAutomaticaComAuditoria(params: {
     };
   }
 
-  // Emissão real: SEMPRE sem adicionar upgrade no estoque (`pularCadastroTrocaEstoque: true`),
+  // Emissão real: enviar upgrades para conferência,
   // mantendo todos os detalhes do upgrade na `descricao` da venda, e travado em estoque ativo (`somenteEstoqueAtivo: true`).
   const resultadoEmissao = await emitirNotinhaVenda(
     supabase,
@@ -2522,7 +2522,7 @@ async function processarVendaAutomaticaComAuditoria(params: {
     proposta,
     vendedorFallback || pushName || 'Automação WhatsApp',
     {
-      pularCadastroTrocaEstoque: true,
+      pularCadastroTrocaEstoque: false,
       somenteEstoqueAtivo: true,
       descricaoCustomizada: auditoria.descricaoVendaComUpgrade,
     }
@@ -5092,7 +5092,7 @@ export async function POST(request: Request) {
             if (acaoReacao === 'confirmar' || acaoReacao === 'confirmar_sem_troca') {
               const { data: apsEstoqueAtac } = await supabase
                 .from('aparelhos')
-                .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
+                .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, condicao, ativo, data_saida, cliente, dataCadastro')
                 .eq('loja_id', lojaEfetivaAtac)
                 .order('ativo', { ascending: false })
                 .order('dataCadastro', { ascending: false })
@@ -5442,7 +5442,7 @@ export async function POST(request: Request) {
 
           const { data: apsEstoque } = await supabase
             .from('aparelhos')
-            .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
+            .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, condicao, ativo, data_saida, cliente, dataCadastro')
             .eq('loja_id', lojaEfetivaId)
             .order('ativo', { ascending: false })
             .order('dataCadastro', { ascending: false })
@@ -5843,7 +5843,7 @@ export async function POST(request: Request) {
 
               const { data: apsEstoque } = await supabase
                 .from('aparelhos')
-                .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
+                .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, condicao, ativo, data_saida, cliente, dataCadastro')
                 .eq('loja_id', lojaId)
                 .order('ativo', { ascending: false })
                 .order('dataCadastro', { ascending: false })
@@ -5946,7 +5946,7 @@ export async function POST(request: Request) {
 
               const { data: apsEstoque } = await supabase
                 .from('aparelhos')
-                .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
+                .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, condicao, ativo, data_saida, cliente, dataCadastro')
                 .eq('loja_id', lojaId)
                 .order('ativo', { ascending: false })
                 .order('dataCadastro', { ascending: false })
@@ -6128,7 +6128,7 @@ export async function POST(request: Request) {
 
               const { data: apsEstoque } = await supabase
                 .from('aparelhos')
-                .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
+                .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, condicao, ativo, data_saida, cliente, dataCadastro')
                 .eq('loja_id', lojaId)
                 .order('ativo', { ascending: false })
                 .order('dataCadastro', { ascending: false })
@@ -6851,7 +6851,7 @@ export async function POST(request: Request) {
       if (atacadoPend) {
         const { data: apsEstoque } = await supabase
           .from('aparelhos')
-          .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
+          .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, condicao, ativo, data_saida, cliente, dataCadastro')
           .eq('loja_id', lojaId)
           .order('ativo', { ascending: false })
           .order('dataCadastro', { ascending: false })
@@ -7079,7 +7079,7 @@ export async function POST(request: Request) {
         if (ehConfirmacaoTexto) {
           const { data: apsEstoque } = await supabase
             .from('aparelhos')
-            .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
+            .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, condicao, ativo, data_saida, cliente, dataCadastro')
             .eq('loja_id', lojaId)
             .order('ativo', { ascending: false })
             .order('dataCadastro', { ascending: false })
@@ -7164,7 +7164,7 @@ export async function POST(request: Request) {
       if (fotosAtacado.length > 0) {
         const { data: apsEstoque } = await supabase
           .from('aparelhos')
-          .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
+          .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, condicao, ativo, data_saida, cliente, dataCadastro')
           .eq('loja_id', lojaId)
           .order('ativo', { ascending: false })
           .order('dataCadastro', { ascending: false })
@@ -7283,7 +7283,7 @@ export async function POST(request: Request) {
       }
       const { data: apsEstoque } = await supabase
         .from('aparelhos')
-        .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
+        .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, condicao, ativo, data_saida, cliente, dataCadastro')
         .eq('loja_id', lojaId)
         .order('ativo', { ascending: false })
         .order('dataCadastro', { ascending: false })
@@ -7515,7 +7515,7 @@ export async function POST(request: Request) {
         ) {
           const { data: apsEstoque } = await supabase
             .from('aparelhos')
-            .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
+            .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, condicao, ativo, data_saida, cliente, dataCadastro')
             .eq('loja_id', lojaId)
             .order('ativo', { ascending: false })
             .order('dataCadastro', { ascending: false })
@@ -7751,7 +7751,7 @@ export async function POST(request: Request) {
           : Promise.resolve([] as FotoRecenteCache[]),
         supabase
           .from('aparelhos')
-          .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, ativo, data_saida, cliente, dataCadastro')
+          .select('id, loja_id, modelo, capacidade, cor, imei, codigo, saude_bateria, observacoes, preco, custo, status, condicao, ativo, data_saida, cliente, dataCadastro')
           .eq('loja_id', lojaId)
           .order('ativo', { ascending: false })
           .order('dataCadastro', { ascending: false })

@@ -26,7 +26,7 @@ export interface ParametrosVendaAtomica {
   permitirForaDoEstoque?: Array<string | null | undefined>;
   /** Campos gravados em cada aparelho baixado, por id. */
   camposAparelho?: Record<string, CamposAparelhoNaVenda>;
-  /** Aparelho recebido na troca: vira cadastro novo na mesma transação. */
+  /** Aparelho recebido na troca: vai para conferência na mesma transação. */
   tradeIn?: Record<string, unknown> | null;
   avaliacaoId?: string | null;
   origem?: string;
@@ -41,6 +41,7 @@ export interface ResultadoVendaAtomica {
   venda: Record<string, unknown> & { id: string };
   baixados: number;
   tradeInId: string | null;
+  upgradePendenteId?: string;
   loteId: string;
 }
 
@@ -188,7 +189,7 @@ export async function registrarVendaAtomica(
   const { data, error } = await supabase.rpc('registrar_venda_atomica', montarArgumentosVenda(parametros));
   if (error) throw interpretarErroVenda(error);
 
-  const bruto = (data || {}) as { venda?: Record<string, unknown>; baixados?: number; trade_in_id?: string | null; lote_id?: string };
+  const bruto = (data || {}) as { venda?: Record<string, unknown>; baixados?: number; upgrade_pendente_id?: string; trade_in_id?: string | null; lote_id?: string };
   if (!bruto.venda || typeof bruto.venda.id !== 'string') {
     throw new ErroVenda('falha', 'O banco não devolveu a venda gravada.');
   }
@@ -201,7 +202,9 @@ export async function registrarVendaAtomica(
     (typeof parametros.venda?.loja_id === 'string' && parametros.venda.loja_id) ||
     null;
 
-  if (aparelhosEmEstoqueAntes.length > 0 && baixados > 0) {
+  const upgradeId = bruto.upgrade_pendente_id;
+  if (upgradeId || (aparelhosEmEstoqueAntes.length > 0 && baixados > 0)) {
+    if (!baixados) aparelhosEmEstoqueAntes = [];
     const clienteNomeVenda =
       (typeof bruto.venda.clienteNome === 'string' && bruto.venda.clienteNome) ||
       (typeof parametros.venda?.clienteNome === 'string' && parametros.venda.clienteNome) ||
@@ -227,6 +230,7 @@ export async function registrarVendaAtomica(
             body: JSON.stringify({
               lojaId: lojaIdVendaFinal,
               clienteNome: clienteNomeVenda,
+              upgradeId,
               aparelhos: aparelhosEmEstoqueAntes,
               loteId,
             }),
@@ -237,7 +241,10 @@ export async function registrarVendaAtomica(
       })();
     } else {
       try {
-        const { notificarSaidaVendaGrupoEstoque } = await import('@/lib/whatsapp/notificarSaidaEstoque');
+        const { notificarSaidaVendaGrupoEstoque, avisarUpgrade } = await import('@/lib/whatsapp/notificarSaidaEstoque');
+        if (upgradeId && lojaIdVendaFinal) {
+          await avisarUpgrade(supabase as SupabaseClient, lojaIdVendaFinal, upgradeId).catch(console.warn);
+        }
         await notificarSaidaVendaGrupoEstoque({
           supabase: supabase as unknown as SupabaseClient,
           lojaId: lojaIdVendaFinal,
@@ -285,6 +292,7 @@ export async function registrarVendaAtomica(
   return {
     venda: bruto.venda as ResultadoVendaAtomica['venda'],
     baixados,
+    ...(upgradeId ? { upgradePendenteId: upgradeId } : {}),
     tradeInId: bruto.trade_in_id || null,
     loteId,
   };

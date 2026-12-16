@@ -1,3 +1,4 @@
+import { rotuloCondicao } from './condicao';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { estaNoEstoque, type EstadoCicloAparelho } from '@/lib/estoque/ciclo';
 import { bateriaParaLista, getEmojiItem } from '@/lib/estoque/listaWhatsapp';
@@ -118,7 +119,7 @@ export function formatarLinhaSaidaEstoqueVenda(
   const descricao = [modeloLimpo, capLimpa, corLimpa, bateriaStr].filter(Boolean).join(' ');
   const sufixoIdent = ident ? ` - ${ident}` : '';
 
-  return `${emoji} ${descricao}${sufixoIdent} [VENDIDO "${nomeClienteLimpo}"]`
+  return `${emoji} ${descricao}${rotuloCondicao(aparelho.condicao)}${sufixoIdent} [VENDIDO "${nomeClienteLimpo}"]`
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -333,4 +334,23 @@ export async function notificarSaidaVendaGrupoEstoque(
   }
 
   return { enviado: true, mensagens: linhas };
+}
+
+export async function avisarUpgrade(supabase: SupabaseClient, lojaId: string, id: string, aprovado = false) {
+  const { data, error } = await supabase.from('fila_upgrades').select('dados,venda_id')
+    .eq('loja_id', lojaId).eq('id', id).eq('estado', aprovado ? 'aprovado' : 'pendente').maybeSingle();
+  if (error) throw error;
+  if (!data) return false;
+  const grupo = await resolverGrupoEstoqueJid(supabase, lojaId);
+  if (!grupo) return false;
+  const itens = aprovado ? [data] : (await supabase.from('fila_upgrades').select('dados')
+    .eq('loja_id', lojaId).eq('venda_id', data.venda_id).eq('estado', 'pendente').order('posicao')).data || [data];
+  const linhas = itens.map(({ dados: d }) => {
+    const descricao = [d.modelo, d.capacidade, d.cor].filter(Boolean).join(' ');
+    return descricao + rotuloCondicao(d.condicao) + ' · IMEI ' + (d.imei || 'a conferir');
+  });
+  const estado = aprovado ? '✅ Upgrade aprovado · disponível no estoque' : '📥 Entrada de upgrade · na fila de conferência (indisponível)';
+  const texto = [estado, ...linhas,
+    'Venda #' + data.venda_id.slice(-6).toUpperCase()].join('\n');
+  return (await enviarTextoWhatsApp({ lojaId, telefone: grupo, texto })).success;
 }

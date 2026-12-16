@@ -202,11 +202,12 @@ describe('montarVendaSimples', () => {
           { id: 't1', metodo: 'trade_in', valor: 0, parcelas: 1 },
           { id: 'p1', metodo: 'pix', valor: 4100, parcelas: 1 },
         ],
-        upgrade: { modelo: 'iPhone 12', entrarNoEstoque: true },
+        upgrade: { modelo: 'iPhone 12', condicao: 'novo', entrarNoEstoque: true },
       })
     );
     assert.equal((custoZero.venda.pagamentos as Array<{ metodo: string }>).length, 2);
     assert.equal(custoZero.tradeIn?.custo, 0);
+    assert.equal(custoZero.tradeIn?.condicao, 'novo');
     assert.match(String(custoZero.tradeIn?.observacoes), /CUSTO_PENDENTE/);
   });
 });

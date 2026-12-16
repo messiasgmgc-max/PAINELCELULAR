@@ -78,6 +78,7 @@ interface Resultado {
   comissao: number;
   upgradeResumo?: string | null;
   upgradeEntrouEstoque?: boolean;
+  pendente?: boolean;
 }
 
 type SituacaoRecibo = 'enviado' | 'sem_contato' | 'falhou' | 'nao_pedido';
@@ -184,6 +185,7 @@ export function LancarVenda({
   const [pagamentos, setPagamentos] = useState<Array<PagamentoPdv & { texto: string }>>([]);
   const [upgrade, setUpgrade] = useState<UpgradeVendaSimples>(UPGRADE_VAZIO);
   const [comCameraUpgrade, setComCameraUpgrade] = useState(false);
+  const [vendido, setVendido] = useState<File[]>([]);
   const [fotosUpgrade, setFotosUpgrade] = useState<File[]>([]);
   const [previewsUpgrade, setPreviewsUpgrade] = useState<string[]>([]);
   const [fotos, setFotos] = useState<Partial<Record<TipoAnexo, File>>>({});
@@ -206,6 +208,16 @@ export function LancarVenda({
   const lojaId = usuario?.lojaId || null;
   const total = totalDosItens(itens);
 
+  const [previewsVenda, setPreviewsVenda] = useState<string[]>([]);
+  const topoFotos = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (passo === 3) topoFotos.current?.scrollIntoView({block: 'start'});
+  }, [passo]);
+  useEffect(() => {
+    const urls = vendido.map(f => URL.createObjectURL(f));
+    setPreviewsVenda(urls);
+    return () => urls.forEach(url => URL.revokeObjectURL(url));
+  }, [vendido]);
   useEffect(() => {
     const urls = fotosUpgrade.map((f) => URL.createObjectURL(f));
     setPreviewsUpgrade(urls);
@@ -456,7 +468,20 @@ export function LancarVenda({
     }
   };
 
+  const gruposFotos = [
+    ...(itens.some(i => i.categoria === 'aparelho') ? [{
+      tipo: 'aparelho' as const, titulo: 'Fotos do aparelho vendido', detalhe: 'Saída',
+      arquivos: vendido, definir: setVendido, previews: previewsVenda,
+    }] : []),
+    ...(temUpgrade ? [{
+      tipo: 'upgrade' as const, titulo: 'Fotos do aparelho recebido no upgrade', detalhe: descricaoDoUpgrade(upgrade),
+      arquivos: fotosUpgrade, definir: setFotosUpgrade, previews: previewsUpgrade,
+    }] : []),
+  ];
   const finalizar = async () => {
+    if (passo !== 3 || salvando) return;
+    const faltantes = gruposFotos.filter(g => !g.arquivos.length).map(g => g.titulo);
+    if (faltantes.length && !window.confirm('Faltam anexos: ' + faltantes.join(', ') + '. Lançar mesmo sem essas fotos?')) return;
     const problema = validarVendaSimples(entrada);
     if (problema) {
       toast.error(problema);
@@ -465,7 +490,7 @@ export function LancarVenda({
     setSalvando(true);
     try {
       const temFotosParaSubir = Boolean(
-        fotos.comprovante || fotos.termo || (temUpgrade && fotosUpgrade.length > 0)
+        fotos.comprovante || fotos.termo || gruposFotos.some(g => g.arquivos.length)
       );
       const { venda, aparelhoIds, tradeIn } = montarVendaSimples(entrada);
       const r = await registrarVendaAtomica(supabase, {
@@ -498,6 +523,7 @@ export function LancarVenda({
         comissao: comissao ? comissaoDaVenda({ valor: Number(salva.valor) || total, lucro: Number(salva.lucro) || 0 }, comissao.percentual, comissao.base) : 0,
         upgradeResumo: descUpgrade,
         upgradeEntrouEstoque: Boolean(r.tradeInId),
+        pendente: Boolean(r.upgradePendenteId),
         clientePeloLink: usandoLinkCliente,
         linkAtivacao,
       });
@@ -537,12 +563,12 @@ export function LancarVenda({
             );
             if (erro) avisar(`${titulo}: ${erro}`);
           }
-          if (temUpgrade && fotosUpgrade.length > 0) {
-            for (const arquivo of fotosUpgrade) {
-              const erro = await enviarFoto(salva.id, 'upgrade', arquivo, { aguardarNotificacaoVenda: temFotosParaSubir }).catch(
+          for (const grupo of gruposFotos) {
+            for (const arquivo of grupo.arquivos) {
+              const erro = await enviarFoto(salva.id, grupo.tipo, arquivo, { aguardarNotificacaoVenda: temFotosParaSubir }).catch(
                 () => 'Não foi possível guardar a foto.'
               );
-              if (erro) avisar(`Foto do upgrade (${arquivo.name}): ${erro}`);
+              if (erro) avisar(`${grupo.titulo} (${arquivo.name}): ${erro}`);
             }
           }
         } finally {
@@ -601,7 +627,7 @@ export function LancarVenda({
           {resultado.upgradeResumo && (
             <p className="text-xs text-emerald-400 font-medium inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30">
               <Repeat className="w-3.5 h-3.5 shrink-0" />
-              {resultado.upgradeEntrouEstoque
+              {resultado.pendente ? `Upgrade: ${resultado.upgradeResumo} · aguardando conferência` : resultado.upgradeEntrouEstoque
                 ? `Upgrade: ${resultado.upgradeResumo} · entrou no estoque`
                 : `Upgrade registrado: ${resultado.upgradeResumo}`}
             </p>
@@ -1123,15 +1149,14 @@ export function LancarVenda({
                           onChange={(e) => setUpgrade((u) => ({ ...u, bateria: e.target.value.replace(/\D/g, '').slice(0, 3) }))}
                         />
                       </div>
-                      <label className="flex items-center gap-2 text-xs text-slate-200 h-10 px-1 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          className="w-4 h-4 accent-cyan-500"
-                          checked={upgrade.entrarNoEstoque !== false}
-                          onChange={(e) => setUpgrade((u) => ({ ...u, entrarNoEstoque: e.target.checked }))}
-                        />
-                        Dar entrada no estoque
+                      <label className={ROTULO_CAMPO}>Condição do upgrade
+                        <select className={CAMPO} value={upgrade.condicao || 'seminovo'}
+                          onChange={e => setUpgrade(u => ({ ...u, condicao: e.target.value === 'novo' ? 'novo' : 'seminovo' }))}>
+                          <option value="seminovo">Seminovo</option>
+                          <option value="novo">Novo lacrado</option>
+                        </select>
                       </label>
+                      <p className="text-xs text-cyan-300">O upgrade vai para conferência antes de entrar no estoque.</p>
                     </div>
                     <div>
                       <label className={ROTULO_CAMPO}>Observação (opcional)</label>
@@ -1208,6 +1233,73 @@ export function LancarVenda({
 
       {passo === 3 && (
         <div className="space-y-3">
+          <h3 ref={topoFotos} className="scroll-mt-16 text-lg font-semibold">Confira as fotos da venda</h3>
+          {gruposFotos.map(({ tipo, titulo, detalhe, arquivos, definir, previews }) => (
+            <div key={tipo} className={cn('rounded-2xl border p-3 space-y-2.5', arquivos.length > 0 ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-dashed border-slate-600')}>
+              <div className="flex items-center gap-3">
+                <span className={cn('w-10 h-10 rounded-xl flex items-center justify-center shrink-0', arquivos.length > 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-400')}>
+                  {arquivos.length > 0 ? <Check className="w-5 h-5" /> : <Repeat className="w-5 h-5" />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold">{titulo}</p>
+                  <p className="text-[11px] text-slate-400 truncate">
+                    {detalhe} · até 4 fotos
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <label className={cn(BOTAO_SECUNDARIO, 'h-9 px-3 bg-transparent text-white border-slate-700 hover:bg-slate-800')}>
+                  <Camera className="w-4 h-4" /> Tirar foto
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const novas = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
+                      if (novas.length > 0) definir((atual) => [...atual, ...novas].slice(0, 4));
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                <label className={cn(BOTAO_SECUNDARIO, 'h-9 px-3 bg-transparent text-white border-slate-700 hover:bg-slate-800')}>
+                  <ImageIcon className="w-4 h-4" /> Da galeria
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="sr-only"
+                    onChange={(e) => {
+                      const novas = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
+                      if (novas.length > 0) definir((atual) => [...atual, ...novas].slice(0, 4));
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+
+              {arquivos.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {arquivos.map((f, idx) => (
+                    <div key={`${f.name}-${idx}`} className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-700 bg-slate-900">
+                      {previews[idx] && (
+                        <img src={previews[idx]} alt={f.name} className="w-full h-full object-cover" />
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`Remover ${f.name}`}
+                        className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-slate-950/80 text-white flex items-center justify-center hover:bg-red-500 cursor-pointer"
+                        onClick={() => definir((atual) => atual.filter((_, i) => i !== idx))}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
           {FOTOS.map(({ tipo, titulo, detalhe }) => (
             <label key={tipo} className={cn('flex items-center gap-3 rounded-2xl border p-3 cursor-pointer', fotos[tipo] ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-dashed border-slate-600 hover:bg-slate-800')}>
               <span className={cn('w-10 h-10 rounded-xl flex items-center justify-center shrink-0', fotos[tipo] ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-400')}>
@@ -1230,74 +1322,7 @@ export function LancarVenda({
             </label>
           ))}
 
-          {temUpgrade && (
-            <div className={cn('rounded-2xl border p-3 space-y-2.5', fotosUpgrade.length > 0 ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-dashed border-slate-600')}>
-              <div className="flex items-center gap-3">
-                <span className={cn('w-10 h-10 rounded-xl flex items-center justify-center shrink-0', fotosUpgrade.length > 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-400')}>
-                  {fotosUpgrade.length > 0 ? <Check className="w-5 h-5" /> : <Repeat className="w-5 h-5" />}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold">Foto do aparelho do upgrade</p>
-                  <p className="text-[11px] text-slate-400 truncate">
-                    {descricaoDoUpgrade(upgrade) || 'Aparelho recebido na troca'} · opcional
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <label className={cn(BOTAO_SECUNDARIO, 'h-9 px-3 bg-transparent text-white border-slate-700 hover:bg-slate-800')}>
-                  <Camera className="w-4 h-4" /> Tirar foto
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    className="sr-only"
-                    onChange={(e) => {
-                      const novas = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
-                      if (novas.length > 0) setFotosUpgrade((atual) => [...atual, ...novas].slice(0, 4));
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-                <label className={cn(BOTAO_SECUNDARIO, 'h-9 px-3 bg-transparent text-white border-slate-700 hover:bg-slate-800')}>
-                  <ImageIcon className="w-4 h-4" /> Da galeria
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="sr-only"
-                    onChange={(e) => {
-                      const novas = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
-                      if (novas.length > 0) setFotosUpgrade((atual) => [...atual, ...novas].slice(0, 4));
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-              </div>
-
-              {fotosUpgrade.length > 0 && (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {fotosUpgrade.map((f, idx) => (
-                    <div key={`${f.name}-${idx}`} className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-700 bg-slate-900">
-                      {previewsUpgrade[idx] && (
-                        <img src={previewsUpgrade[idx]} alt={f.name} className="w-full h-full object-cover" />
-                      )}
-                      <button
-                        type="button"
-                        aria-label={`Remover ${f.name}`}
-                        className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-slate-950/80 text-white flex items-center justify-center hover:bg-red-500 cursor-pointer"
-                        onClick={() => setFotosUpgrade((atual) => atual.filter((_, i) => i !== idx))}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          <p className="text-[11px] text-slate-500">Sem as fotos a venda é lançada do mesmo jeito, mas fica como pendência no fechamento do dia.</p>
+          <p className="text-[11px] text-slate-500">Confira as fotos antes de lançar. Você pode complementar em Anexos da venda.</p>
         </div>
       )}
 
@@ -1315,11 +1340,11 @@ export function LancarVenda({
           </button>
         )}
         {passo < PASSOS.length - 1 ? (
-          <button className={cn(BOTAO_PRIMARIO, 'flex-1')} onClick={() => setPasso(passo + 1)} disabled={!podeAvancar}>
+          <button className={cn(BOTAO_PRIMARIO, 'flex-1')} key="avancar" type="button" onClick={() => setPasso(passo + 1)} disabled={!podeAvancar}>
             Continuar <ChevronRight className="w-4 h-4" />
           </button>
         ) : (
-          <button className={cn(BOTAO_PRIMARIO, 'flex-1')} onClick={finalizar} disabled={salvando}>
+          <button className={cn(BOTAO_PRIMARIO, 'flex-1')} key="finalizar" type="button" onClick={finalizar} disabled={salvando}>
             <Check className="w-4 h-4" /> {salvando ? 'Lançando...' : 'Lançar venda'}
           </button>
         )}

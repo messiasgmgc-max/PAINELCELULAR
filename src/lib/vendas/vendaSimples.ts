@@ -35,7 +35,7 @@ const CATEGORIAS = Object.keys(ROTULO_CATEGORIA) as CategoriaItem[];
 
 export type ItemVendaSimples = VendaItem & { categoria: CategoriaItem };
 
-export type TipoAnexo = 'termo' | 'comprovante' | 'upgrade';
+export type TipoAnexo = 'aparelho' | 'termo' | 'comprovante' | 'upgrade';
 
 export interface AnexoVenda {
   tipo: TipoAnexo;
@@ -45,6 +45,7 @@ export interface AnexoVenda {
 }
 
 export interface UpgradeVendaSimples {
+  condicao?: 'novo' | 'seminovo';
   modelo: string;
   marca?: string;
   capacidade?: string;
@@ -238,7 +239,7 @@ export function montarVendaSimples(e: EntradaVendaSimples): {
           cor: String(e.upgrade.cor || '').trim() || null,
           imei: imeiUpgrade || null,
           saude_bateria: bateriaUpgrade ? `${bateriaUpgrade}%` : null,
-          condicao: 'seminovo',
+          condicao: e.upgrade.condicao || 'seminovo',
           custo: valorUpgrade,
           preco: valorUpgrade > 0 ? Math.round(valorUpgrade * 1.3) : 0,
           precoAtacado: valorUpgrade > 0 ? Math.round(valorUpgrade * 1.15) : 0,

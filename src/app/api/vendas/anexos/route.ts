@@ -105,8 +105,8 @@ export async function POST(request: Request) {
 
     if (!lojaId) return erro('Seu usuário não está ligado a nenhuma loja.', 403);
     if (!UUID.test(vendaId)) return erro('Venda inválida.');
-    if (tipo !== 'termo' && tipo !== 'comprovante' && tipo !== 'upgrade') {
-      return erro('Diga se a foto é do termo, do comprovante ou do upgrade.');
+    if (tipo !== 'termo' && tipo !== 'comprovante' && tipo !== 'upgrade' && tipo !== 'aparelho') {
+      return erro('Diga se a foto é do termo, do comprovante, do aparelho vendido ou do upgrade.');
     }
     if (!(arquivo instanceof File) || arquivo.size === 0) return erro('Nenhuma foto enviada.');
     if (arquivo.size > TAMANHO_MAXIMO_ANEXO) return erro('A foto passa de 8 MB. Tire outra com menos qualidade.');

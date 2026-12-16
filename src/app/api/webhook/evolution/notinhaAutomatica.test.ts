@@ -2456,3 +2456,10 @@ test('lote de várias notinhas no PV: não expira por tempo, edita/confirma/canc
 
 
 
+
+test('grupo de estoque indica condição de cada saída de venda', () => {
+  for (const condicao of ['novo','lacrado','novo/lacrado']) {
+    assert.match(formatarLinhaSaidaEstoqueVenda({modelo:'iPhone',condicao},'Ana'), /Novo lacrado/);
+  }
+  assert.match(formatarLinhaSaidaEstoqueVenda({modelo:'iPhone',condicao:'seminovo'},'Ana'), /Seminovo/);
+});
