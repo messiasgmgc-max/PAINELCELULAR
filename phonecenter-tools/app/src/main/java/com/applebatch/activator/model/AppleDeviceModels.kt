@@ -301,6 +301,13 @@ data class AppleDeviceUiState(
         get() = !isAndroid && !isSamsungDownloadMode &&
             (status == DeviceStatus.RECOVERY_OR_DFU || productId == 0x1281 || productId == 0x1227)
 
+    val resolvedProductType: String
+        get() = info?.productType?.takeIf { it.isNotBlank() }
+            ?: AppleModelCatalog.resolveProductTypeFromCpidBdid(
+                recoveryInfo?.cpid.orEmpty(),
+                recoveryInfo?.bdid.orEmpty()
+            ).orEmpty()
+
     val displayModel: String
         get() = if (isSamsungDownloadMode) {
             "Samsung Download Mode (PID 0x${productId.toString(16).uppercase()})"
@@ -571,6 +578,44 @@ object AppleModelCatalog {
         "E/A" to "México", "LZ/A" to "América Latina",
         "AE/A" to "Emirados Árabes", "ZA/A" to "Singapura"
     )
+
+    private val cpidBdidToProductType = mapOf(
+        // iPhone 8 / 8 Plus / X (A11 - 0x8015)
+        "8015:0A" to "iPhone10,1", "8015:0E" to "iPhone10,4",
+        "8015:02" to "iPhone10,2", "8015:04" to "iPhone10,5",
+        "8015:06" to "iPhone10,3", "8015:08" to "iPhone10,6",
+        // iPhone XS / XS Max / XR (A12 - 0x8020)
+        "8020:0E" to "iPhone11,2", "8020:0A" to "iPhone11,4",
+        "8020:1A" to "iPhone11,6", "8020:0C" to "iPhone11,8",
+        // iPhone 11 / 11 Pro / 11 Pro Max / SE 2 (A13 - 0x8030)
+        "8030:04" to "iPhone12,1", "8030:06" to "iPhone12,3",
+        "8030:02" to "iPhone12,5", "8030:10" to "iPhone12,8",
+        // iPhone 12 mini / 12 / 12 Pro / 12 Pro Max (A14 - 0x8101)
+        "8101:0C" to "iPhone13,1", "8101:0E" to "iPhone13,2",
+        "8101:0A" to "iPhone13,3", "8101:08" to "iPhone13,4",
+        // iPhone 13 Pro / 13 Pro Max / 13 mini / 13 / SE 3 / 14 / 14 Plus (A15 - 0x8110)
+        "8110:0C" to "iPhone14,2", "8110:0E" to "iPhone14,3",
+        "8110:08" to "iPhone14,4", "8110:0A" to "iPhone14,5",
+        "8110:10" to "iPhone14,6", "8110:18" to "iPhone14,7",
+        "8110:1A" to "iPhone14,8",
+        // iPhone 14 Pro / 14 Pro Max / 15 / 15 Plus (A16 - 0x8120)
+        "8120:0C" to "iPhone15,2", "8120:0E" to "iPhone15,3",
+        "8120:08" to "iPhone15,4", "8120:0A" to "iPhone15,5",
+        // iPhone 15 Pro / 15 Pro Max (A17 Pro - 0x8130)
+        "8130:08" to "iPhone16,1", "8130:0A" to "iPhone16,2",
+        // iPhone 16 Pro / 16 Pro Max / 16 / 16 Plus / 16e (A18 - 0x8140)
+        "8140:0C" to "iPhone17,1", "8140:0E" to "iPhone17,2",
+        "8140:08" to "iPhone17,3", "8140:0A" to "iPhone17,4",
+        "8140:12" to "iPhone17,5"
+    )
+
+    fun resolveProductTypeFromCpidBdid(cpidHex: String?, bdidHex: String?): String? {
+        val cpid = cpidHex?.trim()?.removePrefix("0x")?.removePrefix("0X")?.uppercase()?.padStart(4, '0')
+            ?.takeIf { it.isNotBlank() && it != "0000" } ?: return null
+        val bdid = bdidHex?.trim()?.removePrefix("0x")?.removePrefix("0X")?.uppercase()?.padStart(2, '0')
+            ?.takeIf { it.isNotBlank() } ?: return null
+        return cpidBdidToProductType["$cpid:$bdid"]
+    }
 
     fun resolveMarketingName(productType: String?): String? =
         productType?.let { models[it] }

@@ -122,9 +122,23 @@ class IpswFlashManager(private val context: Context) {
     }
 
     fun listDownloadedIpsws(): List<File> {
-        return getIpswDirectory().listFiles { f -> f.isFile && f.name.endsWith(".ipsw", ignoreCase = true) }
-            ?.sortedByDescending { it.lastModified() }
-            ?: emptyList()
+        val dirs = listOfNotNull(
+            context.getExternalFilesDir("ipsw"),
+            File(context.filesDir, "ipsw")
+        ).distinctBy { it.canonicalPath }
+        return dirs.flatMap { dir ->
+            dir.listFiles { f -> f.isFile && f.name.endsWith(".ipsw", ignoreCase = true) && f.length() > 0L }
+                ?.toList()
+                ?: emptyList()
+        }
+            .distinctBy { it.canonicalPath }
+            .sortedByDescending { it.lastModified() }
+    }
+
+    fun deleteLocalIpsw(file: File): Boolean {
+        val deleted = runCatching { file.delete() }.getOrDefault(false)
+        runCatching { File(file.parentFile, "${file.name}.part").delete() }
+        return deleted
     }
 
     suspend fun fetchFirmwareCatalog(productType: String): Result<List<IpswFirmwareEntry>> =
@@ -140,7 +154,7 @@ class IpswFlashManager(private val context: Context) {
                     connectTimeout = 12_000
                     readTimeout = 15_000
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "3uBatchPro-Android-ARM64/2.1")
+                    setRequestProperty("User-Agent", "PhoneCenterTools-ARM64/2.9")
                 }
                 val code = conn.responseCode
                 if (code !in 200..299) {
@@ -148,10 +162,13 @@ class IpswFlashManager(private val context: Context) {
                 }
                 val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val parsed = json.decodeFromString<IpswApiDeviceResponse>(body)
-                val sorted = parsed.firmwares.sortedWith(
-                    compareByDescending<IpswFirmwareEntry> { it.signed }
-                        .thenByDescending { it.releasedate.orEmpty() }
-                )
+                val sorted = parsed.firmwares
+                    .map { fw -> if (fw.identifier.isBlank()) fw.copy(identifier = productType) else fw }
+                    .filter { fw -> fw.identifier.equals(productType, ignoreCase = true) }
+                    .sortedWith(
+                        compareByDescending<IpswFirmwareEntry> { it.signed }
+                            .thenByDescending { it.releasedate.orEmpty() }
+                    )
                 AppleNativeBridge.emitAppLog(
                     NativeLogLevel.SUCCESS,
                     "flash",

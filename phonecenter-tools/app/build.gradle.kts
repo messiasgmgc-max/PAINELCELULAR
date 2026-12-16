@@ -14,8 +14,8 @@ android {
         applicationId = "com.applebatch.activator"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "2.9.0-AppleWarranty-arm64"
+        versionCode = 16
+        versionName = "2.9.1-SmartFlashFix-arm64"
 
         ndk {
             // Arquitetura alvo obrigatória: ARM64-v8a

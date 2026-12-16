@@ -782,17 +782,38 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         _flashMode.value = mode
     }
 
+    private var lastLoadedCatalogProductType: String = ""
+
+    fun refreshDownloadedIpsws() {
+        _downloadedIpsws.value = ipswFlashManager.listDownloadedIpsws()
+    }
+
+    fun clearStaleCatalogIfModelChanged(productType: String) {
+        if (productType.isBlank()) {
+            _flashCatalog.value = emptyList()
+            lastLoadedCatalogProductType = ""
+        } else if (!productType.equals(lastLoadedCatalogProductType, ignoreCase = true)) {
+            _flashCatalog.value = emptyList()
+            _flashCatalogError.value = null
+            lastLoadedCatalogProductType = productType
+        }
+    }
+
     fun loadFirmwareCatalog(productType: String) {
         if (productType.isBlank()) {
-            showBanner("ProductType indisponível. Conecte um iPhone em modo normal para listar firmwares.")
+            _flashCatalog.value = emptyList()
+            showBanner("ProductType indisponível. Conecte um iPhone para listar firmwares.")
             return
         }
+        clearStaleCatalogIfModelChanged(productType)
         viewModelScope.launch {
             _flashCatalogLoading.value = true
             _flashCatalogError.value = null
             val res = ipswFlashManager.fetchFirmwareCatalog(productType)
             res.onSuccess { list ->
-                _flashCatalog.value = list
+                if (productType.equals(lastLoadedCatalogProductType, ignoreCase = true)) {
+                    _flashCatalog.value = list
+                }
                 _downloadedIpsws.value = ipswFlashManager.listDownloadedIpsws()
             }.onFailure { err ->
                 _flashCatalogError.value = err.message ?: "Falha ao consultar api.ipsw.me"
@@ -801,7 +822,14 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun downloadIpsw(entry: IpswFirmwareEntry) {
+    fun downloadIpsw(entry: IpswFirmwareEntry, expectedProductType: String = "") {
+        if (expectedProductType.isNotBlank() &&
+            entry.identifier.isNotBlank() &&
+            !entry.identifier.equals(expectedProductType, ignoreCase = true)
+        ) {
+            showBanner("Bloqueado: firmware ${entry.identifier} não corresponde ao aparelho conectado ($expectedProductType)!")
+            return
+        }
         ipswDownloadJob?.cancel()
         ipswDownloadJob = viewModelScope.launch {
             val res = ipswFlashManager.downloadFirmware(entry)
@@ -812,6 +840,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 _selectedLocalIpswLabel.value = file.name
                 showBanner("IPSW pronto: ${file.name}")
             }.onFailure { err ->
+                _downloadedIpsws.value = ipswFlashManager.listDownloadedIpsws()
                 showBanner("Download cancelado/erro: ${err.message}")
             }
         }
@@ -820,6 +849,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     fun cancelIpswDownload() {
         ipswDownloadJob?.cancel()
         ipswDownloadJob = null
+        _downloadedIpsws.value = ipswFlashManager.listDownloadedIpsws()
         showBanner("Download de firmware cancelado.")
     }
 
@@ -829,6 +859,20 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         _selectedLocalIpswLabel.value = file.name
         _tssResult.value = null
         showBanner("IPSW selecionado: ${file.name}")
+    }
+
+    fun deleteLocalIpswFile(file: File) {
+        val ok = ipswFlashManager.deleteLocalIpsw(file)
+        if (_selectedLocalIpswFile.value?.absolutePath == file.absolutePath) {
+            _selectedLocalIpswFile.value = null
+            _selectedLocalIpswLabel.value = null
+            _tssResult.value = null
+        }
+        _downloadedIpsws.value = ipswFlashManager.listDownloadedIpsws()
+        showBanner(
+            if (ok) "IPSW excluído: ${file.name}"
+            else "Não foi possível excluir ${file.name}"
+        )
     }
 
     fun selectLocalIpswUri(uri: Uri, displayName: String?) {

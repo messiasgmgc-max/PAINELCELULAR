@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
@@ -165,8 +166,9 @@ fun SmartFlashView(
     }
 
     val pickIpswLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data
         if (uri != null) {
             var name: String? = null
             runCatching {
@@ -178,13 +180,37 @@ fun SmartFlashView(
         }
     }
 
-    val productType = device?.info?.productType.orEmpty()
+    fun launchIpswPickerInDownloadDir() {
+        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                val initialUri = android.net.Uri.parse(
+                    "content://com.android.externalstorage.documents/document/primary%3AAndroid%2Fdata%2F${context.packageName}%2Ffiles%2Fipsw"
+                )
+                putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, initialUri)
+            }
+        }
+        runCatching { pickIpswLauncher.launch(intent) }
+    }
+
+    val productType = device?.resolvedProductType.orEmpty()
     val ecidDisplay = device?.info?.ecidHex?.takeIf { it.isNotBlank() }
         ?: device?.recoveryInfo?.ecidHex.orEmpty()
     val cpidDisplay = device?.info?.chipId?.takeIf { it.isNotBlank() }
         ?: device?.recoveryInfo?.cpid.orEmpty()
     val bdidDisplay = device?.info?.boardId?.takeIf { it.isNotBlank() }
         ?: device?.recoveryInfo?.bdid.orEmpty()
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.refreshDownloadedIpsws()
+    }
+    androidx.compose.runtime.LaunchedEffect(productType) {
+        viewModel.clearStaleCatalogIfModelChanged(productType)
+        if (productType.isNotBlank()) {
+            viewModel.loadFirmwareCatalog(productType)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -297,7 +323,7 @@ fun SmartFlashView(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
-                            onClick = { pickIpswLauncher.launch(arrayOf("*/*")) },
+                            onClick = { launchIpswPickerInDownloadDir() },
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                         ) {
@@ -373,10 +399,15 @@ fun SmartFlashView(
                     Text("Erro catálogo: $catalogError", color = c.errorRed, fontSize = 12.sp)
                 }
 
-                // Lista de firmwares assinadas da Apple
-                val signedList = remember(catalog) { catalog.filter { it.signed }.take(6) }
+                // Lista de firmwares assinadas filtrada ESTRITAMENTE para o modelo conectado
+                val signedList = remember(catalog, productType) {
+                    if (productType.isBlank()) emptyList()
+                    else catalog.filter { it.signed && it.identifier.equals(productType, ignoreCase = true) }.take(6)
+                }
                 if (signedList.isNotEmpty()) {
                     signedList.forEach { fw ->
+                        val modelLabel = com.applebatch.activator.model.AppleModelCatalog.resolveMarketingName(fw.identifier)
+                            ?: fw.identifier
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -398,6 +429,12 @@ fun SmartFlashView(
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
+                                    Text(
+                                        "$modelLabel (${fw.identifier})",
+                                        color = c.accentBlue,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
                                 Text(
                                     "Build ${fw.buildid} • ${formatBytes(fw.filesize)} • ${fw.releasedate?.take(10) ?: "—"}",
@@ -407,7 +444,7 @@ fun SmartFlashView(
                                 )
                             }
                             Button(
-                                onClick = { viewModel.downloadIpsw(fw) },
+                                onClick = { viewModel.downloadIpsw(fw, productType) },
                                 enabled = !downloadState.isDownloading,
                                 colors = ButtonDefaults.buttonColors(containerColor = c.accentBlue, contentColor = Color.White),
                                 shape = RoundedCornerShape(8.dp),
@@ -427,33 +464,112 @@ fun SmartFlashView(
                     )
                 }
 
-                // IPSWs já baixados no tablet
-                if (downloadedIpsws.isNotEmpty()) {
-                    HorizontalDivider(color = c.border)
-                    Text("IPSWs locais no tablet:", color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                // IPSWs já baixados no tablet (todos os arquivos .ipsw com troca em 1 toque + botão deletar)
+                HorizontalDivider(color = c.border)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "IPSWs locais no tablet (${downloadedIpsws.size}):",
+                        color = c.textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedButton(
+                        onClick = { viewModel.refreshDownloadedIpsws() },
+                        shape = RoundedCornerShape(6.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(26.dp)
+                    ) {
+                        Icon(Icons.Default.Refresh, null, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Atualizar lista", fontSize = 10.sp)
+                    }
+                }
+                if (downloadedIpsws.isEmpty()) {
+                    Text(
+                        "Nenhum arquivo .ipsw salvo na pasta do app ainda.",
+                        color = c.textSecondary,
+                        fontSize = 11.5.sp
+                    )
+                } else {
+                    val expectedPrefix = productType.replace(",", "_")
                     downloadedIpsws.forEach { f ->
                         val isSel = selectedLabel == f.name
-                        Row(
+                        val isCompatible = productType.isBlank() ||
+                            f.name.startsWith(expectedPrefix, ignoreCase = true) ||
+                            f.name.contains(productType, ignoreCase = true)
+                        Surface(
+                            color = if (isSel) c.accentBlue.copy(alpha = 0.14f) else c.surfaceSubtle,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (isSel) c.accentBlue else c.border),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (isSel) c.accentBlue.copy(alpha = 0.14f) else c.surfaceSubtle)
                                 .clickable { viewModel.selectLocalIpswFile(f) }
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = f.name,
-                                color = if (isSel) c.accentBlue else c.textPrimary,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(formatBytes(f.length()), color = c.textSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (isSel) {
+                                            Surface(color = c.verifyGreen.copy(alpha = 0.18f), shape = RoundedCornerShape(4.dp)) {
+                                                Text(
+                                                    "ATIVO",
+                                                    color = c.verifyGreen,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                        if (productType.isNotBlank()) {
+                                            Surface(
+                                                color = (if (isCompatible) c.verifyGreen else c.warningAmber).copy(alpha = 0.14f),
+                                                shape = RoundedCornerShape(4.dp)
+                                            ) {
+                                                Text(
+                                                    if (isCompatible) "Compatível ($productType)" else "Outro modelo",
+                                                    color = if (isCompatible) c.verifyGreen else c.warningAmber,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = f.name,
+                                        color = if (isSel) c.accentBlue else c.textPrimary,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 11.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    formatBytes(f.length()),
+                                    color = c.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                androidx.compose.material3.IconButton(
+                                    onClick = { viewModel.deleteLocalIpswFile(f) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = androidx.compose.material.icons.Icons.Default.Delete,
+                                        contentDescription = "Excluir IPSW",
+                                        tint = c.errorRed,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
