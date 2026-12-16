@@ -1073,7 +1073,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
         ? (parsedData.valorVolta ? Number(parsedData.valorVolta) : Math.max(0, valorVenda - valorEntradaTroca))
         : valorVenda;
 
-      const tradeInPayload = isUpgrade && valorEntradaTroca > 0 && tradeInBruto?.modelo
+      const tradeInPayload = isUpgrade && tradeInBruto?.modelo
         ? {
             marca: tradeInBruto.marca || (/iphone|ipad|apple/i.test(tradeInBruto.modelo) ? 'Apple' : null),
             modelo: tradeInBruto.modelo,
@@ -1193,7 +1193,8 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
       });
       const vendaCriada: any = resultadoVendaIA.venda;
       if (aparelhoFinal?.id || resultadoVendaIA.tradeInId) await fetchAparelhos();
-      if (resultadoVendaIA.tradeInId && tradeInPayload) {
+      if (resultadoVendaIA.upgradePendenteId) toast.success('Upgrade enviado para conferência.');
+      else if (resultadoVendaIA.tradeInId && tradeInPayload) {
         toast.success(`Aparelho da troca (${tradeInPayload.modelo}) entrou no estoque.`);
       } else if (isUpgrade && !tradeInEntrarNoEstoque && tradeInPayload) {
         toast.info(`Abatimento da troca (${tradeInPayload.modelo}) aplicado (aparelho não cadastrado no estoque).`);
@@ -1496,7 +1497,8 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
       const vendaSalva: any = resultadoVenda.venda;
 
       if (aparelhosIds.length > 0 || resultadoVenda.tradeInId) await fetchAparelhos();
-      if (resultadoVenda.tradeInId && tradeInVenda) {
+      if (resultadoVenda.upgradePendenteId) toast.success('Upgrade enviado para conferência.');
+      else if (resultadoVenda.tradeInId && tradeInVenda) {
         toast.success(`Aparelho da troca (${tradeInVenda.modelo}) entrou no estoque.`);
       }
       if (!editingId && posPagamento.pagamentos.some((p) => p.metodo === 'crediario' && Number(p.valor) > 0)) {

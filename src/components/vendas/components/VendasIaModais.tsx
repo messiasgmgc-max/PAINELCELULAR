@@ -1150,7 +1150,7 @@ export function VendasIaModais({
                                   : 'text-amber-300 font-semibold'
                               }
                             >
-                              Não adicionar ao estoque
+                              Somente abatimento, sem receber aparelho
                             </span>
                           </label>
                           <span
@@ -1161,7 +1161,7 @@ export function VendasIaModais({
                             }`}
                           >
                             {dadosFaltantesForm.tradeInEntrarNoEstoque
-                              ? 'Entrará no Estoque'
+                              ? 'Aguardará conferência'
                               : 'Não entrará no Estoque'}
                           </span>
                         </div>

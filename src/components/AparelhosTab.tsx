@@ -1,5 +1,7 @@
 "use client";
 
+import { checkIsStoreAdmin } from "@/lib/utils";
+import { FilaUpgrades } from "./estoque/FilaUpgrades";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { EdicaoMassaModal } from '@/components/estoque/EdicaoMassaModal';
 import { CofresModal } from '@/components/estoque/CofresModal';
@@ -1331,6 +1333,9 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
 
   return (
     <div className="panel-shell space-y-4 pt-2 pb-8 transition-all duration-300">
+      {usuario?.lojaId && checkIsStoreAdmin(usuario) && (
+        <FilaUpgrades key={usuario.lojaId} loja={usuario.lojaId} atualizar={fetchAparelhos} />
+      )}
       {/* Cabeçalho limpo e unificado */}
       <div className="flex flex-col gap-3 mb-1">
         <div>

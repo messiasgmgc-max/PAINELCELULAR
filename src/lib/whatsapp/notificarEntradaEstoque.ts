@@ -1,3 +1,4 @@
+import { rotuloCondicao } from './condicao';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { bateriaParaLista, getEmojiItem } from '@/lib/estoque/listaWhatsapp';
 import { buscarGrupoWhatsAppPorNomes, enviarTextoWhatsApp } from '@/lib/whatsappService';
@@ -113,7 +114,7 @@ export function formatarMensagemEntradaGrupo(params: {
     if (custo > 0) extras.push(`Custo: ${formatarMoedaBr(custo)}`);
 
     const prefixo = itens.length > 1 ? `${idx + 1}. ` : '';
-    const linhaPrincipal = `${prefixo}${emoji} *${desc}*${extras.length > 0 ? ` | ${extras.join(' | ')}` : ''}`;
+    const linhaPrincipal = `${prefixo}${emoji} *${desc}*${rotuloCondicao(item.condicao)}${extras.length > 0 ? ` | ${extras.join(' | ')}` : ''}`;
     return obs ? `${linhaPrincipal}\n   📝 *Obs:* ${obs}` : linhaPrincipal;
   });
 

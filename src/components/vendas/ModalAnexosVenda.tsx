@@ -59,6 +59,8 @@ export function contarAnexosVisuais(anexos: unknown): {
     } else if (tipo === 'termo' && temCaminho) {
       temTermo = true;
       total += 1;
+    } else if (tipo === 'aparelho' && temCaminho) {
+      total += 1;
     } else if (tipo === 'upgrade' && temCaminho) {
       temUpgrade = true;
       total += 1;
@@ -81,6 +83,7 @@ const META_TIPO: Record<string, { titulo: string; badge: string }> = {
     titulo: 'Termo de garantia',
     badge: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
   },
+  aparelho: { titulo: 'Foto do aparelho vendido', badge: 'text-cyan-300' },
   upgrade: {
     titulo: 'Foto do aparelho (Upgrade)',
     badge: 'border-violet-500/40 bg-violet-500/15 text-violet-300',
@@ -309,6 +312,7 @@ export function ModalAnexosVenda({
               [
                 { tipo: 'comprovante', rotulo: 'Comprovante' },
                 { tipo: 'termo', rotulo: 'Termo de garantia' },
+                { tipo: 'aparelho', rotulo: 'Aparelho vendido' },
                 { tipo: 'upgrade', rotulo: 'Foto do upgrade' },
               ] as Array<{ tipo: TipoAnexo; rotulo: string }>
             ).map(({ tipo, rotulo }) => (

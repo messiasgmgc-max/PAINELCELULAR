@@ -218,3 +218,16 @@ describe('anexos enviados no grupo da venda', () => {
     });
   });
 });
+
+it('mostra a condição original mesmo depois da baixa e separa fotos dos dois aparelhos', () => {
+  const msg = formatarMensagemVendaGrupo({id:'v1', itens:[
+    {modelo:'iPhone 16',condicaoOriginal:'novo',condicao:'vendido'},
+    {modelo:'iPhone 12',condicaoOriginal:'seminovo'},
+  ]});
+  assert.match(msg,/iPhone 16 · Novo lacrado/);
+  assert.match(msg,/iPhone 12 · Seminovo/);
+  const fotos = extrairAnexosEnviaveisGrupo([
+    {tipo:'aparelho',caminho:'saida.jpg'}, {tipo:'upgrade',caminho:'entrada.jpg'},
+  ]);
+  assert.deepEqual(fotos.map(f => f.tipo), ['aparelho','upgrade']);
+});

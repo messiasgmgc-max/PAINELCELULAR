@@ -138,3 +138,11 @@ test('formatarMensagemEntradaGrupo exibe (App Phone Center Tools) apenas na mens
   assert.match(msg, /351234567890123/);
   assert.doesNotMatch(msg, /📝 \*Obs:\*/);
 });
+
+test('indica se a entrada é nova lacrada ou seminova', () => {
+  const texto = formatarMensagemEntradaGrupo({itens:[
+    {modelo:'iPhone 16',condicao:'novo'}, {modelo:'iPhone 12',condicao:'seminovo'},
+  ]});
+  assert.match(texto, /Novo lacrado/);
+  assert.match(texto, /Seminovo/);
+});

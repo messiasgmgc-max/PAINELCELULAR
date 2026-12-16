@@ -11,7 +11,6 @@ import {
   parseDataFlexivelBr,
 } from '@/lib/vendas/parseVendaTexto';
 import { estaNoEstoque } from '@/lib/estoque/ciclo';
-import { registrarEntradaEstoque } from '@/lib/estoque/movimentacoes';
 import { registrarVendaAtomica, ErroVenda } from '@/lib/vendas/vendaAtomica';
 import { categoriaDoItem, garantiasDaVenda } from '@/lib/vendas/vendaSimples';
 import { sanitizarTextoWhatsApp } from '@/lib/whatsappFormatting';
@@ -2488,6 +2487,10 @@ export async function emitirNotinhaVenda(
       tradeInPayload = {
         loja_id: lojaIdFinal,
         modelo: primeiraTroca.modelo,
+        adicionais: listaTrocas.slice(1).map(t => ({
+          modelo: t.modelo, capacidade: t.capacidade, cor: t.cor, imei: t.imei,
+          custo: Number(t.valor || 0), condicao: 'seminovo', observacoes: t.observacoes,
+        })),
         capacidade: primeiraTroca.capacidade || null,
         cor: primeiraTroca.cor || null,
         imei: primeiraTroca.imei || proposta.imeiTroca || null,
@@ -2513,46 +2516,6 @@ export async function emitirNotinhaVenda(
       origem: 'whatsapp_notinha_automatica',
       usuarioNome: vendedorLimpo,
     });
-
-    // Caso a venda possua 2 ou mais aparelhos recebidos na troca (múltiplos upgrades), dá entrada dos aparelhos adicionais no estoque
-    if (proposta.isUpgrade && listaTrocas.length > 1 && !pularTrocaEstoque) {
-      for (const trocaExtra of listaTrocas.slice(1)) {
-        try {
-          // estoque-guard: auditado
-          const { data: apTrocaInserido } = await supabase
-            .from('aparelhos')
-            .insert({
-              loja_id: lojaIdFinal,
-              modelo: trocaExtra.modelo,
-              capacidade: trocaExtra.capacidade || null,
-              cor: trocaExtra.cor || null,
-              imei: trocaExtra.imei || null,
-              custo: Number(trocaExtra.valor || 0),
-              condicao: 'seminovo',
-              categoria: 'aparelho',
-              quantidade: 1,
-              ativo: true,
-              status: 'disponivel',
-              dataCadastro: dataPagamentoIso,
-              observacoes: trocaExtra.observacoes || null,
-            })
-            .select('*')
-            .single();
-
-          if (apTrocaInserido?.id) {
-            await registrarEntradaEstoque(supabase, {
-              aparelhos: [apTrocaInserido as any],
-              origem: 'whatsapp_notinha_automatica' as any,
-              lojaId: lojaIdFinal,
-              usuarioNome: vendedorLimpo,
-              observacao: `Recebido como troca adicional na venda #${resultado.venda?.id ? String(resultado.venda.id).slice(-6).toUpperCase() : 'OK'}`,
-            });
-          }
-        } catch (errTrocaExtra) {
-          console.warn('[Notinha Automática] Erro ao cadastrar troca adicional no estoque:', errTrocaExtra);
-        }
-      }
-    }
 
     const vendaUuid = resultado.venda?.id ? String(resultado.venda.id) : '';
     const vendaId = vendaUuid ? vendaUuid.slice(0, 8).toUpperCase() : 'OK';
@@ -2589,7 +2552,7 @@ export async function emitirNotinhaVenda(
           '\n'
         : `📱 *Aparelho:* ${proposta.modelo}\n`;
 
-    const sufixoSemTrocaEstoque = pularTrocaEstoque ? ' _(mantida no termo · sem entrada no estoque)_' : '';
+    const sufixoSemTrocaEstoque = pularTrocaEstoque ? ' _(mantida no termo · sem entrada no estoque)_' : resultado.upgradePendenteId ? ' _(aguardando conferência)_' : '';
     const resumoTrocasMsg =
       proposta.isUpgrade && listaTrocas.length > 1
         ? `🔄 *Trocas recebidas (${listaTrocas.length}):*${sufixoSemTrocaEstoque}\n` +
