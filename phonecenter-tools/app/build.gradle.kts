@@ -14,8 +14,8 @@ android {
         applicationId = "com.applebatch.activator"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "2.7.0-DesignPro-arm64"
+        versionCode = 13
+        versionName = "2.8.0-Unified-arm64"
 
         ndk {
             // Arquitetura alvo obrigatória: ARM64-v8a

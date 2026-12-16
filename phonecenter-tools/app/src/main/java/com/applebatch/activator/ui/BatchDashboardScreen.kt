@@ -89,6 +89,16 @@ fun BatchDashboardScreen(viewModel: DashboardViewModel) {
     val phoneCenterConfig by viewModel.phoneCenterConfig.collectAsStateWithLifecycle()
     val showPhoneCenterModal by viewModel.showPhoneCenterModal.collectAsStateWithLifecycle()
     val showManualAddModal by viewModel.showManualAddModal.collectAsStateWithLifecycle()
+    val showWebErpMode by viewModel.showWebErpMode.collectAsStateWithLifecycle()
+
+    if (showWebErpMode) {
+        PhoneCenterWebErpView(
+            baseUrl = phoneCenterConfig.baseUrl,
+            connectedUsbCount = devices.size,
+            onSwitchToTools = { viewModel.setWebErpMode(false) }
+        )
+        return
+    }
 
     if (showPhoneCenterModal) {
         PhoneCenterConnectModal(viewModel = viewModel)
@@ -233,8 +243,34 @@ fun BatchDashboardScreen(viewModel: DashboardViewModel) {
                     }
                 }
 
-                // Selo discreto Phone Center + Ações rápidas do topo (Rescan USB + Tema Claro/Escuro)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Botão 1-clique Painel ERP + Selo Phone Center + Ações rápidas do topo
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        color = Color(0xFF0EA5E9).copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.8f)),
+                        modifier = Modifier.clickable { viewModel.setWebErpMode(true) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CloudUpload,
+                                contentDescription = "Abrir Painel ERP",
+                                tint = Color(0xFF38BDF8),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Painel ERP",
+                                color = Color.White,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
                     Surface(
                         color = if (phoneCenterConfig.isReady) Color(0xFF0B3B2B) else Color.White.copy(alpha = 0.12f),
                         shape = RoundedCornerShape(50),

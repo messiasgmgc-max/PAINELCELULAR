@@ -98,6 +98,17 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private val _isDarkTheme = MutableStateFlow(true) // Padrão: tema Midnight Navy Pro (PhoneCenterTools)
     val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
 
+    private val _showWebErpMode = MutableStateFlow(false)
+    val showWebErpMode: StateFlow<Boolean> = _showWebErpMode.asStateFlow()
+
+    fun toggleWebErpMode() {
+        _showWebErpMode.value = !_showWebErpMode.value
+    }
+
+    fun setWebErpMode(enabled: Boolean) {
+        _showWebErpMode.value = enabled
+    }
+
     private val _deviceWallpapers = MutableStateFlow<Map<String, android.graphics.Bitmap>>(emptyMap())
     val deviceWallpapers: StateFlow<Map<String, android.graphics.Bitmap>> = _deviceWallpapers.asStateFlow()
     private val wallpaperRequestedUdids = mutableSetOf<String>()

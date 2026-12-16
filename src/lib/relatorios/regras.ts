@@ -148,7 +148,6 @@ export interface VendaRelatorio extends VendaFinanceiro {
   clienteNome?: string | null;
   cliente_nome?: string | null;
   descricao?: string | null;
-  itens?: unknown;
 }
 
 function ativa(v: { ativo?: boolean | null }): boolean {
