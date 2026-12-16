@@ -231,3 +231,23 @@ it('mostra a condição original mesmo depois da baixa e separa fotos dos dois a
   ]);
   assert.deepEqual(fotos.map(f => f.tipo), ['aparelho','upgrade']);
 });
+
+it('mostra cada entrada do PDV mesmo quando o pagamento só tem o valor agregado', () => {
+  const msg = formatarMensagemVendaGrupo({
+    id: 'v1', itens: [{ modelo: 'iPhone 16' }],
+    pagamentos: [{ metodo: 'trade_in', valor: 3000 }],
+  }, { upgrades: [
+    { estado: 'pendente', dados: { modelo: 'iPhone 13', capacidade: '128GB', cor: 'Azul', condicao: 'seminovo',
+      imei: '123456789012345', saude_bateria: '89%', custo: 2000 } },
+    { estado: 'aprovado', dados: { modelo: 'Galaxy S21', condicao: 'novo', custo: 1000 } },
+  ] });
+  assert.match(msg, /iPhone 13 128GB Azul\* · Seminovo\nIMEI 123456789012345 · Bateria 89%\nAvaliação R\$ 2\.000,00 · Aguardando conferência/);
+  assert.match(msg, /Galaxy S21\* · Novo lacrado\nIMEI a conferir\nAvaliação R\$ 1\.000,00 · Entrada autorizada/);
+  assert.doesNotMatch(msg, /Aparelho na troca/);
+});
+
+it('recupera o upgrade da descrição do PDV quando faltar a ficha e o pagamento detalhado', () => {
+  const msg = formatarMensagemVendaGrupo({ id: 'v2', itens: [{modelo:'iPhone 16'}],
+    descricao: 'Venda lançada pelo vendedor - 1 item | Upgrade: iPhone 12 Azul (IMEI: 12345)' });
+  assert.match(msg, /Upgrade \/ Troca:\* iPhone 12 Azul \(IMEI: 12345\)/);
+});

@@ -46,6 +46,20 @@ export interface PagamentoVendaNotificacao {
   observacao?: string | null;
 }
 
+interface UpgradeDaVenda {
+  estado: string;
+  dados: {
+    marca?: string;
+    modelo?: string;
+    capacidade?: string;
+    cor?: string;
+    condicao?: string;
+    imei?: string;
+    saude_bateria?: string;
+    custo?: number;
+  };
+}
+
 export interface VendaParaNotificacaoGrupo {
   id: string;
   loja_id?: string | null;
@@ -275,6 +289,7 @@ export function escolherGrupoAtacado(
 export function formatarMensagemVendaGrupo(
   venda: VendaParaNotificacaoGrupo,
   opcoes?: {
+    upgrades?: UpgradeDaVenda[];
     tipo?: TipoGrupoVenda;
     nomeLoja?: string | null;
     telefoneCliente?: string | null;
@@ -336,7 +351,32 @@ export function formatarMensagemVendaGrupo(
   // Upgrade / Troca
   const pagamentos = Array.isArray(venda.pagamentos) ? venda.pagamentos.filter(Boolean) : [];
   const trocas = pagamentos.filter(ehPagamentoTroca);
-  if (trocas.length > 0) {
+  const upgrades = opcoes?.upgrades || [];
+  const resumoPdv = venda.descricao?.match(/\|\s*Upgrade:\s*([^|]+)/i)?.[1]?.trim();
+  if (upgrades.length) {
+    const estados: Record<string, string> = {
+      pendente: 'Aguardando conferência', aprovado: 'Entrada autorizada', devolvido: 'Devolvido',
+      saiu: 'Saiu no mesmo dia', excluido: 'Excluído da fila',
+    };
+    linhas.push('', '🔄 *Aparelhos recebidos no upgrade*');
+    upgrades.forEach(({ dados: d, estado }, i) => {
+      const pagamento = trocas.find(t => d.imei && t.imei === d.imei)
+        || (trocas.length === upgrades.length ? trocas[i] : undefined);
+      const marca = d.marca && !d.modelo?.toLowerCase().startsWith(d.marca.toLowerCase()) ? d.marca : '';
+      const modelo = d.modelo ? [marca, d.modelo, d.capacidade, d.cor].filter(Boolean).join(' ')
+        : pagamento?.descricao || 'Modelo a conferir';
+      const imei = d.imei || pagamento?.imei;
+      const bateria = d.saude_bateria || pagamento?.bateria;
+      const valor = Number(pagamento?.valor ?? d.custo);
+      linhas.push(
+        `${i + 1}. *${modelo}*${rotuloCondicao(d.condicao)}`,
+        [`IMEI ${imei || 'a conferir'}`, bateria && `Bateria ${String(bateria).replace(/%$/, '')}%`].filter(Boolean).join(' · '),
+        [valor > 0 && `Avaliação ${formatarReais(valor)}`, estados[estado]].filter(Boolean).join(' · ')
+      );
+    });
+  } else if (resumoPdv && (!trocas.length || (trocas.length === 1 && !trocas[0].descricao))) {
+    linhas.push('', `🔄 *Upgrade / Troca:* ${resumoPdv}`);
+  } else if (trocas.length > 0) {
     linhas.push('');
     trocas.forEach((t) => {
       const detalhes = [
@@ -688,7 +728,21 @@ export async function notificarVendaNoGrupoWhatsApp(
     };
   }
 
+  // O pagamento pode conter apenas o valor. A fila identifica cada aparelho recebido.
+  let upgrades: UpgradeDaVenda[] = [];
+  if (supabase && lojaId) {
+    try {
+      const { data, error } = await supabase.from('fila_upgrades')
+        .select('dados,estado').eq('loja_id', lojaId).eq('venda_id', venda.id).order('posicao');
+      if (error) throw error;
+      upgrades = data || [];
+    } catch {
+      console.warn('[Notificar Venda Grupo] Fila indisponível, usando dados da venda.');
+    }
+  }
+
   const texto = formatarMensagemVendaGrupo(venda, {
+    upgrades,
     tipo,
     nomeLoja,
     telefoneCliente,
