@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { supabase } from '@/lib/supabaseClient';
 import { conciliar, dataLocal, lerExtrato, type Pagamento } from '@/lib/operacao';
 
 type Estoque = { loja: string; lojaId: string; modelo: string; disponiveis: number; parados: number; vendas: number };
