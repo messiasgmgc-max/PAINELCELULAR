@@ -1,3 +1,4 @@
+import { auditarN8n } from './auditoriaN8n';
 import { createHash } from 'node:crypto';
 import { supabaseAdmin as db } from '@/integrations/supabase/server';
 import { formatarTelefoneWhatsApp } from '@/lib/whatsappService';
@@ -65,23 +66,27 @@ export async function tratarPosVenda(loja: string, telefoneJid: string, mensagem
     return Boolean(data);
   };
 
+  const auditar = (resultado: Parameters<typeof auditarN8n>[2]) => auditarN8n(loja, 'pos-venda', resultado);
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-phonecenter-token': token },
       body: JSON.stringify({ turnos, contexto: 'A loja enviou link para preencher os dados e assinar a notinha de compra.' }),
       cache: 'no-store', signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return true;
+    if (!r.ok) { await auditar('falha_n8n'); return true; }
     const decisao = await r.json();
     if (decisao.acao === 'humano') {
-      await salvar({ pausa: true, turnos });
+      await auditar(await salvar({ pausa: true, turnos }) ? 'humano' : 'sem_envio');
       return true;
     }
     const resposta = typeof decisao.texto === 'string' ? decisao.texto.trim() : '';
     if (decisao.acao !== 'responder' || !resposta || resposta.length > 420 || /https?:|\b\d{7,}\b/i.test(resposta)) {
       await salvar({ turnos });
+      await auditar('silenciado');
       return true;
     }
     if (await ativo(loja) && await salvar({ turnos })) {
-      if (await enviar(resposta)) {
+      const enviado = await enviar(resposta);
+      await auditar(enviado ? 'enviado' : 'falha_envio');
+      if (enviado) {
         const { data: atual } = await db.from('whatsapp_atendimento_conversas').select('turnos,atualizado_em').eq('id', conversa.id).eq('loja_id', loja).maybeSingle();
         if (atual && JSON.stringify(atual.turnos) === JSON.stringify(turnos)) {
           await db.from('whatsapp_atendimento_conversas').update({
@@ -89,8 +94,9 @@ export async function tratarPosVenda(loja: string, telefoneJid: string, mensagem
           }).eq('id', conversa.id).eq('loja_id', loja).eq('atualizado_em', atual.atualizado_em);
         }
       }
-    }
+    } else await auditar('sem_envio');
   } catch {
+    await auditar('falha_n8n');
     console.warn('[Pós-venda] n8n indisponível ou resposta inválida.');
   }
   return true;

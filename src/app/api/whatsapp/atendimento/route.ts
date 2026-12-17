@@ -10,14 +10,16 @@ export async function GET(request: Request) {
   if (!acesso.ok) return acesso.resposta;
   const loja = acesso.usuario.lojaId;
   if (!loja) return resposta({ error: 'Sem loja vinculada.' }, 403);
-  const [config, conversas] = await Promise.all([
+  const [config, conversas, historico] = await Promise.all([
     db.from('whatsapp_atendimento_config').select('ativo,consultas_estoque').eq('loja_id', loja).maybeSingle(),
     db.from('whatsapp_atendimento_conversas').select('id,venda_id,final_telefone,pausa,atualizado_em')
       .eq('loja_id', loja).gte('aberto_em', new Date(Date.now() - 48 * 3600000).toISOString())
       .order('atualizado_em', { ascending: false }).limit(50),
+    db.from('whatsapp_n8n_acoes').select('id,fluxo,resultado,criado_em').eq('loja_id', loja)
+      .order('criado_em', { ascending: false }).limit(60),
   ]);
-  if (config.error || conversas.error) return resposta({ error: 'Não foi possível carregar o atendimento.' }, 500);
-  return resposta({ ativo: config.data?.ativo === true, consultasEstoque: config.data?.consultas_estoque === true, integrado: Boolean(process.env.N8N_POS_VENDA_URL && process.env.N8N_POS_VENDA_TOKEN), conversas: conversas.data });
+  if (config.error || conversas.error || historico.error) return resposta({ error: 'Não foi possível carregar o atendimento.' }, 500);
+  return resposta({ ativo: config.data?.ativo === true, consultasEstoque: config.data?.consultas_estoque === true, integrado: Boolean(process.env.N8N_POS_VENDA_URL && process.env.N8N_POS_VENDA_TOKEN), conversas: conversas.data, historico: historico.data });
 }
 
 export async function POST(request: Request) {

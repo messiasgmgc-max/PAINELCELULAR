@@ -78,13 +78,17 @@ function extrairItensMultiplosDaFoto(vision: Record<string, unknown>): ItemFotoS
 }
 
 /**
- * Junta o que a leitura da foto (OCR) devolveu num formato só. Perfume vem primeiro (o
- * código de barras da caixa não é IMEI); fora isso o IMEI manda: com ele é aparelho.
+ * Junta o OCR da foto. A categoria do objeto tem precedência sobre números na embalagem.
  */
 export function lerFotoDaSaida(vision: Record<string, unknown> | null | undefined): LeituraFotoSaida {
   const v = vision || {};
   const itensMultiplos = extrairItensMultiplosDaFoto(v);
-  const bruta = String(v.categoria_item ?? '').toLowerCase();
+  const bruta = normalizarCategoriaItem(v.categoria_item);
+  const descricaoLida = texto(v.descricao_item) || texto(v.modelo) || '';
+  const descricaoNormalizada = descricaoLida.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const evidenciaAcessorio = /^(?:(?:kit|caixa|embalagem) (?:de |com )?)?(?:capinha|capa|pelicula|carregador|fonte|cabo|fone|adaptador|suporte|case)\b/.test(descricaoNormalizada);
+  const soAcessorios = itensMultiplos?.every(item => item.categoria === 'acessorio');
+
   if (bruta.startsWith('perf')) {
     const descricao =
       texto(v.descricao_item) ||
@@ -107,8 +111,8 @@ export function lerFotoDaSaida(vision: Record<string, unknown> | null | undefine
   const cor = texto(v.cor);
 
   let categoria: CategoriaFoto;
-  if (imei) categoria = 'aparelho';
-  else if (bruta.startsWith('acess')) categoria = 'acessorio';
+  if (bruta === 'acessorio' || soAcessorios || evidenciaAcessorio) categoria = 'acessorio';
+  else if (imei) categoria = 'aparelho';
   else if (bruta === 'aparelho' || modelo) categoria = 'aparelho';
   else if (itensMultiplos && itensMultiplos.length > 0) categoria = itensMultiplos[0].categoria;
   else categoria = 'outro';
@@ -304,13 +308,15 @@ export function mensagemSaidaPendente(e: {
         ? `Tem ${e.quantos || 'mais de um'} aparelhos no estoque com IMEI terminado em *${(e.leitura.imei || '').slice(-4)}*.`
         : e.motivo === 'sem_imei'
           ? 'Não consegui ler o IMEI na foto.'
-          : 'Não consegui ver na foto qual é o aparelho.';
+          : 'Não consegui identificar o produto na foto.';
   return [
     `⚠️ *Saída para ${e.lojista} ainda não registrada*`,
     `📷 Na foto: ${naFoto}${imei}${e.preco > 0 ? ` · ${reais(e.preco)}` : ''}`,
     porque,
     '',
-    `💬 Responda esta mensagem com o IMEI${e.motivo === 'ambiguo' ? ' completo' : ' (ou o final, ex.: *imei 5953*)'}.`,
+    e.motivo === 'nao_identificado'
+      ? 'Se for acessório, você pode confirmar abaixo para anotar a saída com a foto. Se for aparelho, responda com o IMEI.'
+      : `💬 Responda esta mensagem com o IMEI${e.motivo === 'ambiguo' ? ' completo' : ' (ou o final, ex.: *imei 5953*)'}.`,
     '✅ Reaja com ✅ para anotar a saída sem tirar do estoque.',
     '❌ Reaja com ❌ para descartar.',
   ].join('\n');

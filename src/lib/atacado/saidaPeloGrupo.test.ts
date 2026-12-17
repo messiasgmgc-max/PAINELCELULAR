@@ -27,8 +27,15 @@ describe('lerFotoDaSaida', () => {
     assert.equal(l.imei, null);
     assert.equal(l.descricao, 'Capa de silicone iPhone 14 Pro branca');
   });
-  it('IMEI lido manda: vira aparelho mesmo se a IA disse acessório', () => {
-    assert.equal(lerFotoDaSaida({ imei: '356789012345678', categoria_item: 'acessorio' }).categoria, 'aparelho');
+  it('ignora números da embalagem de acessórios classificados ou descritos pelo OCR', () => {
+    for (const l of [
+      lerFotoDaSaida({ imei: '356789012345678', categoria_item: 'acessorio' }),
+      lerFotoDaSaida({ imei: '5953', categoria_item: 'aparelho', modelo: 'iPhone 17 Pro Max', descricao_item: 'Película 3D para iPhone 17 Pro Max' }),
+    ]) {
+      assert.equal(l.categoria, 'acessorio');
+      assert.equal(l.imei, null);
+      assert.equal(l.modelo, null);
+    }
   });
   it('foto sem nada legível fica "outro"', () => {
     const l = lerFotoDaSaida({ modelo: 'null', imei: '12', categoria_item: '' });

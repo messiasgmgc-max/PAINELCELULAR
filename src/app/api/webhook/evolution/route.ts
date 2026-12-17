@@ -1,3 +1,4 @@
+import { auditarN8n } from '@/lib/whatsapp/auditoriaN8n';
 import { consultarEstoquePeloN8n, equipeAutorizadaParaConsulta, pareceConsultaEstoque } from '@/lib/whatsapp/consultaEstoqueN8n';
 import { tratarPosVenda } from '@/lib/whatsapp/atendimentoPosVenda';
 import { ajudaGrupo, lerConfig, numeroParticipante, respostaConfig } from '@/lib/whatsapp/configGrupo';
@@ -5523,7 +5524,10 @@ export async function POST(request: Request) {
           if (visionData) {
             console.log('🤖 Resultado do OCR Vision:', JSON.stringify(visionData));
 
-            const imeiLido = visionData.imei ? String(visionData.imei).replace(/\D/g, '') : null;
+            const leituraInicialAtacado = ehFotoNoGrupoAtacado ? lerFotoDaSaida(visionData as Record<string, unknown>) : null;
+            const imeiLido = leituraInicialAtacado
+              ? leituraInicialAtacado.imei
+              : visionData.imei ? String(visionData.imei).replace(/\D/g, '') : null;
             let modeloLido = visionData.modelo ? String(visionData.modelo).trim() : null;
             let capLida = visionData.capacidade ? String(visionData.capacidade).trim() : null;
             let corLida = visionData.cor ? String(visionData.cor).trim() : null;
@@ -6210,7 +6214,10 @@ export async function POST(request: Request) {
       }
       const resposta = await consultarEstoquePeloN8n(lojaId, textContent);
       if (resposta !== undefined) {
-        if (resposta) await enviarMensagemWhatsApp(instanceName, remoteJid, resposta);
+        if (resposta) {
+          const enviado = await enviarMensagemWhatsApp(instanceName, remoteJid, resposta);
+          await auditarN8n(lojaId, 'estoque', enviado ? 'enviado' : 'falha_envio');
+        } else await auditarN8n(lojaId, 'estoque', 'silenciado');
         return NextResponse.json({ status: 'ok', message: 'Consulta de estoque processada.' });
       }
     }

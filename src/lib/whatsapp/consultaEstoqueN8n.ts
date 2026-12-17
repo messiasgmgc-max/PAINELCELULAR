@@ -1,3 +1,4 @@
+import { auditarN8n } from './auditoriaN8n';
 import { supabaseAdmin as db } from '@/integrations/supabase/server';
 import { consultarEstoqueMcp } from '@/lib/crm-bridge/estoqueMcp';
 
@@ -43,9 +44,15 @@ export async function consultarEstoquePeloN8n(loja: string, mensagem: string): P
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-phonecenter-token': token },
       body: JSON.stringify({ texto }), cache: 'no-store', signal: AbortSignal.timeout(9000),
     });
-    if (!r.ok) return 'Não consegui consultar o estoque agora. Tenta novamente em instantes.';
+    if (!r.ok) {
+      await auditarN8n(loja, 'estoque', 'falha_n8n');
+      return 'Não consegui consultar o estoque agora. Tenta novamente em instantes.';
+    }
     const filtros = await r.json();
-    if (filtros.acao === 'indisponivel') return 'Não consegui consultar o estoque agora. Tenta novamente em instantes.';
+    if (filtros.acao === 'indisponivel') {
+      await auditarN8n(loja, 'estoque', 'falha_n8n');
+      return 'Não consegui consultar o estoque agora. Tenta novamente em instantes.';
+    }
     if (filtros.acao !== 'consultar') return null;
     const acima = /(?:acima de|mais de|maior que)\s*(\d{1,3})\s*%/i.exec(texto);
     if (acima) {
@@ -65,6 +72,7 @@ export async function consultarEstoquePeloN8n(loja: string, mensagem: string): P
     });
     return ['Tem estes aparelhos disponíveis:', ...linhas, ...(itens.length > 6 ? ['Há mais opções. Pode me dizer o modelo, capacidade ou faixa de preço?'] : [])].join('\n');
   } catch {
+    await auditarN8n(loja, 'estoque', 'falha_n8n');
     return 'Não consegui consultar o estoque agora. Tenta novamente em instantes.';
   }
 }

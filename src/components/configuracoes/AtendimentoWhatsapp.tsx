@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabaseClient';
 type Atendimento = {
   ativo: boolean;
   consultasEstoque: boolean;
+  historico?: { id: string; fluxo: string; resultado: string; criado_em: string }[];
   integrado: boolean;
   conversas: { id: string; venda_id: string; final_telefone: string; pausa: boolean }[];
 };
@@ -59,5 +60,14 @@ export function AtendimentoWhatsapp() {
       <button type="button" className="rounded border px-3 py-1" disabled={ocupado}
         onClick={() => carregar({ id: c.id, pausa: !c.pausa })}>{c.pausa ? 'Retomar automação' : 'Assumir conversa'}</button>
     </div>)}
+    {estado && <details className="border-t pt-3 text-sm">
+      <summary>Histórico das ações do n8n</summary>
+      {!estado.historico?.length ? <p className="mt-2">Nenhuma ação registrada.</p> : <ul className="mt-2 space-y-1">
+        {estado.historico.map(h => <li key={h.id}>{new Date(h.criado_em).toLocaleString('pt-BR')} · {h.fluxo === 'estoque' ? 'Estoque' : 'Pós-venda'} · {{
+          enviado: 'Resposta enviada', silenciado: 'Sem resposta', humano: 'Passou para a equipe',
+          falha_n8n: 'Falha no processamento', falha_envio: 'Falha no envio', sem_envio: 'Envio interrompido',
+        }[h.resultado] || h.resultado}</li>)}
+      </ul>}
+    </details>}
   </section>;
 }
