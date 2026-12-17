@@ -17,6 +17,7 @@ test('transporta operação e corpo sem repassar a chave da Evolution', async t 
     method: 'POST', headers: { apikey: 'chave-interna' }, body: '{"limit":1}',
   });
   const [url, init] = chamada.mock.calls[0].arguments;
+  assert.ok(init);
   assert.equal(url, process.env.N8N_EVOLUTION_URL);
   assert.deepEqual(init.headers, { 'Content-Type': 'application/json', 'x-phonecenter-token': 'ponte-teste' });
   assert.deepEqual(JSON.parse(String(init.body)), {
