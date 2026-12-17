@@ -1,3 +1,4 @@
+import { credencialTransporteEvolution, fetchEvolution } from '@/lib/whatsapp/transporteEvolution';
 import { vinculoGrupo } from './whatsapp/gruposLoja';
 import { supabaseAdmin } from '@/integrations/supabase/server';
 import { sanitizarTextoWhatsApp } from './whatsappFormatting';
@@ -76,7 +77,7 @@ export function formatarTelefoneWhatsApp(numeroRaw: string): string {
  */
 export async function getEvolutionConfig(lojaId?: string | null): Promise<EvolutionConfig> {
   const evolutionUrl = getCleanEvolutionUrl();
-  const apiKey = (process.env.EVOLUTION_API_KEY || '806DF49FA0E9-4088-B016-1CB736FAF449').trim();
+  const apiKey = credencialTransporteEvolution();
   let instanceName = (process.env.EVOLUTION_SHARED_INSTANCE || '').trim();
 
   if (lojaId) {
@@ -128,7 +129,7 @@ export async function enviarTextoWhatsApp({
   const endpoint = `${evolutionUrl}/message/sendText/${instanceName}`;
 
   try {
-    const res = await fetch(endpoint, {
+    const res = await fetchEvolution(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -152,7 +153,7 @@ export async function enviarTextoWhatsApp({
     if (!isGroup && cleanPhone.startsWith('55') && cleanPhone.length === 13) {
       const altPhone = cleanPhone.slice(0, 4) + cleanPhone.slice(5);
       try {
-        const resAlt = await fetch(endpoint, {
+        const resAlt = await fetchEvolution(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -176,7 +177,7 @@ export async function enviarTextoWhatsApp({
     if (!isGroup && cleanPhone.startsWith('55') && cleanPhone.length === 12) {
       const altPhone = cleanPhone.slice(0, 4) + '9' + cleanPhone.slice(4);
       try {
-        const resAlt = await fetch(endpoint, {
+        const resAlt = await fetchEvolution(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -261,7 +262,7 @@ export async function enviarMidiaWhatsApp({
   let ultimoErro = '';
   for (const numero of numeros) {
     try {
-      const res = await fetch(endpoint, {
+      const res = await fetchEvolution(endpoint, {
         method: 'POST',
         signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
           ? AbortSignal.timeout(25000)
@@ -348,7 +349,7 @@ export async function listarGruposWhatsAppInstancia(
   const endpoint = `${evolutionUrl}/group/fetchAllGroups/${instanceName}?getParticipants=false`;
 
   try {
-    const res = await fetch(endpoint, {
+    const res = await fetchEvolution(endpoint, {
       method: 'GET',
       headers: { apikey: apiKey },
       signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'

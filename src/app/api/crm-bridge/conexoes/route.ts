@@ -1,3 +1,4 @@
+import { credencialTransporteEvolution, fetchEvolution } from '@/lib/whatsapp/transporteEvolution';
 import { NextRequest } from 'next/server';
 import { supabaseAdmin } from '@/integrations/supabase/server';
 import {
@@ -15,7 +16,7 @@ export async function OPTIONS(req: NextRequest) {
 
 function getEvoCreds() {
   const baseUrl = (process.env.CRM_EVOLUTION_API_URL || getCleanEvolutionUrl()).replace(/\/+$/, '');
-  const apiKey = (process.env.EVOLUTION_API_KEY || '').trim();
+  const apiKey = credencialTransporteEvolution();
   return { baseUrl, apiKey };
 }
 
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const res = await fetch(`${baseUrl}/instance/fetchInstances`, {
+    const res = await fetchEvolution(`${baseUrl}/instance/fetchInstances`, {
       headers: { apikey: apiKey },
       cache: 'no-store',
     });
@@ -154,7 +155,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'restart') {
-      const res = await fetch(`${baseUrl}/instance/restart/${encodeURIComponent(instanceName)}`, {
+      const res = await fetchEvolution(`${baseUrl}/instance/restart/${encodeURIComponent(instanceName)}`, {
         method: 'POST',
         headers: { apikey: apiKey },
       });
@@ -166,7 +167,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const res = await fetch(`${baseUrl}/instance/logout/${encodeURIComponent(instanceName)}`, {
+    const res = await fetchEvolution(`${baseUrl}/instance/logout/${encodeURIComponent(instanceName)}`, {
       method: 'DELETE',
       headers: { apikey: apiKey },
     });

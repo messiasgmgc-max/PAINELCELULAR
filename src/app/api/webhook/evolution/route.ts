@@ -1,3 +1,4 @@
+import { credencialTransporteEvolution, fetchEvolution } from '@/lib/whatsapp/transporteEvolution';
 import { auditarN8n } from '@/lib/whatsapp/auditoriaN8n';
 import { consultarEstoquePeloN8n, equipeAutorizadaParaConsulta, pareceConsultaEstoque } from '@/lib/whatsapp/consultaEstoqueN8n';
 import { tratarPosVenda } from '@/lib/whatsapp/atendimentoPosVenda';
@@ -218,7 +219,7 @@ function getCleanEvolutionUrl(): string {
 }
 
 const EVOLUTION_URL = getCleanEvolutionUrl();
-const EVOLUTION_API_KEY = (process.env.EVOLUTION_API_KEY || '').trim();
+const EVOLUTION_API_KEY = credencialTransporteEvolution();
 const DEFAULT_INSTANCE = (process.env.EVOLUTION_INSTANCE_NAME || 'lucasimports').trim();
 
 // ── AUXILIAR: Formatar Data com Segurança ──
@@ -292,7 +293,7 @@ async function despacharMensagemWhatsAppComRetorno(
   const endpoint = `${EVOLUTION_URL}/message/sendText/${targetInstance}`;
 
   try {
-    const response = await fetch(endpoint, {
+    const response = await fetchEvolution(endpoint, {
       method: 'POST',
       signal: AbortSignal.timeout(15000),
       headers: {
@@ -355,7 +356,7 @@ async function despacharMensagemWhatsAppComReply(
   };
 
   try {
-    const response = await fetch(endpoint, {
+    const response = await fetchEvolution(endpoint, {
       method: 'POST',
       signal: AbortSignal.timeout(15000),
       headers: {
@@ -424,7 +425,7 @@ async function enviarDocumentoWhatsAppDestino(
   let ultimoErro = '';
   for (const numeroDestino of destinos) {
     try {
-      const response = await fetch(endpoint, {
+      const response = await fetchEvolution(endpoint, {
         method: 'POST',
         signal: AbortSignal.timeout(25000),
         headers: {
@@ -491,7 +492,7 @@ async function editarOuResponderMensagemWhatsApp(
 
     for (const ep of endpointsParaTestar) {
       try {
-        const res = await fetch(ep, {
+        const res = await fetchEvolution(ep, {
           method: 'POST',
           signal: AbortSignal.timeout(3500),
           headers: {
@@ -554,7 +555,7 @@ async function enviarImagemWhatsApp(
   }
 
   try {
-    const response = await fetch(endpoint, {
+    const response = await fetchEvolution(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -1399,7 +1400,7 @@ async function buscarMidiaBase64Evolution(
 
   const tentarFind = async () => {
     try {
-      const res = await fetch(`${EVOLUTION_URL}/chat/findMediaBase64/${targetInstance}`, {
+      const res = await fetchEvolution(`${EVOLUTION_URL}/chat/findMediaBase64/${targetInstance}`, {
         method: 'POST',
         signal: AbortSignal.timeout(12000),
         headers: {
@@ -1436,7 +1437,7 @@ async function buscarMidiaBase64Evolution(
 
   const tentarGet = async () => {
     try {
-      const res2 = await fetch(`${EVOLUTION_URL}/chat/getBase64FromMediaMessage/${targetInstance}`, {
+      const res2 = await fetchEvolution(`${EVOLUTION_URL}/chat/getBase64FromMediaMessage/${targetInstance}`, {
         method: 'POST',
         signal: AbortSignal.timeout(12000),
         headers: {
@@ -1493,7 +1494,7 @@ async function enviarReacaoWhatsApp(
   };
 
   try {
-    const res = await fetch(endpoint, {
+    const res = await fetchEvolution(endpoint, {
       method: 'POST',
       signal: AbortSignal.timeout(10000),
       headers: {
@@ -1511,7 +1512,7 @@ async function enviarReacaoWhatsApp(
       return true;
     }
 
-    const resFallback = await fetch(endpoint, {
+    const resFallback = await fetchEvolution(endpoint, {
       method: 'POST',
       signal: AbortSignal.timeout(10000),
       headers: {
@@ -1559,7 +1560,7 @@ async function responderCitandoWhatsApp(
 ): Promise<{ ok: boolean; messageId?: string }> {
   if (citada?.messageId && destination.endsWith('@g.us') && EVOLUTION_URL && EVOLUTION_API_KEY) {
     try {
-      const res = await fetch(`${EVOLUTION_URL}/message/sendText/${instanceName || DEFAULT_INSTANCE}`, {
+      const res = await fetchEvolution(`${EVOLUTION_URL}/message/sendText/${instanceName || DEFAULT_INSTANCE}`, {
         method: 'POST',
         signal: AbortSignal.timeout(15000),
         headers: { 'Content-Type': 'application/json', apikey: EVOLUTION_API_KEY },
@@ -1881,7 +1882,7 @@ async function buscarFotosVizinhasHistoricoEvolution(
       if (!EVOLUTION_URL || !EVOLUTION_API_KEY) return [];
       const targetInstance = instanceName || DEFAULT_INSTANCE;
       const endpoint = `${EVOLUTION_URL}/chat/findMessages/${targetInstance}`;
-      const res = await fetch(endpoint, {
+      const res = await fetchEvolution(endpoint, {
         method: 'POST',
         signal: AbortSignal.timeout(12000),
         headers: {
@@ -1971,7 +1972,7 @@ async function buscarMensagemHistoricoEvolution(
 
   for (const bodyPayload of consultas) {
     try {
-      const res = await fetch(endpoint, {
+      const res = await fetchEvolution(endpoint, {
         method: 'POST',
         signal: AbortSignal.timeout(12000),
         headers: {
@@ -2117,7 +2118,7 @@ async function buscarMensagensRecentesChatEvolution(
 
   for (let page = 1; page <= maxPaginas; page++) {
     try {
-      const res = await fetch(endpoint, {
+      const res = await fetchEvolution(endpoint, {
         method: 'POST',
         signal: AbortSignal.timeout(15000),
         headers: {

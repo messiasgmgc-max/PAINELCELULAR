@@ -1,0 +1,161 @@
+{
+  "name": "Phone Center | Ponte de saída Evolution",
+  "nodes": [
+    {
+      "id": "21754a9b-c279-4db5-b75b-4e2bbaa61e8f",
+      "name": "Entrada autenticada",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "phonecenter-evolution-operacao",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Phone Center - ponte de saída"
+        }
+      }
+    },
+    {
+      "id": "312e4ff7-a8e4-4a66-b822-a366016f7b94",
+      "name": "Validar operação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        230,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const p = $input.first().json.body;\nconst mapa = {\n  GET: /^\\/(?:instance\\/(?:fetchInstances|connectionState\\/[\\w-]+|connect\\/[\\w-]+)|group\\/fetchAllGroups\\/[\\w-]+)$/,\n  POST: /^\\/(?:instance\\/(?:create|restart\\/[\\w-]+)|message\\/(?:sendText|sendMedia|sendReaction|updateMessage)\\/[\\w-]+|chat\\/(?:findMessages|findMediaBase64|getBase64FromMediaMessage|updateMessage)\\/[\\w-]+)$/,\n  DELETE: /^\\/instance\\/logout\\/[\\w-]+$/,\n};\nif (typeof p?.caminho !== 'string' || p.caminho.length > 300) throw new Error('Operação inválida');\nconst [rota, consulta, ...outros] = p.caminho.split('?');\nif (!Object.hasOwn(mapa,p.metodo) || !mapa[p.metodo].test(rota) ||\n    outros.length || (consulta && !/^(?:getParticipants=false|instanceName=[\\w-]+)$/.test(consulta))) throw new Error('Operação não permitida');\nreturn [{json:{rota:p.caminho,metodo:p.metodo,dados:p.dados ?? {}}}];"
+      }
+    },
+    {
+      "id": "24a01442-7e11-4b3a-b46c-5c9a9eb8be51",
+      "name": "Executar na Evolution",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "method": "={{ $json.metodo }}",
+        "url": "={{ \"http://13.140.36.50:8082\" + $json.rota }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": "={{ $json.metodo === \"POST\" }}",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.dados }}",
+        "options": {
+          "timeout": 22000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Phone Center - Evolution API"
+        }
+      }
+    },
+    {
+      "id": "3ea05219-fd2a-4bcb-bbec-510fa78a5f4d",
+      "name": "Retornar resultado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        690,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body ?? {} }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode ?? 502 }}"
+        }
+      }
+    },
+    {
+      "name": "Remover credenciais do payload",
+      "id": "807179eb-aa5a-4fc8-8d52-c48d13e0f832",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        120,
+        130
+      ],
+      "parameters": {
+        "jsCode": "const json = $input.first().json;\nfunction limpar(v) {\n  if (Array.isArray(v)) return v.map(limpar);\n  if (!v || typeof v !== 'object') return v;\n  return Object.fromEntries(Object.entries(v).filter(([k]) => !/^(apikey|api_key|token|secret|hash)$/i.test(k)).map(([k,v]) => [k,limpar(v)]));\n}\nreturn [{json:{statusCode:json.statusCode,body:limpar(json.body)}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Entrada autenticada": {
+      "main": [
+        [
+          {
+            "node": "Validar operação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar operação": {
+      "main": [
+        [
+          {
+            "node": "Executar na Evolution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Executar na Evolution": {
+      "main": [
+        [
+          {
+            "node": "Remover credenciais do payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remover credenciais do payload": {
+      "main": [
+        [
+          {
+            "node": "Retornar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}

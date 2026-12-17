@@ -1,3 +1,4 @@
+import { credencialTransporteEvolution, fetchEvolution } from '@/lib/whatsapp/transporteEvolution';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/integrations/supabase/server';
 import { registrarLog } from '@/lib/logger';
@@ -139,7 +140,7 @@ export async function POST(request: Request) {
       // 5. Notificar no WhatsApp se houver destino registrado
       if (destinoWhatsApp) {
         const evolutionUrl = (process.env.EVOLUTION_API_URL || 'http://13.140.36.50:8080').trim().replace(/\/+$/, '');
-        const apiKey = (process.env.EVOLUTION_API_KEY || '806DF49FA0E9-4088-B016-1CB736FAF449').trim();
+        const apiKey = credencialTransporteEvolution();
         const isGroup = destinoWhatsApp.endsWith('@g.us');
         const cleanDestination = isGroup ? destinoWhatsApp : destinoWhatsApp.replace(/\D/g, '');
 
@@ -152,7 +153,7 @@ export async function POST(request: Request) {
             `✅ O sistema está 100% liberado e ativo. Boas vendas! 🚀`;
 
           try {
-            await fetch(`${evolutionUrl}/message/sendText/${instanciaWhatsApp || 'lucasimports'}`, {
+            await fetchEvolution(`${evolutionUrl}/message/sendText/${instanciaWhatsApp || 'lucasimports'}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', apikey: apiKey },
               body: JSON.stringify({ number: cleanDestination, text: msgAprovado })

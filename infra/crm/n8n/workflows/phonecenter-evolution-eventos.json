@@ -1,0 +1,137 @@
+{
+  "name": "Phone Center | Entrada de eventos Evolution",
+  "nodes": [
+    {
+      "id": "36fa9796-78c6-4f3c-8b8e-53ca893910a3",
+      "name": "Entrada autenticada",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "phonecenter-evolution-eventos",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Phone Center - eventos Evolution"
+        }
+      }
+    },
+    {
+      "id": "2aa087ab-19d5-49a7-b961-a232692b5889",
+      "name": "Entregar ao painel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        230,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://app.phonecenter.tech/api/webhook/evolution",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 55000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Phone Center - entrega de eventos"
+        }
+      }
+    },
+    {
+      "id": "d963db42-ae0d-4a82-ab69-424df800486a",
+      "name": "Retornar resultado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body ?? {} }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode ?? 502 }}"
+        }
+      }
+    },
+    {
+      "name": "Remover credenciais do payload",
+      "id": "8d0ffb7a-2aff-4e23-a1a5-540ea5fa6016",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        120,
+        130
+      ],
+      "parameters": {
+        "jsCode": "const body = { ...$input.first().json.body };\nfor (const k of Object.keys(body)) if (/^(apikey|api_key|token|secret)$/i.test(k)) delete body[k];\nreturn [{ json: { body } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Entrada autenticada": {
+      "main": [
+        [
+          {
+            "node": "Remover credenciais do payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Entregar ao painel": {
+      "main": [
+        [
+          {
+            "node": "Retornar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remover credenciais do payload": {
+      "main": [
+        [
+          {
+            "node": "Entregar ao painel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}

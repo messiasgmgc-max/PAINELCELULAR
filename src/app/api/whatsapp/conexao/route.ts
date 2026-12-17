@@ -1,3 +1,4 @@
+import { credencialTransporteEvolution, fetchEvolution } from '@/lib/whatsapp/transporteEvolution';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/integrations/supabase/server';
 import { exigirAcesso } from '@/lib/auth/servidor';
@@ -29,13 +30,13 @@ export const dynamic = 'force-dynamic';
 function evolution() {
   return {
     url: getCleanEvolutionUrl(),
-    apiKey: (process.env.EVOLUTION_API_KEY || '').trim(),
+    apiKey: credencialTransporteEvolution(),
   };
 }
 
 async function chamarEvolution(caminho: string, init: RequestInit = {}) {
   const { url, apiKey } = evolution();
-  const res = await fetch(`${url}${caminho}`, {
+  const res = await fetchEvolution(`${url}${caminho}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', apikey: apiKey, ...(init.headers || {}) },
     cache: 'no-store',
@@ -121,7 +122,8 @@ export async function POST(request: Request) {
 
   try {
     const base = (process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin).trim();
-    const webhook = urlWebhookLoja(base, process.env.EVOLUTION_WEBHOOK_SECRET);
+    const eventosN8n = process.env.N8N_EVOLUTION_EVENTOS_URL?.trim();
+    const webhook = eventosN8n || urlWebhookLoja(base, process.env.EVOLUTION_WEBHOOK_SECRET);
 
     const estado = await lerEstado(instancia);
     if (estado.status === 'connected') {
@@ -131,12 +133,16 @@ export async function POST(request: Request) {
 
     let qr: string | null = null;
     if (!estado.existe) {
+      const criacao = corpoCriacaoV2(instancia, webhook);
+      const corpo = eventosN8n
+        ? { ...criacao, webhook: { ...criacao.webhook, headers: { 'x-webhook-token': process.env.EVOLUTION_WEBHOOK_SECRET?.trim() } } }
+        : criacao;
       let criada = await chamarEvolution('/instance/create', {
         method: 'POST',
-        body: JSON.stringify(corpoCriacaoV2(instancia, webhook)),
+        body: JSON.stringify(corpo),
       });
       // Evolution v1 recusa o formato da v2: tenta o formato antigo.
-      if (!criada.ok && criada.status === 400 && !ehInstanciaJaExistente(criada.status, criada.corpo)) {
+      if (!eventosN8n && !criada.ok && criada.status === 400 && !ehInstanciaJaExistente(criada.status, criada.corpo)) {
         criada = await chamarEvolution('/instance/create', {
           method: 'POST',
           body: JSON.stringify(corpoCriacaoV1(instancia, webhook)),

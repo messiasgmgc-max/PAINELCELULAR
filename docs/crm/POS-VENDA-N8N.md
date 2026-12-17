@@ -20,3 +20,11 @@ O fluxo trabalha com o link enviado pelo botão da venda, guarda até 12 turnos 
 Importe também `phonecenter-consulta-estoque.json` e use as mesmas credenciais. Ative **Consultas inteligentes no grupo de estoque** por loja. O painel exige vínculo do grupo e número autorizado no cadastro da mesma loja. O n8n interpreta modelo, capacidade, condição, faixa de preço e bateria. O Phone Center executa a ferramenta de leitura `consultar_estoque` compartilhada com o MCP e monta a resposta a partir do estoque real. O n8n não recebe credencial do ERP, dados de clientes nem pode escolher a loja ou executar ferramentas de escrita.
 
 Perguntas como “Tem algum telefone?” e “Tem iPhone 15 Pro Max com bateria acima de 90%?” entram nesse caminho. As conversas de clientes no privado seguem o fluxo de pós-venda e não consultam estoque interno.
+
+## Transporte da Evolution pelo n8n
+
+Os workflows `phonecenter-evolution-operacao.json` e `phonecenter-evolution-eventos.json` transportam chamadas e eventos. O painel usa `N8N_EVOLUTION_URL` e `N8N_EVOLUTION_TOKEN` para as operações. Configure `N8N_EVOLUTION_EVENTOS_URL` no painel para criar novas instâncias com o webhook do n8n, usando o mesmo cabeçalho de entrada autenticado. Os workflows são importados sem valores de credenciais.
+
+A ponte de saída aceita somente operações e métodos previstos, com destino fixo. A entrada encaminha para o webhook autenticado do painel. Nenhum workflow grava o corpo dos eventos no histórico de execuções. Os comandos de venda e estoque continuam sujeitos às permissões, transações e regras de idempotência do painel.
+
+Para migrar uma instância existente, preserve a configuração do webhook atual, publique primeiro o painel, valide uma leitura sem efeitos colaterais pela ponte e só então redirecione o webhook da instância ao n8n. Para reverter, restaure o webhook anterior. A variável de saída permite reverter separadamente o transporte do painel pelo Coolify.
