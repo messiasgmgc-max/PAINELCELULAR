@@ -1,3 +1,4 @@
+import { registrarLinkPosVenda } from '@/lib/whatsapp/atendimentoPosVenda';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/integrations/supabase/server';
 import { lojaEfetiva } from '@/lib/auth/acesso';
@@ -99,6 +100,8 @@ export async function POST(request: Request) {
         { status: 502 }
       );
     }
+
+    await registrarLinkPosVenda(lojaId, telefoneDestino, vendaId).catch(console.warn);
 
     return NextResponse.json({
       ok: true,

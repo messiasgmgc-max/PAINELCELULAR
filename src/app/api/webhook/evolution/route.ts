@@ -1,3 +1,4 @@
+import { tratarPosVenda } from '@/lib/whatsapp/atendimentoPosVenda';
 import { ajudaGrupo, lerConfig, numeroParticipante, respostaConfig } from '@/lib/whatsapp/configGrupo';
 import { grupoDaLoja, vinculoGrupo } from '@/lib/whatsapp/gruposLoja';
 import { NextResponse, after } from 'next/server';
@@ -4538,6 +4539,14 @@ export async function POST(request: Request) {
     if (jaProcessada) {
       console.log(`♻️ [Idempotência] Mensagem ${chaveIdempotencia} já processada; reentrega ignorada.`);
       return NextResponse.json({ status: 'ok', message: 'Mensagem já processada anteriormente.' }, { status: 200 });
+    }
+
+    if (!isGroup && !key.fromMe && !reactionMessagePreview && key.id && eventName.includes('upsert')) {
+      const destino = escolherJidDeTelefone([key.remoteJidAlt, msgData.remoteJidAlt, remoteJid]);
+      if (await tratarPosVenda(lojaId, destino, textoPreviewFromMe,
+        resposta => despacharMensagemWhatsApp(instanceName, remoteJid, resposta))) {
+        return NextResponse.json({ status: 'ok', message: 'Conversa de pós-venda tratada.' });
+      }
     }
 
     const botSenderPhone = String(payload.sender || (msgData as any)?.me?.id || '')

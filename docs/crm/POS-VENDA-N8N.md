@@ -1,0 +1,16 @@
+# Pós-venda do WhatsApp com n8n
+
+A Evolution entrega os eventos ao webhook do Phone Center. O painel autentica o evento, resolve a loja, bloqueia duplicatas e seleciona conversas nas quais enviou o link de preenchimento da notinha. O n8n recebe a conversa sanitizada e decide se responde, silencia ou encaminha para atendimento humano. O painel aplica a decisão e faz o envio ao mesmo chat.
+
+## Operação
+
+Em **Configurações → Atendimento no WhatsApp**, ligue as respostas automáticas por loja. A lista mostra conversas das últimas 48 horas com final do WhatsApp e código da venda. **Assumir conversa** pausa a automação para aquele contato. **Retomar automação** libera novas respostas. Pedidos de atendente, reclamações, erro no formulário e questões fora do preenchimento entram em pausa para a equipe.
+
+O fluxo trabalha com o link enviado pelo botão da venda, guarda até 12 turnos por contato e encaminha o contexto sem incluir a ligação da venda, telefone completo ou link do recibo no payload. Textos livres ainda podem conter dados pessoais. O n8n está configurado para evitar guardar execuções. A equipe deve usar o WhatsApp para responder às conversas em pausa.
+
+## Reinstalação
+
+1. Importe `infra/crm/n8n/workflows/phonecenter-pos-venda.json` e associe a credencial do Google Gemini e uma credencial Header Auth de entrada com o cabeçalho `x-phonecenter-token`.
+2. Configure `N8N_POS_VENDA_URL` com o webhook de produção do fluxo e `N8N_POS_VENDA_TOKEN` com o valor da credencial no servidor do Phone Center. Aplique a migração do atendimento antes de publicar a aplicação.
+3. Valide um exemplo por decisão usando conteúdo fictício. Teste sem token, com dúvida sobre preenchimento, com agradecimento e com pedido de atendente. Use um telefone de teste para a validação de ponta a ponta.
+4. Ative primeiro em uma loja. O grupo de estoque e o copiloto de lojistas continuam no webhook do Phone Center.
