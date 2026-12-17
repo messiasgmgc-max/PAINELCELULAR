@@ -22,3 +22,10 @@ build
 dist
 coverage
 .env*
+
+# O build web não usa os fontes dos aplicativos nativos nem a documentação.
+phonecenter-tools
+docs
+infra/backup
+infra/crm/n8n
+*.md

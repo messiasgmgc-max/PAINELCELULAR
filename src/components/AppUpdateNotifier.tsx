@@ -15,12 +15,12 @@ export function AppUpdateNotifier() {
   const [versaoServidor, setVersaoServidor] = useState<string | null>(null);
   const [ignorado, setIgnorado] = useState(false);
 
-  const checarAtualizacao = useCallback(async (forcar = false) => {
+  const checarAtualizacao = useCallback(async () => {
     try {
-      // Se não for forçado, checa no máximo a cada 60 segundos para economizar requisições
+      // Todas as abas compartilham o intervalo mínimo de checagem.
       const agora = Date.now();
       const ultimaChecagem = Number(localStorage.getItem(LAST_CHECK_KEY) || 0);
-      if (!forcar && agora - ultimaChecagem < 60000) {
+      if (agora - ultimaChecagem < 60000) {
         return;
       }
       localStorage.setItem(LAST_CHECK_KEY, String(agora));
@@ -36,7 +36,6 @@ export function AppUpdateNotifier() {
       if (!res.ok) return;
       const data = await res.json();
       const versaoRemota = data?.version;
-      const buildTimeRemoto = data?.buildTime;
 
       if (!versaoRemota) return;
 
@@ -58,23 +57,24 @@ export function AppUpdateNotifier() {
 
   // Checar ao logar ou ao inicializar sessão (atrasado para não competir com o carregamento inicial)
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || !usuario?.id) return;
     const timer = setTimeout(() => {
-      checarAtualizacao(true);
+      void checarAtualizacao();
     }, 2500);
     return () => clearTimeout(timer);
   }, [authReady, usuario?.id, checarAtualizacao]);
 
   // Listener para quando a aba volta a ficar visível
   useEffect(() => {
+    if (!authReady || !usuario?.id) return;
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        checarAtualizacao(false);
+        void checarAtualizacao();
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [checarAtualizacao]);
+  }, [authReady, usuario?.id, checarAtualizacao]);
 
   const aplicarAtualizacao = async () => {
     setAtualizando(true);

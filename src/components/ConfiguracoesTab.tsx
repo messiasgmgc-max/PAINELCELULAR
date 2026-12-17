@@ -1,8 +1,8 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import { TERMO_PADRAO } from '@/lib/recibo/termo';
-import { AtendimentoWhatsapp } from './configuracoes/AtendimentoWhatsapp';
-import { GruposLoja } from './GruposLoja';
 import { checkIsStoreAdmin } from '@/lib/utils';
 import { useEffect, useState } from 'react';
 import { MENSAGEM_RECIBO_PADRAO, VARIAVEIS_RECIBO, lerConfigReciboWhatsapp, salvarConfigReciboWhatsapp } from '@/lib/whatsapp/reciboWhatsapp';
@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Settings, Bell, Eye, Lock, Database, LogOut, X, Palette, User, Plus, Repeat, Copy, ExternalLink, QrCode, Smartphone, Truck, LayoutGrid, ArrowUp, ArrowDown, RotateCcw, Wrench, Package, ShieldCheck, DollarSign, Calendar, ShoppingCart, CheckCheck, Layers, MessageSquare, AlertCircle, Check, Loader2, Mail, FileText, Filter } from 'lucide-react';
+import { Settings, Bell, Eye, Lock, Database, LogOut, X, Palette, User, Plus, Repeat, Copy, ExternalLink, QrCode, Smartphone, Truck, LayoutGrid, ArrowUp, ArrowDown, RotateCcw, Wrench, Package, ShieldCheck, DollarSign, Calendar, ShoppingCart, CheckCheck, Layers, MessageSquare, AlertCircle, Check, Loader2, Mail, FileText, Filter, Search, Store, ChevronDown } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useStoreConfig } from '@/hooks/useStoreConfig';
 import { supabase } from '@/lib/supabaseClient';
@@ -22,11 +22,31 @@ import { useTecnicos } from '@/hooks/useTecnicos';
 import { useMotoboys } from '@/hooks/useMotoboys';
 import { grupoDaAba } from '@/lib/navegacao/grupos';
 import { useTabOrder } from '@/hooks/useTabOrder';
-import { ConfiguracaoFiscalSection } from '@/components/ConfiguracaoFiscalSection';
 import { lerVendedorPadraoBot, salvarVendedorPadraoBot } from '@/lib/whatsapp/vendedorBot';
-import { BackupLojaSection } from '@/components/configuracoes/BackupLojaSection';
-import { WhatsappLojaSection } from '@/components/configuracoes/WhatsappLojaSection';
 import { toast } from 'sonner';
+
+const carregandoSecao = () => <p role="status" className="rounded-xl border border-border p-4 text-sm text-muted-foreground">Carregando opções…</p>;
+const AtendimentoWhatsapp = dynamic(() => import('./configuracoes/AtendimentoWhatsapp').then(m => m.AtendimentoWhatsapp), { loading: carregandoSecao });
+const GruposLoja = dynamic(() => import('./GruposLoja').then(m => m.GruposLoja), { loading: carregandoSecao });
+const ConfiguracaoFiscalSection = dynamic(() => import('./ConfiguracaoFiscalSection').then(m => m.ConfiguracaoFiscalSection), { loading: carregandoSecao });
+const BackupLojaSection = dynamic(() => import('./configuracoes/BackupLojaSection').then(m => m.BackupLojaSection), { loading: carregandoSecao });
+const WhatsappLojaSection = dynamic(() => import('./configuracoes/WhatsappLojaSection').then(m => m.WhatsappLojaSection), { loading: carregandoSecao });
+
+const SECOES_CONFIG = [
+  { id: 'empresa', nome: 'Minha loja', descricao: 'Identidade, dados da empresa, Pix e garantia.', busca: 'logo assinatura cnpj cpf telefone endereco notinha termo a4', Icon: Store },
+  { id: 'vendas', nome: 'Vendas e pós-venda', descricao: 'Modo do PDV Rápido, recibos e link de avaliação de troca.', busca: 'minha area ativação notinha pdf upgrade trade in troca', Icon: ShoppingCart },
+  { id: 'whatsapp', nome: 'WhatsApp e bot', descricao: 'Conexão, grupos, atendimento e vendedor padrão das vendas do bot.', busca: 'evolution qr n8n mcp estoque atacado entradas historico conversa humano automacao', Icon: MessageSquare },
+  { id: 'equipe', nome: 'Equipe e entregas', descricao: 'Colaboradores, acesso ao bot e cadastro de motoboys.', busca: 'responsavel socio whatsapp owner permissao gerente coleta', Icon: User },
+  { id: 'notificacoes', nome: 'Notificações', descricao: 'Canais e eventos que geram avisos.', busca: 'email push lembrete financeiro estoque garantias agendamento', Icon: Bell },
+  { id: 'fiscal', nome: 'Fiscal', descricao: 'Configuração para emissão de NFC-e e NF-e.', busca: 'nfce nfe nota fiscal certificado', Icon: FileText },
+  { id: 'seguranca', nome: 'Segurança', descricao: 'Conta conectada e alteração de senha.', busca: 'login senha conta', Icon: Lock },
+  { id: 'dados', nome: 'Dados e backup', descricao: 'Cópias da loja e exportação de dados.', busca: 'snapshot download csv restaurar', Icon: Database },
+  { id: 'abas', nome: 'Aparência e navegação', descricao: 'Tema do painel e ordem das abas.', busca: 'cor dark claro menu layout', Icon: Palette },
+] as const;
+
+function normalizarBuscaConfig(texto: string) {
+  return texto.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+}
 
 interface Configuracao {
   id: string;
@@ -48,7 +68,7 @@ export function ConfiguracoesTab() {
   const [novoMotoboyTel, setNovoMotoboyTel] = useState('');
   const [novoMotoboyVeiculo, setNovoMotoboyVeiculo] = useState('Moto');
   const [novoMotoboyPlaca, setNovoMotoboyPlaca] = useState('');
-  
+
   const [nomeEmpresa, setNomeEmpresa] = useState('Phone Center');
   const [telefoneEmpresa, setTelefoneEmpresa] = useState('');
   const [enderecoEmpresa, setEnderecoEmpresa] = useState('');
@@ -67,7 +87,7 @@ export function ConfiguracoesTab() {
   const [novoTecnicoEmail, setNovoTecnicoEmail] = useState('');
   const [novoTecnicoCargo, setNovoTecnicoCargo] = useState('vendedor');
   const [salvandoEquipe, setSalvandoEquipe] = useState(false);
-  
+
   // Estados para loja (nome + logo)
   const [nomeLoja, setNomeLoja] = useState('');
   const [subtituloLoja, setSubtituloLoja] = useState('');
@@ -75,14 +95,14 @@ export function ConfiguracoesTab() {
   const [previewLogo, setPreviewLogo] = useState<string | null>(null);
   const [assinaturaLoja, setAssinaturaLoja] = useState<string | null>(null);
   const [previewAssinatura, setPreviewAssinatura] = useState<string | null>(null);
-  
+
   const [notificacoesEmail, setNotificacoesEmail] = useState(true);
   const [notificacoesWhatsapp, setNotificacoesWhatsapp] = useState(false);
   const [notificacoesWebPush, setNotificacoesWebPush] = useState(true);
   const [notificacoesOS, setNotificacoesOS] = useState(true);
   const [notificacoesGarantia, setNotificacoesGarantia] = useState(true);
   const [salvandoNotificacoes, setSalvandoNotificacoes] = useState(false);
-  const [categoriaNotificacaoFiltro, setCategoriaNotificacaoFiltro] = useState<string>('todas');
+  const [categoriaNotificacaoFiltro, setCategoriaNotificacaoFiltro] = useState<string>('vendas');
 
   const [notifDetalhadas, setNotifDetalhadas] = useState({
     // Vendas
@@ -222,11 +242,11 @@ export function ConfiguracoesTab() {
       setSalvandoReciboWhatsapp(false);
     }
   };
-  
+
   const [senhaAtual, setSenhaAtual] = useState('');
   const [novaSenha, setNovaSenha] = useState('');
   const [confirmarSenha, setConfirmarSenha] = useState('');
-  
+
   // Sincroniza os dados do formulário com as configurações reais do Supabase
   useEffect(() => {
     if (config) {
@@ -255,7 +275,7 @@ export function ConfiguracoesTab() {
         alert('Arquivo deve ser menor que 25MB');
         return;
       }
-      
+
       const reader = new FileReader();
       reader.onload = (event) => {
         const base64 = event.target?.result as string;
@@ -395,7 +415,7 @@ export function ConfiguracoesTab() {
     try {
       const { data, error } = await supabase.from('lojas').select('configuracoes').eq('id', usuario.lojaId).maybeSingle();
       if (error) throw error;
-      
+
       const configuracoesAtuais = (data?.configuracoes && typeof data.configuracoes === 'object' && !Array.isArray(data.configuracoes))
         ? (data.configuracoes as Record<string, unknown>)
         : {};
@@ -538,599 +558,70 @@ export function ConfiguracoesTab() {
     }
   };
 
+  const [secaoConfig, setSecaoConfig] = useState<string>('empresa');
+  const [buscaConfig, setBuscaConfig] = useState('');
+
+  const secaoAtual = SECOES_CONFIG.find(secao => secao.id === secaoConfig) ?? SECOES_CONFIG[0];
+  const busca = normalizarBuscaConfig(buscaConfig);
+  const resultados = busca ? SECOES_CONFIG.filter(secao =>
+    busca.split(/\s+/).every(termo => normalizarBuscaConfig([secao.nome, secao.descricao, secao.busca].join(' ')).includes(termo)),
+  ) : [];
+
   return (
-    <div className="panel-shell-narrow space-y-4 sm:space-y-6">
-        {/* Header */}
+    <div className="panel-shell mx-auto max-w-7xl space-y-5 pb-10">
+      <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold">Configurações</h1>
-          <p className="text-sm text-muted-foreground">Gerencie as configurações do sistema</p>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Configurações</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Gerencie a loja, a equipe e as preferências do painel.</p>
         </div>
+        <form className="relative w-full sm:w-80" role="search" onSubmit={e => {
+          e.preventDefault();
+          if (resultados[0]) { setSecaoConfig(resultados[0].id); setBuscaConfig(''); }
+        }}>
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+          <input type="search" aria-label="Buscar nas configurações" placeholder="Buscar configuração…"
+            value={buscaConfig} onChange={e => setBuscaConfig(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Escape') setBuscaConfig(''); }}
+            className="h-10 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
+          {busca && <div className="absolute left-0 right-0 top-full z-30 mt-2 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl">
+            {resultados.length === 0 && <p role="status" className="p-3 text-sm text-muted-foreground">Nenhuma seção encontrada.</p>}
+            {resultados.map(({ id, nome, descricao, Icon }) => <button type="button" key={id}
+              className="flex w-full items-center gap-3 rounded-lg p-2.5 text-left hover:bg-accent focus-visible:bg-accent"
+              onClick={() => { setSecaoConfig(id); setBuscaConfig(''); }}>
+              <Icon className="h-4 w-4 shrink-0 text-blue-500" />
+              <span><span className="block text-sm font-semibold">{nome}</span><span className="block text-xs text-muted-foreground">{descricao}</span></span>
+            </button>)}
+          </div>}
+        </form>
+      </header>
 
-        {/* Tabs */}
-        <Tabs defaultValue="empresa" className="w-full">
-          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 h-auto bg-white/10 dark:bg-white/5 backdrop-blur-xl border border-white/10 p-1.5 rounded-[2rem] mb-6">
-            <TabsTrigger value="empresa" className="text-xs sm:text-sm py-3 rounded-[1.5rem] data-[state=active]:bg-white/30 dark:data-[state=active]:bg-white/10 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:shadow-lg transition-all duration-300">
-              Empresa
-            </TabsTrigger>
-            <TabsTrigger value="fiscal" className="text-xs sm:text-sm py-3 rounded-[1.5rem] data-[state=active]:bg-white/30 dark:data-[state=active]:bg-white/10 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:shadow-lg transition-all duration-300">
-              Fiscal (NFC-e / NF-e)
-            </TabsTrigger>
-            <TabsTrigger value="notificacoes" className="text-xs sm:text-sm py-3 rounded-[1.5rem] data-[state=active]:bg-white/30 dark:data-[state=active]:bg-white/10 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:shadow-lg transition-all duration-300">
-              Notificações
-            </TabsTrigger>
-            <TabsTrigger value="seguranca" className="text-xs sm:text-sm py-3 rounded-[1.5rem] data-[state=active]:bg-white/30 dark:data-[state=active]:bg-white/10 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:shadow-lg transition-all duration-300">
-              Segurança
-            </TabsTrigger>
-            <TabsTrigger value="dados" className="text-xs sm:text-sm py-3 rounded-[1.5rem] data-[state=active]:bg-white/30 dark:data-[state=active]:bg-white/10 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:shadow-lg transition-all duration-300">
-              Dados
-            </TabsTrigger>
-            <TabsTrigger value="abas" className="text-xs sm:text-sm py-3 rounded-[1.5rem] data-[state=active]:bg-white/30 dark:data-[state=active]:bg-white/10 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:shadow-lg transition-all duration-300">
-              Ordem das Abas
-            </TabsTrigger>
+      <Tabs value={secaoConfig} onValueChange={setSecaoConfig} orientation="vertical"
+        className="grid items-start gap-5 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-7">
+        <label className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2 lg:hidden">
+          <span className="shrink-0 text-xs font-medium text-muted-foreground">Seção</span>
+          <select aria-label="Seção de configurações" value={secaoConfig} onChange={e => setSecaoConfig(e.target.value)}
+            className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-2 text-sm font-medium">
+            {SECOES_CONFIG.map(({ id, nome }) => <option key={id} value={id}>{nome}</option>)}
+          </select>
+        </label>
+        <aside className="sticky top-4 hidden min-w-0 rounded-xl border border-border bg-card p-2 lg:block">
+          <TabsList aria-label="Seções de configurações"
+            className="grid h-auto w-full grid-cols-1 gap-1 bg-transparent p-0">
+            {SECOES_CONFIG.map(({ id, nome, Icon }) => <TabsTrigger key={id} value={id}
+              className="min-w-0 justify-start gap-2 whitespace-normal rounded-lg px-2.5 py-2 text-left text-xs font-medium text-muted-foreground data-[state=active]:bg-blue-600/10 data-[state=active]:text-blue-700 data-[state=active]:shadow-none hover:bg-accent dark:data-[state=active]:text-blue-300 sm:text-sm">
+              <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />{nome}
+            </TabsTrigger>)}
           </TabsList>
+        </aside>
 
-          {/* Configurações da Empresa */}
-          <TabsContent value="empresa">
-            <div className="space-y-4 sm:space-y-6">
-
-              {/* Tema e Aparência */}
-              <GlassCard className="border-2 border-blue-200 bg-blue-50/50 dark:bg-blue-950/20 dark:border-blue-800 rounded-3xl">
-                <div className="pb-4 border-b border-white/10 mb-4">
-                  <h3 className="text-base sm:text-lg font-bold text-blue-900 dark:text-blue-300 flex items-center gap-2">
-                    <Palette className="w-5 h-5" /> Aparência e Temas
-                  </h3>
-                  <p className="text-xs sm:text-sm text-blue-700 dark:text-blue-400">
-                    Escolha a paleta de cores principal do sistema. Alterne entre o visual White Clean profissional ou os temas Dark de alta visibilidade.
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                  {[
-                    { id: 'padrao', name: 'Padrão Dark (Azul)', color: '#2563eb' },
-                    { id: 'white-clean', name: 'White Clean (Profissional)', color: '#f8fafc', border: true },
-                    { id: 'black-white', name: 'Black & White', color: '#1f2937' },
-                    { id: 'purple', name: 'Roxo Escuro', color: '#9333ea' },
-                    { id: 'red-black', name: 'Vermelho & Preto', color: '#dc2626' },
-                    { id: 'green-black', name: 'Verde & Preto', color: '#059669' },
-                  ].map(t => (
-                    <button
-                      key={t.id}
-                      onClick={() => setColorTheme(t.id as ColorTheme)}
-                      className={`p-3 sm:p-4 rounded-2xl flex items-center gap-3 border-2 transition-all ${colorTheme === t.id ? 'border-blue-600 bg-white/20 shadow-lg' : 'border-transparent bg-white/5 hover:bg-white/10'}`}
-                    >
-                      <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full shadow-md border border-slate-300 dark:border-white/20 flex-shrink-0" style={{ backgroundColor: t.color }} />
-                      <span className="font-medium text-sm text-left leading-tight">{t.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </GlassCard>
-
-              {/* WhatsApp próprio da loja (QR Code na Evolution) */}
-              <WhatsappLojaSection />
-              {checkIsStoreAdmin(usuario) && <GruposLoja key={usuario?.lojaId} />}
-              {checkIsStoreAdmin(usuario) && <AtendimentoWhatsapp key={usuario?.lojaId} />}
-
-              {/* Vendedor das vendas lançadas pelo bot (src/lib/whatsapp/vendedorBot.ts) */}
-              <GlassCard className="rounded-3xl mt-4 sm:mt-6 p-4 sm:p-6 space-y-3">
-                <div>
-                  <h3 className="text-base sm:text-lg font-bold flex items-center gap-2 text-white">
-                    <MessageSquare className="w-5 h-5 text-emerald-400" /> Vendedor das vendas do bot
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
-                    Quem fica como vendedor nas vendas lançadas pelo WhatsApp. Se o formulário trouxer o nome de um vendedor, o bot procura essa pessoa na equipe e usa ela no lugar do padrão.
-                  </p>
-                </div>
-                <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
-                  <div className="flex-1 space-y-1.5">
-                    <label htmlFor="vendedor-bot-padrao" className="text-xs font-semibold text-slate-300">
-                      Vendedor padrão
-                    </label>
-                    <select
-                      id="vendedor-bot-padrao"
-                      value={vendedorBot}
-                      onChange={(e) => setVendedorBot(e.target.value)}
-                      className="input-glass w-full text-sm"
-                    >
-                      <option value="">Quem enviou a mensagem</option>
-                      {vendedorBot && !tecnicos.some((t) => t.nome.trim() === vendedorBot) && <option value={vendedorBot}>{vendedorBot}</option>}
-                      {tecnicos.map((t) => (
-                        <option key={t.id} value={t.nome.trim()}>
-                          {t.nome}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <Button type="button" size="sm" onClick={salvarVendedorBot} disabled={salvandoVendedorBot} className="font-bold bg-emerald-600 hover:bg-emerald-500">
-                    {salvandoVendedorBot ? 'Salvando…' : 'Salvar vendedor do bot'}
-                  </Button>
-                </div>
-              </GlassCard>
-
-              {/* Gerenciamento de Equipe & Acessos ao Robô WhatsApp */}
-              <GlassCard className="border-2 border-blue-500/30 bg-blue-950/10 dark:bg-blue-950/20 rounded-3xl mt-4 sm:mt-6 p-4 sm:p-6">
-                <div className="pb-4 border-b border-white/10 mb-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <h3 className="text-base sm:text-lg font-bold text-blue-800 dark:text-blue-300 flex items-center gap-2">
-                      <User className="w-5 h-5" /> Equipe & Acessos ao Bot do WhatsApp
-                    </h3>
-                    <Badge className="bg-blue-500/20 text-blue-300 border-blue-500/40 text-xs w-fit">
-                      🤖 Copiloto Inteligente
-                    </Badge>
-                  </div>
-                  <p className="text-xs sm:text-sm text-blue-700 dark:text-blue-400 mt-1">
-                    Cadastre os membros da sua equipe com o <strong>WhatsApp (com DDD)</strong>. O bot identifica automaticamente quem está falando pelo número, permitindo consultas de estoque, vendas e comandos operacionais pelo WhatsApp.
-                  </p>
-                </div>
-                
-                <div className="space-y-4">
-                  {/* Formulário de Cadastro */}
-                  <div id="form-equipe-bot" className={`p-4 rounded-2xl border space-y-3 ${editandoTecnico ? 'bg-amber-500/10 border-amber-500/40' : 'bg-white/5 border-white/10'}`}>
-                    <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                      {editandoTecnico ? `Editando ${novoTecnicoNome || 'colaborador'}` : 'Cadastrar Novo Colaborador / Habilitar Acesso ao Bot'}
-                    </h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                      <div>
-                        <label className="text-xs text-muted-foreground block mb-1 font-medium">Nome *</label>
-                        <input
-                          type="text"
-                          value={novoTecnicoNome}
-                          onChange={(e) => setNovoTecnicoNome(e.target.value)}
-                          placeholder="Ex: Carlos Vendedor"
-                          className="input-glass w-full text-sm"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs text-muted-foreground block mb-1 font-medium">WhatsApp com DDD *</label>
-                        <input
-                          type="text"
-                          value={novoTecnicoWhatsapp}
-                          onChange={(e) => setNovoTecnicoWhatsapp(e.target.value)}
-                          placeholder="Ex: 31 99999-8888"
-                          className="input-glass w-full text-sm"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs text-muted-foreground block mb-1 font-medium">2º WhatsApp (opcional)</label>
-                        <input
-                          type="text"
-                          value={novoTecnicoWhatsapp2}
-                          onChange={(e) => setNovoTecnicoWhatsapp2(e.target.value)}
-                          placeholder="Ex: número da loja"
-                          aria-describedby="dica-segundo-whatsapp"
-                          className="input-glass w-full text-sm"
-                        />
-                        <p id="dica-segundo-whatsapp" className="text-[10px] text-slate-400 mt-1">
-                          Se ele também usa o WhatsApp da loja, ponha aqui.
-                        </p>
-                      </div>
-                      <div>
-                        <label className="text-xs text-muted-foreground block mb-1 font-medium">Função / Cargo</label>
-                        <select
-                          value={novoTecnicoCargo}
-                          onChange={(e) => setNovoTecnicoCargo(e.target.value)}
-                          className="input-glass w-full text-sm bg-slate-900 text-white"
-                        >
-                          <option value="vendedor">Vendedor</option>
-                          <option value="tecnico">Técnico</option>
-                          <option value="gerente">Gerente</option>
-                          <option value="dono">Proprietário / Dono</option>
-                          <option value="motoboy">Motoboy / Entregador</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="text-xs text-muted-foreground block mb-1 font-medium">E-mail (opcional)</label>
-                        <input
-                          type="email"
-                          value={novoTecnicoEmail}
-                          onChange={(e) => setNovoTecnicoEmail(e.target.value)}
-                          placeholder="email@exemplo.com"
-                          className="input-glass w-full text-sm"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end gap-2 pt-2">
-                      {editandoTecnico && (
-                        <Button
-                          variant="ghost"
-                          disabled={salvandoEquipe}
-                          onClick={() => {
-                            setEditandoTecnico(null);
-                            setNovoTecnicoNome('');
-                            setNovoTecnicoWhatsapp('');
-                            setNovoTecnicoWhatsapp2('');
-                            setNovoTecnicoEmail('');
-                            setNovoTecnicoCargo('vendedor');
-                          }}
-                          className="text-xs font-semibold px-4 py-2 text-slate-300"
-                        >
-                          Cancelar
-                        </Button>
-                      )}
-                      <Button
-                        disabled={salvandoEquipe}
-                        onClick={async () => {
-                          if (!novoTecnicoNome.trim()) {
-                            toast.error('Informe o nome do colaborador.');
-                            return;
-                          }
-                          const digits = novoTecnicoWhatsapp.replace(/\D/g, '');
-                          if (!digits || digits.length < 10) {
-                            toast.error('Informe um WhatsApp válido com DDD (ex: 31 99999-8888).');
-                            return;
-                          }
-                          const digits2 = novoTecnicoWhatsapp2.replace(/\D/g, '');
-                          if (digits2 && digits2.length < 10) {
-                            toast.error('O 2º WhatsApp precisa ter DDD (ex: 31 99999-8888).');
-                            return;
-                          }
-
-                          setSalvandoEquipe(true);
-                          try {
-                            const res = await fetch('/api/equipe', {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                id: editandoTecnico?.id,
-                                loja_id: usuario?.lojaId,
-                                nome: novoTecnicoNome.trim(),
-                                telefone: novoTecnicoWhatsapp.trim(),
-                                telefone2: novoTecnicoWhatsapp2.trim(),
-                                email: novoTecnicoEmail.trim() || undefined,
-                                cargo: novoTecnicoCargo,
-                                ativo: editandoTecnico ? editandoTecnico.ativo !== false : true,
-                              }),
-                            });
-                            const data = await res.json();
-                            if (!res.ok || data.error) {
-                              throw new Error(data.error || 'Erro ao cadastrar.');
-                            }
-
-                            toast.success(
-                              editandoTecnico
-                                ? `${novoTecnicoNome.trim()} atualizado. O bot já reconhece ${digits2 ? 'os dois números' : 'o número'}.`
-                                : data.mensagem || 'Colaborador e WhatsApp vinculados com sucesso!'
-                            );
-                            setEditandoTecnico(null);
-                            setNovoTecnicoNome('');
-                            setNovoTecnicoWhatsapp('');
-                            setNovoTecnicoWhatsapp2('');
-                            setNovoTecnicoEmail('');
-                            setNovoTecnicoCargo('vendedor');
-                            fetchTecnicos();
-                          } catch (err: any) {
-                            console.error('Erro ao cadastrar membro da equipe:', err);
-                            toast.error(err.message || 'Erro ao cadastrar.', { duration: 9000 });
-                          } finally {
-                            setSalvandoEquipe(false);
-                          }
-                        }}
-                        className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2"
-                      >
-                        {editandoTecnico ? <Check className="w-4 h-4 mr-1.5" /> : <Plus className="w-4 h-4 mr-1.5" />}
-                        {salvandoEquipe ? 'Salvando...' : editandoTecnico ? 'Salvar alterações' : 'Adicionar & Vincular ao Bot'}
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* Lista de Membros da Equipe */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 mt-4">
-                    {tecnicos?.map((tec: any) => {
-                      const cargoNome = tec.cargo || tec.tipo || 'Colaborador';
-                      const cargoColor = 
-                        ['dono', 'proprietario', 'admin', 'gerente'].includes(cargoNome.toLowerCase())
-                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
-                          : cargoNome.toLowerCase() === 'tecnico'
-                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
-                          : cargoNome.toLowerCase() === 'motoboy'
-                          ? 'bg-purple-500/20 text-purple-300 border-purple-500/30'
-                          : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
-
-                      const phoneDisplay = tec.whatsapp || tec.telefone || 'Sem WhatsApp';
-                      const segundoNumero = String(tec.whatsapp_2 || '').trim();
-
-                      return (
-                        <div
-                          key={tec.id}
-                          className="flex flex-col justify-between bg-white/10 dark:bg-slate-900/60 border border-white/10 p-3.5 rounded-2xl relative group hover:border-blue-500/30 transition-colors"
-                        >
-                          <div className="flex items-start justify-between gap-2 mb-2">
-                            <div>
-                              <span className="font-semibold text-sm text-white block">
-                                {tec.nome}
-                              </span>
-                              <Badge className={`text-[10px] uppercase font-bold mt-1 ${cargoColor}`}>
-                                {cargoNome}
-                              </Badge>
-                            </div>
-                            <div className="flex items-center gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 px-2 text-[11px] text-blue-300 hover:bg-blue-500/20 hover:text-blue-200"
-                              title="Editar nome, números e cargo"
-                              onClick={() => {
-                                setEditandoTecnico({ id: tec.id, ativo: tec.ativo });
-                                setNovoTecnicoNome(tec.nome || '');
-                                setNovoTecnicoWhatsapp(tec.whatsapp || tec.telefone || '');
-                                setNovoTecnicoWhatsapp2(tec.whatsapp_2 || '');
-                                setNovoTecnicoEmail(tec.email || '');
-                                setNovoTecnicoCargo(String(tec.cargo || tec.tipo || 'vendedor').toLowerCase());
-                                document.getElementById('form-equipe-bot')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                              }}
-                            >
-                              Editar
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 text-red-400 hover:bg-red-500/20 hover:text-red-300"
-                              title="Excluir e revogar acesso"
-                              onClick={async () => {
-                                if (window.confirm(`Deseja realmente remover ${tec.nome} e revogar seu acesso no WhatsApp?`)) {
-                                  try {
-                                    const res = await fetch(`/api/equipe?id=${tec.id}&loja_id=${usuario?.lojaId}`, {
-                                      method: 'DELETE',
-                                    });
-                                    const data = await res.json();
-                                    if (!res.ok || data.error) throw new Error(data.error || 'Erro ao excluir');
-                                    toast.success('Colaborador removido e acesso revogado!');
-                                    fetchTecnicos();
-                                  } catch (err: any) {
-                                    toast.error(err.message || 'Erro ao excluir.');
-                                  }
-                                }
-                              }}
-                            >
-                              <X className="w-4 h-4" />
-                            </Button>
-                            </div>
-                          </div>
-
-                          <div className="space-y-1 text-xs text-slate-300 border-t border-white/5 pt-2 mt-1">
-                            <div className="flex items-center gap-1.5 text-emerald-400 font-mono">
-                              <Smartphone className="w-3.5 h-3.5" />
-                              <span>{phoneDisplay}</span>
-                              {phoneDisplay !== 'Sem WhatsApp' && (
-                                <span className="ml-auto text-[10px] text-emerald-300/80 bg-emerald-500/10 px-1.5 py-0.5 rounded">
-                                  ✓ Bot Ativo
-                                </span>
-                              )}
-                            </div>
-                            {segundoNumero && (
-                              <div className="flex items-center gap-1.5 text-emerald-400/90 font-mono">
-                                <Smartphone className="w-3.5 h-3.5" />
-                                <span>{segundoNumero}</span>
-                                <span className="ml-auto text-[10px] text-slate-400 font-sans">2º número</span>
-                              </div>
-                            )}
-                            {tec.email && (
-                              <div className="text-[11px] text-slate-400 truncate">
-                                ✉️ {tec.email}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-
-                    {(!tecnicos || tecnicos.length === 0) && (
-                      <div className="col-span-full text-center py-6 border border-dashed border-white/10 rounded-2xl">
-                        <p className="text-sm text-muted-foreground italic">Nenhum colaborador cadastrado na equipe ainda.</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </GlassCard>
-
-              {/* Link Público da Calculadora de Aparelhos & Trade-In Upgrade */}
-              <GlassCard className="border-2 border-emerald-500/30 bg-emerald-950/10 dark:bg-emerald-950/20 rounded-3xl mt-4 sm:mt-6">
-                <div className="pb-4 border-b border-white/10 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-base sm:text-lg font-bold text-emerald-400 flex items-center gap-2">
-                      <Repeat className="w-5 h-5 text-emerald-400" /> Calculadora de Aparelhos & Trade-In Upgrade (Pública)
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-400">
-                      Link exclusivo da sua loja para clientes avaliarem celulares usados e enviarem propostas diretamente para seu painel.
-                    </p>
-                  </div>
-                  <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-xs font-black uppercase w-fit">
-                    Ativo
-                  </Badge>
-                </div>
-
-                <div className="space-y-4">
-                  <div className="p-3 bg-slate-900/90 border border-slate-800 rounded-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span className="text-xs font-mono text-cyan-300 truncate select-all">
-                        {typeof window !== 'undefined' ? `${window.location.origin}/avaliar/${usuario?.lojaId || 'principal'}` : ''}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          if (typeof window !== 'undefined') {
-                            const url = `${window.location.origin}/avaliar/${usuario?.lojaId || 'principal'}`;
-                            navigator.clipboard.writeText(url);
-                            toast.success('Link público copiado com sucesso!');
-                          }
-                        }}
-                        className="bg-emerald-500 text-slate-950 hover:bg-emerald-400 font-bold text-xs rounded-xl gap-1.5 cursor-pointer"
-                      >
-                        <Copy className="w-3.5 h-3.5" /> Copiar Link
-                      </Button>
-
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          if (typeof window !== 'undefined') {
-                            const url = `${window.location.origin}/avaliar/${usuario?.lojaId || 'principal'}`;
-                            window.open(url, '_blank');
-                          }
-                        }}
-                        className="border-slate-700 text-slate-200 hover:text-white rounded-xl text-xs font-bold gap-1.5 cursor-pointer"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5 text-cyan-400" /> Abrir
-                      </Button>
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-slate-400">
-                    💡 <strong>Dica:</strong> Para gerenciar os preços de compra que sua loja paga em cada iPhone, conferir as propostas recebidas de clientes ou fazer simulações no balcão, acesse a aba <strong>Calculadora Upgrade</strong> no menu lateral.
-                  </p>
-                </div>
-              </GlassCard>
-
-              {/* CARD OFICIAL: EQUIPE DE MOTOBOYS & LINK DE COLETA MOBILE */}
-              <GlassCard className="border-2 border-cyan-500/30 bg-gradient-to-br from-cyan-950/20 via-slate-900/40 to-slate-950/60 rounded-3xl p-6 shadow-xl">
-                <div className="pb-4 border-b border-white/10 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-base sm:text-lg font-bold text-cyan-400 flex items-center gap-2">
-                      <Truck className="w-5 h-5 text-cyan-400" /> Equipe de Motoboys & Link de Coleta em Campo
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-400">
-                      Link mobile exclusivo para seus motoboys realizarem vistorias com 4 fotos, checklist e assinatura do cliente na rua.
-                    </p>
-                  </div>
-                  <Badge className="bg-cyan-500/20 text-cyan-300 border-cyan-500/40 text-xs font-black uppercase w-fit">
-                    {motoboys.length} Motoboy{motoboys.length !== 1 ? 's' : ''}
-                  </Badge>
-                </div>
-
-                <div className="space-y-4">
-                  {/* Link Mobile do Motoboy */}
-                  <div className="p-3 bg-slate-900/90 border border-slate-800 rounded-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <Truck className="w-4 h-4 text-cyan-400 shrink-0" />
-                      <span className="text-xs font-mono text-cyan-300 truncate select-all">
-                        {typeof window !== 'undefined' ? `${window.location.origin}/coleta/${usuario?.lojaId || 'principal'}` : ''}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          if (typeof window !== 'undefined') {
-                            const url = `${window.location.origin}/coleta/${usuario?.lojaId || 'principal'}`;
-                            navigator.clipboard.writeText(url);
-                            toast.success('Link de Coleta copiado para enviar aos motoboys!');
-                          }
-                        }}
-                        className="bg-cyan-500 text-slate-950 hover:bg-cyan-400 font-bold text-xs rounded-xl gap-1.5 cursor-pointer"
-                      >
-                        <Copy className="w-3.5 h-3.5" /> Copiar Link Coleta
-                      </Button>
-
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          if (typeof window !== 'undefined') {
-                            const url = `${window.location.origin}/coleta/${usuario?.lojaId || 'principal'}`;
-                            window.open(url, '_blank');
-                          }
-                        }}
-                        className="border-slate-700 text-slate-200 hover:text-white rounded-xl text-xs font-bold gap-1.5 cursor-pointer"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5 text-cyan-400" /> Abrir no Celular
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* Cadastro Rápido de Motoboy */}
-                  <div className="bg-slate-950/70 p-4 rounded-2xl border border-slate-800/80 space-y-3">
-                    <span className="text-xs font-extrabold text-white block">Cadastrar Novo Motoboy</span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                      <input
-                        type="text"
-                        placeholder="Nome do Motoboy..."
-                        value={novoMotoboyNome}
-                        onChange={(e) => setNovoMotoboyNome(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none"
-                      />
-                      <input
-                        type="text"
-                        placeholder="WhatsApp (ex: 31999999999)..."
-                        value={novoMotoboyTel}
-                        onChange={(e) => setNovoMotoboyTel(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Veículo (ex: Titan 160)..."
-                        value={novoMotoboyVeiculo}
-                        onChange={(e) => setNovoMotoboyVeiculo(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none"
-                      />
-                      <div className="flex gap-1.5">
-                        <input
-                          type="text"
-                          placeholder="Placa..."
-                          value={novoMotoboyPlaca}
-                          onChange={(e) => setNovoMotoboyPlaca(e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none uppercase"
-                        />
-                        <Button
-                          size="sm"
-                          onClick={async () => {
-                            if (!novoMotoboyNome.trim()) {
-                              toast.error('Informe o nome do motoboy.');
-                              return;
-                            }
-                            const ok = await cadastrarMotoboy({
-                              nome: novoMotoboyNome,
-                              telefone: novoMotoboyTel,
-                              veiculo: novoMotoboyVeiculo,
-                              placa: novoMotoboyPlaca,
-                            });
-                            if (ok) {
-                              setNovoMotoboyNome('');
-                              setNovoMotoboyTel('');
-                              setNovoMotoboyPlaca('');
-                            }
-                          }}
-                          className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs px-3 rounded-xl cursor-pointer shrink-0"
-                        >
-                          Salvar
-                        </Button>
-                      </div>
-                    </div>
-
-                    {/* Lista dos Motoboys Atuais */}
-                    <div className="pt-2 border-t border-slate-800/80">
-                      <div className="flex flex-wrap gap-2">
-                        {motoboys.length === 0 ? (
-                          <span className="text-xs text-slate-500">Nenhum motoboy cadastrado na equipe.</span>
-                        ) : (
-                          motoboys.map((m) => (
-                            <div
-                              key={m.id}
-                              className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center gap-2 text-xs"
-                            >
-                              <span className="font-bold text-white">🛵 {m.nome}</span>
-                              <span className="text-slate-400 text-[11px]">{m.veiculo || 'Moto'} {m.placa ? `(${m.placa})` : ''}</span>
-                              <button
-                                type="button"
-                                onClick={() => excluirMotoboy(m.id)}
-                                className="text-red-400 hover:text-red-300 ml-1 font-bold cursor-pointer"
-                              >
-                                ✕
-                              </button>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </GlassCard>
-
+        <div className="min-w-0">
+          <div className="mb-4">
+            <h2 className="text-xl font-semibold tracking-tight">{secaoAtual.nome}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{secaoAtual.descricao}</p>
+          </div>
+          <TabsContent value="empresa" className="mt-0 space-y-4 sm:space-y-5">
               {/* Configurar Logo e Nome da Loja */}
-              <GlassCard className="border-2 border-blue-200 bg-blue-50/50 dark:bg-blue-950/20 dark:border-blue-800 rounded-3xl">
+              <GlassCard className="rounded-xl border border-border">
                 <div className="pb-4 border-b border-white/10 mb-4">
                   <h3 className="text-base sm:text-lg font-bold text-blue-900 dark:text-blue-300">Logo e Nome da Loja</h3>
                   <p className="text-xs sm:text-sm text-blue-700 dark:text-blue-400">
@@ -1162,7 +653,7 @@ export function ConfiguracoesTab() {
                           </div>
                         )}
                       </div>
-                      
+
                       <div className="flex-1">
                         <label className="text-sm font-medium block mb-2">
                           Upload da Logo (500x500)
@@ -1176,7 +667,7 @@ export function ConfiguracoesTab() {
                         <p className="text-xs text-gray-500 mt-2">
                           PNG ou JPG, máximo 25MB
                         </p>
-                        <Button 
+                        <Button
                           onClick={handleSalvarLogoLoja}
                           size="sm"
                           className="mt-2 bg-blue-600 hover:bg-blue-700 h-8"
@@ -1393,8 +884,11 @@ export function ConfiguracoesTab() {
                       </p>
                     </div>
 
-                    {termo && termo.loja === usuario?.lojaId && <div className="space-y-2">
-                      <label htmlFor="termo-a4" className="text-sm font-medium">Termo de venda e garantia · A4</label>
+                    {termo && termo.loja === usuario?.lojaId && <details className="group space-y-3 rounded-xl border border-border p-3">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium">
+                        <span>Termo de venda e garantia · A4</span><ChevronDown className="h-4 w-4 group-open:rotate-180" />
+                      </summary>
+                      <label htmlFor="termo-a4" className="sr-only">Texto do termo de venda e garantia</label>
                       <p className="text-xs text-muted-foreground">Vale para novas vendas desta loja. O prazo da venda aparece acima do texto. Revise com sua assessoria jurídica antes de usar. Se ficar vazio, será usado o modelo padrão.</p>
                       <textarea id="termo-a4" rows={14} maxLength={8000} className="w-full rounded-lg border bg-background p-3 text-sm leading-relaxed"
                         value={termo.texto} onChange={e => setTermo({ ...termo, texto: e.target.value })} />
@@ -1402,9 +896,9 @@ export function ConfiguracoesTab() {
                         <span>{termo.texto.length} / 8000</span>
                         <button type="button" className="underline" onClick={() => setTermo({...termo, texto: TERMO_PADRAO})}>Restaurar modelo padrão</button>
                       </div>
-                    </div>}
+                    </details>}
 
-                    <Button 
+                    <Button
                       onClick={handleSalvarConfiguracoes}
                       className="w-full h-10 sm:h-auto font-bold bg-blue-600 hover:bg-blue-700"
                     >
@@ -1413,9 +907,11 @@ export function ConfiguracoesTab() {
                   </div>
                 </div>
               </GlassCard>
+          </TabsContent>
 
+          <TabsContent value="vendas" className="mt-0 space-y-4 sm:space-y-5">
               {/* Vendas & PDV Rápido da Minha Área */}
-              <GlassCard className="rounded-3xl p-4 sm:p-6 mt-6">
+              <GlassCard className="rounded-xl p-4 sm:p-6">
                 <div className="space-y-4">
                   <div className="pb-3 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
@@ -1499,14 +995,7 @@ export function ConfiguracoesTab() {
                   </div>
                 </div>
               </GlassCard>
-            </div>
-          </TabsContent>
 
-          {/* Notificações — cada bloco é uma seção independente; outras funções (pós-venda,
-              vitrine...) entram como novos componentes aqui dentro. Só fica na tela o que
-              tem efeito real: os antigos switches de e-mail/WhatsApp/OS/garantia só gravavam
-              no console e foram retirados. */}
-          <TabsContent value="notificacoes" className="space-y-6">
             {/* Recibo em PDF no WhatsApp do cliente (src/lib/whatsapp/reciboWhatsapp.ts) */}
             <GlassCard className="rounded-3xl p-4 sm:p-6 space-y-4">
               <div className="pb-3 border-b border-white/10">
@@ -1545,11 +1034,543 @@ export function ConfiguracoesTab() {
               </div>
             </GlassCard>
 
+              {/* Link Público da Calculadora de Aparelhos & Trade-In Upgrade */}
+              <GlassCard className="border-2 border-emerald-500/30 bg-emerald-950/10 dark:bg-emerald-950/20 rounded-xl">
+                <div className="pb-4 border-b border-white/10 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base sm:text-lg font-bold text-emerald-400 flex items-center gap-2">
+                      <Repeat className="w-5 h-5 text-emerald-400" /> Calculadora de Aparelhos & Trade-In Upgrade (Pública)
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-400">
+                      Link exclusivo da sua loja para clientes avaliarem celulares usados e enviarem propostas diretamente para seu painel.
+                    </p>
+                  </div>
+                  <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-xs font-black uppercase w-fit">
+                    Ativo
+                  </Badge>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="p-3 bg-slate-900/90 border border-slate-800 rounded-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span className="text-xs font-mono text-cyan-300 truncate select-all">
+                        {typeof window !== 'undefined' ? `${window.location.origin}/avaliar/${usuario?.lojaId || 'principal'}` : ''}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          if (typeof window !== 'undefined') {
+                            const url = `${window.location.origin}/avaliar/${usuario?.lojaId || 'principal'}`;
+                            navigator.clipboard.writeText(url);
+                            toast.success('Link público copiado com sucesso!');
+                          }
+                        }}
+                        className="bg-emerald-500 text-slate-950 hover:bg-emerald-400 font-bold text-xs rounded-xl gap-1.5 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" /> Copiar Link
+                      </Button>
+
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          if (typeof window !== 'undefined') {
+                            const url = `${window.location.origin}/avaliar/${usuario?.lojaId || 'principal'}`;
+                            window.open(url, '_blank');
+                          }
+                        }}
+                        className="border-slate-700 text-slate-200 hover:text-white rounded-xl text-xs font-bold gap-1.5 cursor-pointer"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-cyan-400" /> Abrir
+                      </Button>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-400">
+                    💡 <strong>Dica:</strong> Para gerenciar os preços de compra que sua loja paga em cada iPhone, conferir as propostas recebidas de clientes ou fazer simulações no balcão, acesse a aba <strong>Calculadora Upgrade</strong> no menu lateral.
+                  </p>
+                </div>
+              </GlassCard>
+          </TabsContent>
+
+          <TabsContent value="whatsapp" className="mt-0 space-y-4 sm:space-y-5">
+              {/* WhatsApp próprio da loja (QR Code na Evolution) */}
+              <WhatsappLojaSection />
+              {checkIsStoreAdmin(usuario) && <GruposLoja key={usuario?.lojaId} />}
+              {checkIsStoreAdmin(usuario) && <AtendimentoWhatsapp key={usuario?.lojaId} />}
+
+              {/* Vendedor das vendas lançadas pelo bot (src/lib/whatsapp/vendedorBot.ts) */}
+              <GlassCard className="rounded-3xl mt-4 sm:mt-6 p-4 sm:p-6 space-y-3">
+                <div>
+                  <h3 className="text-base sm:text-lg font-bold flex items-center gap-2 text-white">
+                    <MessageSquare className="w-5 h-5 text-emerald-400" /> Vendedor das vendas do bot
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                    Quem fica como vendedor nas vendas lançadas pelo WhatsApp. Se o formulário trouxer o nome de um vendedor, o bot procura essa pessoa na equipe e usa ela no lugar do padrão.
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
+                  <div className="flex-1 space-y-1.5">
+                    <label htmlFor="vendedor-bot-padrao" className="text-xs font-semibold text-slate-300">
+                      Vendedor padrão
+                    </label>
+                    <select
+                      id="vendedor-bot-padrao"
+                      value={vendedorBot}
+                      onChange={(e) => setVendedorBot(e.target.value)}
+                      className="input-glass w-full text-sm"
+                    >
+                      <option value="">Quem enviou a mensagem</option>
+                      {vendedorBot && !tecnicos.some((t) => t.nome.trim() === vendedorBot) && <option value={vendedorBot}>{vendedorBot}</option>}
+                      {tecnicos.map((t) => (
+                        <option key={t.id} value={t.nome.trim()}>
+                          {t.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <Button type="button" size="sm" onClick={salvarVendedorBot} disabled={salvandoVendedorBot} className="font-bold bg-emerald-600 hover:bg-emerald-500">
+                    {salvandoVendedorBot ? 'Salvando…' : 'Salvar vendedor do bot'}
+                  </Button>
+                </div>
+              </GlassCard>
+          </TabsContent>
+
+          <TabsContent value="equipe" className="mt-0 space-y-4 sm:space-y-5">
+              {/* Gerenciamento de Equipe & Acessos ao Robô WhatsApp */}
+              <GlassCard className="border-2 border-blue-500/30 bg-blue-950/10 dark:bg-blue-950/20 rounded-xl p-4 sm:p-6">
+                <div className="pb-4 border-b border-white/10 mb-4">
+                  <h3 className="flex items-center gap-2 text-base font-semibold sm:text-lg">
+                    <User className="h-5 w-5 text-blue-500" /> Equipe e acessos ao bot
+                  </h3>
+                  <p className="text-xs sm:text-sm text-blue-700 dark:text-blue-400 mt-1">
+                    Cadastre os membros da sua equipe com o <strong>WhatsApp (com DDD)</strong>. O bot identifica automaticamente quem está falando pelo número, permitindo consultas de estoque, vendas e comandos operacionais pelo WhatsApp.
+                  </p>
+                </div>
+
+                <div className="space-y-4">
+                  {/* Formulário de Cadastro */}
+                  <div id="form-equipe-bot" className={`p-4 rounded-2xl border space-y-3 ${editandoTecnico ? 'bg-amber-500/10 border-amber-500/40' : 'bg-white/5 border-white/10'}`}>
+                    <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+                      {editandoTecnico ? `Editando ${novoTecnicoNome || 'colaborador'}` : 'Cadastrar Novo Colaborador / Habilitar Acesso ao Bot'}
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                      <div>
+                        <label className="text-xs text-muted-foreground block mb-1 font-medium">Nome *</label>
+                        <input
+                          type="text"
+                          value={novoTecnicoNome}
+                          onChange={(e) => setNovoTecnicoNome(e.target.value)}
+                          placeholder="Ex: Carlos Vendedor"
+                          className="input-glass w-full text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground block mb-1 font-medium">WhatsApp com DDD *</label>
+                        <input
+                          type="text"
+                          value={novoTecnicoWhatsapp}
+                          onChange={(e) => setNovoTecnicoWhatsapp(e.target.value)}
+                          placeholder="Ex: 31 99999-8888"
+                          className="input-glass w-full text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground block mb-1 font-medium">2º WhatsApp (opcional)</label>
+                        <input
+                          type="text"
+                          value={novoTecnicoWhatsapp2}
+                          onChange={(e) => setNovoTecnicoWhatsapp2(e.target.value)}
+                          placeholder="Ex: número da loja"
+                          aria-describedby="dica-segundo-whatsapp"
+                          className="input-glass w-full text-sm"
+                        />
+                        <p id="dica-segundo-whatsapp" className="text-[10px] text-slate-400 mt-1">
+                          Se ele também usa o WhatsApp da loja, ponha aqui.
+                        </p>
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground block mb-1 font-medium">Função / Cargo</label>
+                        <select
+                          value={novoTecnicoCargo}
+                          onChange={(e) => setNovoTecnicoCargo(e.target.value)}
+                          className="input-glass w-full text-sm bg-slate-900 text-white"
+                        >
+                          <option value="vendedor">Vendedor</option>
+                          <option value="tecnico">Técnico</option>
+                          <option value="gerente">Gerente</option>
+                          <option value="dono">Proprietário / Dono</option>
+                          <option value="motoboy">Motoboy / Entregador</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground block mb-1 font-medium">E-mail (opcional)</label>
+                        <input
+                          type="email"
+                          value={novoTecnicoEmail}
+                          onChange={(e) => setNovoTecnicoEmail(e.target.value)}
+                          placeholder="email@exemplo.com"
+                          className="input-glass w-full text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-2">
+                      {editandoTecnico && (
+                        <Button
+                          variant="ghost"
+                          disabled={salvandoEquipe}
+                          onClick={() => {
+                            setEditandoTecnico(null);
+                            setNovoTecnicoNome('');
+                            setNovoTecnicoWhatsapp('');
+                            setNovoTecnicoWhatsapp2('');
+                            setNovoTecnicoEmail('');
+                            setNovoTecnicoCargo('vendedor');
+                          }}
+                          className="text-xs font-semibold px-4 py-2 text-slate-300"
+                        >
+                          Cancelar
+                        </Button>
+                      )}
+                      <Button
+                        disabled={salvandoEquipe}
+                        onClick={async () => {
+                          if (!novoTecnicoNome.trim()) {
+                            toast.error('Informe o nome do colaborador.');
+                            return;
+                          }
+                          const digits = novoTecnicoWhatsapp.replace(/\D/g, '');
+                          if (!digits || digits.length < 10) {
+                            toast.error('Informe um WhatsApp válido com DDD (ex: 31 99999-8888).');
+                            return;
+                          }
+                          const digits2 = novoTecnicoWhatsapp2.replace(/\D/g, '');
+                          if (digits2 && digits2.length < 10) {
+                            toast.error('O 2º WhatsApp precisa ter DDD (ex: 31 99999-8888).');
+                            return;
+                          }
+
+                          setSalvandoEquipe(true);
+                          try {
+                            const res = await fetch('/api/equipe', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                id: editandoTecnico?.id,
+                                loja_id: usuario?.lojaId,
+                                nome: novoTecnicoNome.trim(),
+                                telefone: novoTecnicoWhatsapp.trim(),
+                                telefone2: novoTecnicoWhatsapp2.trim(),
+                                email: novoTecnicoEmail.trim() || undefined,
+                                cargo: novoTecnicoCargo,
+                                ativo: editandoTecnico ? editandoTecnico.ativo !== false : true,
+                              }),
+                            });
+                            const data = await res.json();
+                            if (!res.ok || data.error) {
+                              throw new Error(data.error || 'Erro ao cadastrar.');
+                            }
+
+                            toast.success(
+                              editandoTecnico
+                                ? `${novoTecnicoNome.trim()} atualizado. O bot já reconhece ${digits2 ? 'os dois números' : 'o número'}.`
+                                : data.mensagem || 'Colaborador e WhatsApp vinculados com sucesso!'
+                            );
+                            setEditandoTecnico(null);
+                            setNovoTecnicoNome('');
+                            setNovoTecnicoWhatsapp('');
+                            setNovoTecnicoWhatsapp2('');
+                            setNovoTecnicoEmail('');
+                            setNovoTecnicoCargo('vendedor');
+                            fetchTecnicos();
+                          } catch (err: any) {
+                            console.error('Erro ao cadastrar membro da equipe:', err);
+                            toast.error(err.message || 'Erro ao cadastrar.', { duration: 9000 });
+                          } finally {
+                            setSalvandoEquipe(false);
+                          }
+                        }}
+                        className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2"
+                      >
+                        {editandoTecnico ? <Check className="w-4 h-4 mr-1.5" /> : <Plus className="w-4 h-4 mr-1.5" />}
+                        {salvandoEquipe ? 'Salvando...' : editandoTecnico ? 'Salvar alterações' : 'Adicionar & Vincular ao Bot'}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Lista de Membros da Equipe */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 mt-4">
+                    {tecnicos?.map((tec: any) => {
+                      const cargoNome = tec.cargo || tec.tipo || 'Colaborador';
+                      const cargoColor =
+                        ['dono', 'proprietario', 'admin', 'gerente'].includes(cargoNome.toLowerCase())
+                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                          : cargoNome.toLowerCase() === 'tecnico'
+                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
+                          : cargoNome.toLowerCase() === 'motoboy'
+                          ? 'bg-purple-500/20 text-purple-300 border-purple-500/30'
+                          : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
+
+                      const phoneDisplay = tec.whatsapp || tec.telefone || 'Sem WhatsApp';
+                      const segundoNumero = String(tec.whatsapp_2 || '').trim();
+
+                      return (
+                        <div
+                          key={tec.id}
+                          className="flex flex-col justify-between bg-white/10 dark:bg-slate-900/60 border border-white/10 p-3.5 rounded-2xl relative group hover:border-blue-500/30 transition-colors"
+                        >
+                          <div className="flex items-start justify-between gap-2 mb-2">
+                            <div>
+                              <span className="font-semibold text-sm text-white block">
+                                {tec.nome}
+                              </span>
+                              <Badge className={`text-[10px] uppercase font-bold mt-1 ${cargoColor}`}>
+                                {cargoNome}
+                              </Badge>
+                            </div>
+                            <div className="flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-[11px] text-blue-300 hover:bg-blue-500/20 hover:text-blue-200"
+                              title="Editar nome, números e cargo"
+                              onClick={() => {
+                                setEditandoTecnico({ id: tec.id, ativo: tec.ativo });
+                                setNovoTecnicoNome(tec.nome || '');
+                                setNovoTecnicoWhatsapp(tec.whatsapp || tec.telefone || '');
+                                setNovoTecnicoWhatsapp2(tec.whatsapp_2 || '');
+                                setNovoTecnicoEmail(tec.email || '');
+                                setNovoTecnicoCargo(String(tec.cargo || tec.tipo || 'vendedor').toLowerCase());
+                                document.getElementById('form-equipe-bot')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                              }}
+                            >
+                              Editar
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-red-400 hover:bg-red-500/20 hover:text-red-300"
+                              title="Excluir e revogar acesso"
+                              onClick={async () => {
+                                if (window.confirm(`Deseja realmente remover ${tec.nome} e revogar seu acesso no WhatsApp?`)) {
+                                  try {
+                                    const res = await fetch(`/api/equipe?id=${tec.id}&loja_id=${usuario?.lojaId}`, {
+                                      method: 'DELETE',
+                                    });
+                                    const data = await res.json();
+                                    if (!res.ok || data.error) throw new Error(data.error || 'Erro ao excluir');
+                                    toast.success('Colaborador removido e acesso revogado!');
+                                    fetchTecnicos();
+                                  } catch (err: any) {
+                                    toast.error(err.message || 'Erro ao excluir.');
+                                  }
+                                }
+                              }}
+                            >
+                              <X className="w-4 h-4" />
+                            </Button>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1 text-xs text-slate-300 border-t border-white/5 pt-2 mt-1">
+                            <div className="flex items-center gap-1.5 text-emerald-400 font-mono">
+                              <Smartphone className="w-3.5 h-3.5" />
+                              <span>{phoneDisplay}</span>
+                              {phoneDisplay !== 'Sem WhatsApp' && (
+                                <span className="ml-auto text-[10px] text-emerald-300/80 bg-emerald-500/10 px-1.5 py-0.5 rounded">
+                                  ✓ Bot Ativo
+                                </span>
+                              )}
+                            </div>
+                            {segundoNumero && (
+                              <div className="flex items-center gap-1.5 text-emerald-400/90 font-mono">
+                                <Smartphone className="w-3.5 h-3.5" />
+                                <span>{segundoNumero}</span>
+                                <span className="ml-auto text-[10px] text-slate-400 font-sans">2º número</span>
+                              </div>
+                            )}
+                            {tec.email && (
+                              <div className="text-[11px] text-slate-400 truncate">
+                                ✉️ {tec.email}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {(!tecnicos || tecnicos.length === 0) && (
+                      <div className="col-span-full text-center py-6 border border-dashed border-white/10 rounded-2xl">
+                        <p className="text-sm text-muted-foreground italic">Nenhum colaborador cadastrado na equipe ainda.</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </GlassCard>
+
+
+              {/* CARD OFICIAL: EQUIPE DE MOTOBOYS & LINK DE COLETA MOBILE */}
+              <GlassCard className="border-2 border-cyan-500/30 bg-gradient-to-br from-cyan-950/20 via-slate-900/40 to-slate-950/60 rounded-3xl p-6 shadow-xl">
+                <div className="pb-4 border-b border-white/10 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base sm:text-lg font-bold text-cyan-400 flex items-center gap-2">
+                      <Truck className="w-5 h-5 text-cyan-400" /> Equipe de Motoboys & Link de Coleta em Campo
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-400">
+                      Link mobile exclusivo para seus motoboys realizarem vistorias com 4 fotos, checklist e assinatura do cliente na rua.
+                    </p>
+                  </div>
+                  <Badge className="bg-cyan-500/20 text-cyan-300 border-cyan-500/40 text-xs font-black uppercase w-fit">
+                    {motoboys.length} Motoboy{motoboys.length !== 1 ? 's' : ''}
+                  </Badge>
+                </div>
+
+                <div className="space-y-4">
+                  {/* Link Mobile do Motoboy */}
+                  <div className="p-3 bg-slate-900/90 border border-slate-800 rounded-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <Truck className="w-4 h-4 text-cyan-400 shrink-0" />
+                      <span className="text-xs font-mono text-cyan-300 truncate select-all">
+                        {typeof window !== 'undefined' ? `${window.location.origin}/coleta/${usuario?.lojaId || 'principal'}` : ''}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          if (typeof window !== 'undefined') {
+                            const url = `${window.location.origin}/coleta/${usuario?.lojaId || 'principal'}`;
+                            navigator.clipboard.writeText(url);
+                            toast.success('Link de Coleta copiado para enviar aos motoboys!');
+                          }
+                        }}
+                        className="bg-cyan-500 text-slate-950 hover:bg-cyan-400 font-bold text-xs rounded-xl gap-1.5 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" /> Copiar Link Coleta
+                      </Button>
+
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          if (typeof window !== 'undefined') {
+                            const url = `${window.location.origin}/coleta/${usuario?.lojaId || 'principal'}`;
+                            window.open(url, '_blank');
+                          }
+                        }}
+                        className="border-slate-700 text-slate-200 hover:text-white rounded-xl text-xs font-bold gap-1.5 cursor-pointer"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-cyan-400" /> Abrir no Celular
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Cadastro Rápido de Motoboy */}
+                  <div className="bg-slate-950/70 p-4 rounded-2xl border border-slate-800/80 space-y-3">
+                    <span className="text-xs font-extrabold text-white block">Cadastrar Novo Motoboy</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                      <input
+                        type="text"
+                        placeholder="Nome do Motoboy..."
+                        value={novoMotoboyNome}
+                        onChange={(e) => setNovoMotoboyNome(e.target.value)}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none"
+                      />
+                      <input
+                        type="text"
+                        placeholder="WhatsApp (ex: 31999999999)..."
+                        value={novoMotoboyTel}
+                        onChange={(e) => setNovoMotoboyTel(e.target.value)}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Veículo (ex: Titan 160)..."
+                        value={novoMotoboyVeiculo}
+                        onChange={(e) => setNovoMotoboyVeiculo(e.target.value)}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none"
+                      />
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          placeholder="Placa..."
+                          value={novoMotoboyPlaca}
+                          onChange={(e) => setNovoMotoboyPlaca(e.target.value)}
+                          className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none uppercase"
+                        />
+                        <Button
+                          size="sm"
+                          onClick={async () => {
+                            if (!novoMotoboyNome.trim()) {
+                              toast.error('Informe o nome do motoboy.');
+                              return;
+                            }
+                            const ok = await cadastrarMotoboy({
+                              nome: novoMotoboyNome,
+                              telefone: novoMotoboyTel,
+                              veiculo: novoMotoboyVeiculo,
+                              placa: novoMotoboyPlaca,
+                            });
+                            if (ok) {
+                              setNovoMotoboyNome('');
+                              setNovoMotoboyTel('');
+                              setNovoMotoboyPlaca('');
+                            }
+                          }}
+                          className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs px-3 rounded-xl cursor-pointer shrink-0"
+                        >
+                          Salvar
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* Lista dos Motoboys Atuais */}
+                    <div className="pt-2 border-t border-slate-800/80">
+                      <div className="flex flex-wrap gap-2">
+                        {motoboys.length === 0 ? (
+                          <span className="text-xs text-slate-500">Nenhum motoboy cadastrado na equipe.</span>
+                        ) : (
+                          motoboys.map((m) => (
+                            <div
+                              key={m.id}
+                              className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center gap-2 text-xs"
+                            >
+                              <span className="font-bold text-white">🛵 {m.nome}</span>
+                              <span className="text-slate-400 text-[11px]">{m.veiculo || 'Moto'} {m.placa ? `(${m.placa})` : ''}</span>
+                              <button
+                                type="button"
+                                onClick={() => excluirMotoboy(m.id)}
+                                className="text-red-400 hover:text-red-300 ml-1 font-bold cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </GlassCard>
+          </TabsContent>
+
+          {/* Notificações — cada bloco é uma seção independente; outras funções (pós-venda,
+              vitrine...) entram como novos componentes aqui dentro. Só fica na tela o que
+              tem efeito real: os antigos switches de e-mail/WhatsApp/OS/garantia só gravavam
+              no console e foram retirados. */}
+          <TabsContent value="notificacoes" className="mt-0 space-y-4">
+
             <GlassCard className="rounded-3xl p-4 sm:p-6 space-y-6">
               <div className="pb-4 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="text-base sm:text-xl font-bold flex items-center gap-2 text-white">
-                    <Bell className="w-5 h-5 text-blue-400" /> Central de Notificações & Automações
+                    <Bell className="w-5 h-5 text-blue-400" /> Preferências de notificação
                   </h3>
                   <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
                     Defina quais canais usar e exatamente sobre quais eventos do sistema você quer ser notificado por WhatsApp, E-mail ou Pop-ups.
@@ -1625,44 +1646,11 @@ export function ConfiguracoesTab() {
                 </div>
               </div>
 
-              {/* 2. Recibo Automático no WhatsApp do Cliente */}
-              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h4 className="text-sm font-bold text-emerald-400 flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-emerald-400" /> Recibo em PDF no WhatsApp do Cliente (PDV)
-                    </h4>
-                    <p className="text-xs text-slate-300 mt-1">
-                      Ao finalizar qualquer venda no PDV, o sistema gera o recibo em PDF e envia automaticamente para o WhatsApp do cliente cadastrado.
-                    </p>
-                  </div>
-                  <Switch checked={reciboWhatsappAtivo} onCheckedChange={setReciboWhatsappAtivo} />
-                </div>
-
-                <div className="space-y-1.5 pt-1">
-                  <label htmlFor="recibo-whatsapp-mensagem" className="text-xs font-semibold text-slate-300">
-                    Mensagem enviada junto com o arquivo PDF:
-                  </label>
-                  <textarea
-                    id="recibo-whatsapp-mensagem"
-                    rows={3}
-                    maxLength={1000}
-                    value={reciboWhatsappMensagem}
-                    onChange={(e) => setReciboWhatsappMensagem(e.target.value)}
-                    className="input-glass w-full text-xs font-mono resize-y"
-                  />
-                  <p className="text-[11px] text-muted-foreground">Variáveis disponíveis: {VARIAVEIS_RECIBO.join('  ')}</p>
-                </div>
-                <Button type="button" size="sm" onClick={salvarReciboWhatsapp} disabled={salvandoReciboWhatsapp} className="bg-emerald-600 hover:bg-emerald-700 text-xs font-bold">
-                  {salvandoReciboWhatsapp ? 'Salvando…' : 'Salvar Mensagem do Recibo'}
-                </Button>
-              </div>
-
               {/* 3. Submenu de Categorias de Eventos */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h4 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                    <Filter className="w-4 h-4 text-blue-400" /> Filtrar Eventos por Categoria
+                    <Filter className="w-4 h-4 text-blue-400" /> Eventos por categoria
                   </h4>
                 </div>
 
@@ -2040,7 +2028,7 @@ export function ConfiguracoesTab() {
           </TabsContent>
 
           {/* Segurança */}
-          <TabsContent value="seguranca">
+          <TabsContent value="seguranca" className="mt-0 space-y-4">
             <GlassCard className="rounded-3xl">
               <div className="pb-4 border-b border-white/10 mb-4">
                 <h3 className="text-base sm:text-lg font-bold">Segurança</h3>
@@ -2097,14 +2085,14 @@ export function ConfiguracoesTab() {
                     </div>
                   </div>
 
-                  <Button 
+                  <Button
                     onClick={handleAlterarSenha}
                     className="w-full h-10 sm:h-auto"
                   >
                     Alterar Senha
                   </Button>
 
-                  <Button 
+                  <Button
                     onClick={logout}
                     variant="outline"
                     className="w-full h-10 sm:h-auto"
@@ -2117,7 +2105,7 @@ export function ConfiguracoesTab() {
           </TabsContent>
 
           {/* Dados */}
-          <TabsContent value="dados">
+          <TabsContent value="dados" className="mt-0 space-y-4">
             <div className="space-y-4 sm:space-y-6">
               {/* Backup real: GET /api/backup e cópias diárias do Storage */}
               <BackupLojaSection />
@@ -2153,7 +2141,7 @@ export function ConfiguracoesTab() {
                         </label>
                       </div>
                     </div>
-                    <Button 
+                    <Button
                       onClick={handleExportarDados}
                       className="w-full h-10 sm:h-auto"
                     >
@@ -2166,7 +2154,37 @@ export function ConfiguracoesTab() {
           </TabsContent>
 
           {/* Personalização da Ordem das Abas */}
-          <TabsContent value="abas">
+          <TabsContent value="abas" className="space-y-4">
+              {/* Tema e Aparência */}
+              <GlassCard className="rounded-xl border border-border">
+                <div className="pb-4 border-b border-white/10 mb-4">
+                  <h3 className="text-base sm:text-lg font-bold text-blue-900 dark:text-blue-300 flex items-center gap-2">
+                    <Palette className="w-5 h-5" /> Aparência e Temas
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
+                    Escolha o tema do painel.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                  {[
+                    { id: 'padrao', name: 'Padrão Dark (Azul)', color: '#2563eb' },
+                    { id: 'white-clean', name: 'White Clean (Profissional)', color: '#f8fafc', border: true },
+                    { id: 'black-white', name: 'Black & White', color: '#1f2937' },
+                    { id: 'purple', name: 'Roxo Escuro', color: '#9333ea' },
+                    { id: 'red-black', name: 'Vermelho & Preto', color: '#dc2626' },
+                    { id: 'green-black', name: 'Verde & Preto', color: '#059669' },
+                  ].map(t => (
+                    <button
+                      key={t.id}
+                      onClick={() => setColorTheme(t.id as ColorTheme)}
+                      className={`p-3 sm:p-4 rounded-2xl flex items-center gap-3 border-2 transition-all ${colorTheme === t.id ? 'border-blue-600 bg-white/20 shadow-lg' : 'border-transparent bg-white/5 hover:bg-white/10'}`}
+                    >
+                      <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full shadow-md border border-slate-300 dark:border-white/20 flex-shrink-0" style={{ backgroundColor: t.color }} />
+                      <span className="font-medium text-sm text-left leading-tight">{t.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </GlassCard>
             <div className="space-y-4 sm:space-y-6">
               <GlassCard className="rounded-3xl p-4 sm:p-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
@@ -2255,10 +2273,11 @@ export function ConfiguracoesTab() {
           </TabsContent>
 
           {/* Aba Fiscal (NFC-e / NF-e) */}
-          <TabsContent value="fiscal">
+          <TabsContent value="fiscal" className="mt-0 space-y-4">
             <ConfiguracaoFiscalSection lojaId={usuario?.lojaId} />
           </TabsContent>
-        </Tabs>
+        </div>
+      </Tabs>
     </div>
   );
 }
