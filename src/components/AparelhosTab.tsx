@@ -1564,6 +1564,9 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
               align="end"
               className="w-64 bg-slate-900 border border-slate-800 text-slate-100 p-1.5 rounded-2xl shadow-2xl backdrop-blur-xl z-[1000]"
             >
+              <DropdownMenuItem asChild>
+                <a href="/operacao?aba=estoque" className="cursor-pointer">Giro de estoque e histórico por IMEI</a>
+              </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => setShowSaidas(true)}
                 className="flex items-center gap-2.5 p-3 rounded-xl hover:bg-slate-800 focus:bg-slate-800 cursor-pointer text-slate-200"

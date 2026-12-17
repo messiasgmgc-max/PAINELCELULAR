@@ -151,6 +151,7 @@ export function FinanceiroSecoes({
 }) {
   return (
     <>
+      <a href="/operacao" className="inline-flex rounded-lg border px-4 py-2 text-sm font-semibold">Conciliar Pix e cartão</a>
       {fin.migrationPendente ? (
         <GlassCard className="rounded-2xl border border-amber-500/40">
           <div className="flex items-start gap-3">

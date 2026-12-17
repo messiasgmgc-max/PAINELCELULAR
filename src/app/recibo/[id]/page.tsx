@@ -12,6 +12,7 @@ export default function ReciboPublicoPage() {
   const vendaId = params?.id as string;
 
   const [loading, setLoading] = useState(true);
+  const [assistencia, setAssistencia] = useState<{ numeroOS: string; status: string; dataEntrada?: string; prazoEstimado?: string }[]>([]);
   const [venda, setVenda] = useState<any>(null);
   const [loja, setLoja] = useState<any>(null);
   const [cliente, setCliente] = useState<any>(null);
@@ -37,6 +38,7 @@ export default function ReciboPublicoPage() {
         }
 
         setVenda(data.venda);
+        setAssistencia(Array.isArray(data.assistencia) ? data.assistencia : []);
         if (data.loja) setLoja(data.loja);
         if (data.cliente) setCliente(data.cliente);
         if (data.ativacao) setAtivacao(data.ativacao);
@@ -407,6 +409,29 @@ export default function ReciboPublicoPage() {
               </div>
             </div>
           </div>
+
+          <section className="space-y-3 rounded-xl border border-slate-700 p-4 print:hidden">
+            <h2 className="font-bold text-white">Pós-venda da sua compra</h2>
+            <p className="text-sm text-slate-400">Consulte o termo de garantia e acompanhe as ordens de serviço vinculadas a esta compra.</p>
+            {assistencia.length ? <ul className="space-y-2 text-sm">{assistencia.map((os, i) => (
+              <li key={String(os.numeroOS) + i} className="rounded-lg bg-slate-800 p-3">
+                <strong>OS {os.numeroOS}</strong> · {({
+                  aguardando_pecas: 'Aguardando peças', em_andamento: 'Em andamento',
+                  concluido: 'Concluído', aguardando_retirada: 'Aguardando retirada', entregue: 'Entregue',
+                } as Record<string, string>)[os.status] || 'Em atendimento'}
+              </li>
+            ))}</ul> : <p className="text-sm">Nenhuma ordem de serviço vinculada a esta compra.</p>}
+            {(() => {
+              const numero = String(loja?.telefone || loja?.telefoneLoja || '').replace(/\D/g, '');
+              const whatsapp = /^55[0-9]{10,11}$/.test(numero) ? numero : /^[0-9]{10,11}$/.test(numero) ? '55' + numero : '';
+              if (!whatsapp) return null;
+              const codigo = String(venda.id || '').slice(-6).toUpperCase();
+              return <div className="flex flex-wrap gap-4 text-sm">
+                <a className="text-emerald-400 underline" target="_blank" rel="noreferrer" href={'https://wa.me/' + whatsapp + '?text=' + encodeURIComponent('Olá! Preciso de atendimento sobre a compra #' + codigo + '.')}>Falar com a loja</a>
+                <a className="text-emerald-400 underline" target="_blank" rel="noreferrer" href={'https://wa.me/' + whatsapp + '?text=' + encodeURIComponent('Olá! Gostaria de uma proposta de recompra ou troca para o aparelho da compra #' + codigo + '.')}>Pedir proposta de recompra</a>
+              </div>;
+            })()}
+          </section>
 
           {/* Termo de Garantia */}
           <div className="bg-slate-950/40 print:bg-slate-50 p-4 rounded-2xl border border-slate-800 print:border-slate-200 text-xs space-y-2">

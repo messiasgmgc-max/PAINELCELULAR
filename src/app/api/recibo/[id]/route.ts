@@ -1,3 +1,4 @@
+import { vendaCancelada } from '@/lib/vendas/situacao';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/integrations/supabase/server';
 import { extrairAtivacaoDosAnexos } from '@/lib/recibo/ativacaoGarantia';
@@ -72,7 +73,20 @@ export async function GET(
       }
     }
 
-    return NextResponse.json(montarReciboPublico(vendaParaMontar, loja, cliente), { headers: semCache });
+    // O link da compra só acompanha ordens do mesmo cliente e aparelho, na mesma loja.
+    const aparelhos = Array.isArray(venda.itens) ? [...new Set(venda.itens.flatMap((item: { aparelhoId?: unknown } | null) =>
+      typeof item?.aparelhoId === 'string' && idReciboValido(item.aparelhoId) ? [item.aparelhoId] : []
+    ))].slice(0, 100) : [];
+    let assistencia: { numeroOS: unknown; status: unknown; dataEntrada: unknown; prazoEstimado: unknown }[] = [];
+    if (!vendaCancelada(venda) && clienteId && venda.loja_id && aparelhos.length) {
+      const { data, error } = await supabaseAdmin.from('ordens_servico')
+        .select('numeroOS,status,dataEntrada,prazoEstimado')
+        .eq('loja_id', venda.loja_id).eq('clienteId', clienteId).in('aparelhoId', aparelhos)
+        .neq('ativo', false).order('dataEntrada', { ascending: false }).limit(20);
+      if (error) console.warn('[Recibo] Consulta de assistência indisponível.', error.code);
+      else assistencia = data || [];
+    }
+    return NextResponse.json({ ...montarReciboPublico(vendaParaMontar, loja, cliente), assistencia }, { headers: semCache });
   } catch (error) {
     console.error('Erro na API pública de recibo:', error);
     return NextResponse.json({ error: 'Erro ao carregar recibo' }, { status: 500, headers: semCache });
