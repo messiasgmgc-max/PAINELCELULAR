@@ -34,6 +34,11 @@ describe('exportarLoja', () => {
 });
 
 describe('montarCsv', () => {
+  it('trata fórmulas como texto preservando números negativos', () => {
+    const csv = montarCsv([{ nome: '=1+1', saldo: -42, telefone: '+5531999999999' }]);
+    assert.equal(csv, "nome,saldo,telefone\r\n'=1+1,-42,'+5531999999999");
+  });
+
   it('usa todas as colunas, escapa aspas e serializa jsonb', () => {
     const csv = montarCsv([
       { id: '1', nome: 'Ana "Cel"', itens: [{ a: 1 }] },

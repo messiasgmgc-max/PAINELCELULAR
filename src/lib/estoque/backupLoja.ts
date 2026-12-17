@@ -88,7 +88,10 @@ export function montarCsv(linhas: LinhaBackup[]): string {
   const celula = (valor: unknown) => {
     if (valor === null || valor === undefined) return '';
     const texto = typeof valor === 'object' ? JSON.stringify(valor) : String(valor);
-    return /[",;\r\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
+    const seguro = typeof valor === 'string' && /^(?:[\t\r\n]|\s*[=+@-])/.test(texto)
+      ? "'" + texto
+      : texto;
+    return /[",;\r\n]/.test(seguro) ? `"${seguro.replace(/"/g, '""')}"` : seguro;
   };
   return [colunas.map(celula).join(','), ...linhas.map((l) => colunas.map((c) => celula(l[c])).join(','))].join('\r\n');
 }

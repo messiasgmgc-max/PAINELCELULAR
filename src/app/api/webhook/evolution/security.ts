@@ -14,7 +14,7 @@ function obterSegredoWebhook(): string {
 }
 
 export type ResultadoAutenticacao =
-  | { autorizado: true; modo: 'verificado' | 'sem_segredo_configurado' }
+  | { autorizado: true; modo: 'verificado' }
   | { autorizado: false; motivo: string };
 
 /** Comparação em tempo constante, tolerante a tamanhos diferentes. */
@@ -32,18 +32,13 @@ function compararSegredos(recebido: string, esperado: string): boolean {
  * inclusive se passando pelo número do moderador master — e disparar vendas,
  * broadcasts e alterações de preço.
  *
- * Enquanto EVOLUTION_WEBHOOK_SECRET não estiver definido o webhook continua
- * aberto (para não derrubar instalações já em produção), mas registra um alerta
- * a cada requisição. Assim que a variável for definida, passa a recusar.
+ * Rejeita chamadas quando o segredo não está configurado.
  */
 export function autenticarWebhook(request: Request): ResultadoAutenticacao {
   const segredo = obterSegredoWebhook();
   if (!segredo) {
-    console.warn(
-      '🚨 [Segurança] EVOLUTION_WEBHOOK_SECRET não configurado: o webhook está ACEITANDO QUALQUER ORIGEM. ' +
-        'Defina a variável e configure o mesmo valor na Evolution API (header x-webhook-token ou ?token= na URL).'
-    );
-    return { autorizado: true, modo: 'sem_segredo_configurado' };
+    console.error('[Segurança] EVOLUTION_WEBHOOK_SECRET ausente.');
+    return { autorizado: false, motivo: 'Webhook indisponível.' };
   }
 
   const url = new URL(request.url);

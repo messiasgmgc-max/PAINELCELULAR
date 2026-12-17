@@ -45,11 +45,10 @@ describe('Segurança do webhook Evolution', () => {
     assert.equal(r.autorizado, false);
   });
 
-  it('mantém o webhook aberto (com alerta) enquanto o segredo não for configurado', () => {
+  it('recusa chamadas enquanto o segredo não for configurado', () => {
     delete process.env.EVOLUTION_WEBHOOK_SECRET;
     const r = autenticarWebhook(req({}));
-    assert.equal(r.autorizado, true);
-    assert.equal(r.autorizado && r.modo, 'sem_segredo_configurado');
+    assert.equal(r.autorizado, false);
   });
 });
 
