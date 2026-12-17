@@ -1,11 +1,24 @@
-﻿import { NextResponse } from 'next/server';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { NextResponse } from 'next/server';
 
-// Hash ou timestamp do commit atual gerado no build ou dinamicamente
+// Leia em runtime. O standalone já leva .next/BUILD_ID na imagem final.
+export const dynamic = 'force-dynamic';
+
+function idDoBuild() {
+  try {
+    return readFileSync(join(process.cwd(), '.next', 'BUILD_ID'), 'utf8').trim();
+  } catch {
+    return null;
+  }
+}
+
 const CURRENT_VERSION =
   process.env.VERCEL_GIT_COMMIT_SHA ||
   process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
   process.env.GIT_COMMIT_SHA ||
-  'v0.1.55-live';
+  idDoBuild() ||
+  'desenvolvimento';
 
 const BUILD_TIME = new Date().toISOString();
 

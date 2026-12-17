@@ -58,10 +58,11 @@ interface Configuracao {
 }
 
 export function ConfiguracoesTab() {
+  const [secaoConfig, setSecaoConfig] = useState<string>('empresa');
   const { usuario, logout } = useAuth();
   const { config, atualizarNomeLoja, atualizarLogoLoja, atualizarAssinaturaLoja, atualizarDadosEmpresa, removerLogo, removerAssinatura } = useStoreConfig(usuario?.lojaId);
   const { colorTheme, setColorTheme } = useColorTheme();
-  const { motoboys, cadastrarMotoboy, excluirMotoboy } = useMotoboys(usuario?.lojaId);
+  const { motoboys, cadastrarMotoboy, excluirMotoboy } = useMotoboys(usuario?.lojaId, secaoConfig === 'equipe');
   const { tabOrder, allTabs, moveUp, moveDown, resetOrder } = useTabOrder();
 
   const [novoMotoboyNome, setNovoMotoboyNome] = useState('');
@@ -78,7 +79,7 @@ export function ConfiguracoesTab() {
   const [termo, setTermo] = useState<{ loja: string; texto: string } | null>(null);
   const [garantiaDias, setGarantiaDias] = useState(90);
 
-  const { tecnicos, fetchTecnicos } = useTecnicos();
+  const { tecnicos, fetchTecnicos } = useTecnicos(secaoConfig === 'equipe' || secaoConfig === 'whatsapp');
   const [novoTecnicoNome, setNovoTecnicoNome] = useState('');
   const [novoTecnicoWhatsapp, setNovoTecnicoWhatsapp] = useState('');
   // Segundo WhatsApp: o vendedor pode chamar o bot pelo número pessoal ou pelo da loja.
@@ -558,7 +559,6 @@ export function ConfiguracoesTab() {
     }
   };
 
-  const [secaoConfig, setSecaoConfig] = useState<string>('empresa');
   const [buscaConfig, setBuscaConfig] = useState('');
 
   const secaoAtual = SECOES_CONFIG.find(secao => secao.id === secaoConfig) ?? SECOES_CONFIG[0];

@@ -3,7 +3,7 @@ import { Tecnico } from '@/lib/db/types';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from './useAuth';
 
-export function useTecnicos() {
+export function useTecnicos(carregar = true) {
   const { usuario } = useAuth();
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
   const [loading, setLoading] = useState(false);
@@ -146,8 +146,8 @@ export function useTecnicos() {
   }, [resolveLojaId]);
 
   useEffect(() => {
-    fetchTecnicos();
-  }, [fetchTecnicos]);
+    if (carregar) void fetchTecnicos();
+  }, [carregar, fetchTecnicos]);
 
   return {
     tecnicos,

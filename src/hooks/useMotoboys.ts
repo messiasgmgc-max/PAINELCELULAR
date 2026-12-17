@@ -18,7 +18,7 @@ export interface Motoboy {
 
 const LOCAL_STORAGE_MOTOBOYS_KEY = 'painel_motoboys_cache';
 
-export function useMotoboys(lojaId?: string | null) {
+export function useMotoboys(lojaId?: string | null, carregar = true) {
   const [motoboys, setMotoboys] = useState<Motoboy[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -59,8 +59,8 @@ export function useMotoboys(lojaId?: string | null) {
   }, [lojaId]);
 
   useEffect(() => {
-    fetchMotoboys();
-  }, [fetchMotoboys]);
+    if (carregar) void fetchMotoboys();
+  }, [carregar, fetchMotoboys]);
 
   // 3. Cadastrar Motoboy
   const cadastrarMotoboy = async (dados: {
