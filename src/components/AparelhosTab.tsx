@@ -1,6 +1,7 @@
 "use client";
 
-import { checkIsStoreAdmin } from "@/lib/utils";
+import { OperacaoLoja } from "./OperacaoLoja";
+import { checkIsStoreAdmin, checkIsSuperAdmin } from "@/lib/utils";
 import { FilaUpgrades } from "./estoque/FilaUpgrades";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { EdicaoMassaModal } from '@/components/estoque/EdicaoMassaModal';
@@ -114,6 +115,11 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
   const [saidaParaEditar, setSaidaParaEditar] = useState<VendaEditavelData | null>(null);
   const [isMounted, setIsMounted] = useState(false);
   const [showNovoClientePopup, setShowNovoClientePopup] = useState(false);
+  const [consultasEstoque, setConsultasEstoque] = useState<'estoque' | 'imei' | null>(null);
+  useEffect(() => {
+    const op = new URLSearchParams(window.location.search).get('op');
+    if (op === 'estoque' || op === 'imei') setConsultasEstoque(op);
+  }, []);
   const [showSaidas, setShowSaidas] = useState(false);
   const [showSupplierModal, setShowSupplierModal] = useState(false);
   const [showMercadoPhoneModal, setShowMercadoPhoneModal] = useState(false);
@@ -1336,6 +1342,18 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
       {usuario?.lojaId && checkIsStoreAdmin(usuario) && (
         <FilaUpgrades key={usuario.lojaId} loja={usuario.lojaId} atualizar={fetchAparelhos} />
       )}
+      {checkIsStoreAdmin(usuario) && (
+        <div className="space-y-3">
+          <button type="button" aria-expanded={consultasEstoque !== null} aria-controls="estoque-consultas"
+            className="rounded-lg border px-4 py-2 text-sm font-semibold"
+            onClick={() => setConsultasEstoque(atual => atual ? null : 'estoque')}>
+            {consultasEstoque ? 'Recolher consultas' : 'Giro de estoque e histórico por IMEI'}
+          </button>
+          <div id="estoque-consultas" hidden={!consultasEstoque}>
+            {consultasEstoque && <OperacaoLoja inicial={consultasEstoque} compararLojas={checkIsSuperAdmin(usuario)} />}
+          </div>
+        </div>
+      )}
       {/* Cabeçalho limpo e unificado */}
       <div className="flex flex-col gap-3 mb-1">
         <div>
@@ -1564,9 +1582,6 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
               align="end"
               className="w-64 bg-slate-900 border border-slate-800 text-slate-100 p-1.5 rounded-2xl shadow-2xl backdrop-blur-xl z-[1000]"
             >
-              <DropdownMenuItem asChild>
-                <a href="/operacao?aba=estoque" className="cursor-pointer">Giro de estoque e histórico por IMEI</a>
-              </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => setShowSaidas(true)}
                 className="flex items-center gap-2.5 p-3 rounded-xl hover:bg-slate-800 focus:bg-slate-800 cursor-pointer text-slate-200"

@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { OperacaoLoja } from './OperacaoLoja';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
   AlertTriangle,
@@ -149,9 +150,19 @@ export function FinanceiroSecoes({
   /** Aviso embaixo do nome do vendedor em Comissões (ex.: sem ficha). */
   avisoVendedor?: (vendedor: string) => string | null;
 }) {
+  const [conciliacaoAberta, setConciliacaoAberta] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('op') === 'conciliacao') setConciliacaoAberta(true);
+  }, []);
   return (
     <>
-      <a href="/operacao" className="inline-flex rounded-lg border px-4 py-2 text-sm font-semibold">Conciliar Pix e cartão</a>
+      <button type="button" aria-expanded={conciliacaoAberta} aria-controls="financeiro-conciliacao"
+        onClick={() => setConciliacaoAberta(a => !a)} className={BOTAO_SECUNDARIO}>
+        {conciliacaoAberta ? 'Recolher conciliação' : 'Conciliar Pix e cartão'}
+      </button>
+      <div id="financeiro-conciliacao" hidden={!conciliacaoAberta}>
+        {conciliacaoAberta && <OperacaoLoja inicial="pix-cartao" />}
+      </div>
       {fin.migrationPendente ? (
         <GlassCard className="rounded-2xl border border-amber-500/40">
           <div className="flex items-start gap-3">
