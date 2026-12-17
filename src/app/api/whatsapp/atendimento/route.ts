@@ -11,13 +11,13 @@ export async function GET(request: Request) {
   const loja = acesso.usuario.lojaId;
   if (!loja) return resposta({ error: 'Sem loja vinculada.' }, 403);
   const [config, conversas] = await Promise.all([
-    db.from('whatsapp_atendimento_config').select('ativo').eq('loja_id', loja).maybeSingle(),
+    db.from('whatsapp_atendimento_config').select('ativo,consultas_estoque').eq('loja_id', loja).maybeSingle(),
     db.from('whatsapp_atendimento_conversas').select('id,venda_id,final_telefone,pausa,atualizado_em')
       .eq('loja_id', loja).gte('aberto_em', new Date(Date.now() - 48 * 3600000).toISOString())
       .order('atualizado_em', { ascending: false }).limit(50),
   ]);
   if (config.error || conversas.error) return resposta({ error: 'Não foi possível carregar o atendimento.' }, 500);
-  return resposta({ ativo: config.data?.ativo === true, integrado: Boolean(process.env.N8N_POS_VENDA_URL && process.env.N8N_POS_VENDA_TOKEN), conversas: conversas.data });
+  return resposta({ ativo: config.data?.ativo === true, consultasEstoque: config.data?.consultas_estoque === true, integrado: Boolean(process.env.N8N_POS_VENDA_URL && process.env.N8N_POS_VENDA_TOKEN), conversas: conversas.data });
 }
 
 export async function POST(request: Request) {
@@ -26,11 +26,15 @@ export async function POST(request: Request) {
   const loja = acesso.usuario.lojaId;
   if (!loja) return resposta({ error: 'Sem loja vinculada.' }, 403);
   const body = await request.json().catch(() => null);
-  if (typeof body?.ativo === 'boolean' && !body.id) {
-    if (body.ativo && !(process.env.N8N_POS_VENDA_URL && process.env.N8N_POS_VENDA_TOKEN)) {
+  if (!body?.id && (typeof body?.ativo === 'boolean' || typeof body?.consultasEstoque === 'boolean')) {
+    if ((body.ativo === true || body.consultasEstoque === true) && !(process.env.N8N_POS_VENDA_URL && process.env.N8N_POS_VENDA_TOKEN)) {
       return resposta({ error: 'A integração do n8n ainda está indisponível.' }, 409);
     }
-    const { error } = await db.from('whatsapp_atendimento_config').upsert({ loja_id: loja, ativo: body.ativo });
+    const { error } = await db.from('whatsapp_atendimento_config').upsert({
+      loja_id: loja,
+      ...(typeof body.ativo === 'boolean' ? { ativo: body.ativo } : {}),
+      ...(typeof body.consultasEstoque === 'boolean' ? { consultas_estoque: body.consultasEstoque } : {}),
+    });
     return error ? resposta({ error: 'Não foi possível salvar a configuração.' }, 500) : resposta({ ok: true });
   }
   if (typeof body?.id === 'string' && /^[a-f\d-]{36}$/i.test(body.id) && typeof body.pausa === 'boolean') {

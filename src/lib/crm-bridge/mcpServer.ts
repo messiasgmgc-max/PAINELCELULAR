@@ -1,3 +1,4 @@
+import { consultarEstoqueMcp } from './estoqueMcp';
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/integrations/supabase/server';
@@ -92,6 +93,8 @@ export const MCP_TOOLS: McpToolDefinition[] = [
           type: 'number',
           description: 'Preço máximo à vista em reais (BRL).',
         },
+        bateria_min: { type: 'integer', minimum: 1, maximum: 100, description: 'Saúde mínima de bateria em porcentagem.' },
+        bateria_exata: { type: 'integer', minimum: 1, maximum: 100, description: 'Saúde exata de bateria em porcentagem.' },
         limit: {
           type: 'number',
           description: 'Quantidade máxima de itens (padrão 15, máx. 50).',
@@ -863,13 +866,7 @@ async function executarToolMcp(
 ): Promise<unknown> {
   if (toolName === 'consultar_estoque') {
     const limit = Math.min(Math.max(Number(args.limit) || 15, 1), 50);
-    const itens = await buscarEstoqueBridge(loja.id, {
-      q: args.query ? String(args.query) : '',
-      condicao: args.condicao ? String(args.condicao) : undefined,
-      maxPreco: args.max_preco != null ? Number(args.max_preco) : undefined,
-      limit,
-    });
-    const disponiveis = itens.filter((it) => !it.reservado);
+    const disponiveis = await consultarEstoqueMcp(loja.id, args, limit);
     return {
       loja: loja.nome,
       total: disponiveis.length,

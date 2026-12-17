@@ -1,3 +1,4 @@
+import { consultarEstoquePeloN8n, equipeAutorizadaParaConsulta, pareceConsultaEstoque } from '@/lib/whatsapp/consultaEstoqueN8n';
 import { tratarPosVenda } from '@/lib/whatsapp/atendimentoPosVenda';
 import { ajudaGrupo, lerConfig, numeroParticipante, respostaConfig } from '@/lib/whatsapp/configGrupo';
 import { grupoDaLoja, vinculoGrupo } from '@/lib/whatsapp/gruposLoja';
@@ -6200,6 +6201,19 @@ export async function POST(request: Request) {
 
     const lowerText = textContent.toLowerCase().trim();
     const ehComandoExplicito = textContent.trim().startsWith('!');
+    const telefoneDaConsulta = numeroParticipante(participantJid);
+    if (vinculo?.finalidade === 'estoque' && !key.fromMe && !hasDirectImage && !ehComandoExplicito &&
+      pareceConsultaEstoque(textContent, marcacaoBot.foiMarcado)) {
+      if (!telefoneDaConsulta || !['owner', 'staff'].includes(usuarioResolvido.papel)
+        || !await equipeAutorizadaParaConsulta(lojaId, telefoneDaConsulta)) {
+        return NextResponse.json({ status: 'ignored' });
+      }
+      const resposta = await consultarEstoquePeloN8n(lojaId, textContent);
+      if (resposta !== undefined) {
+        if (resposta) await enviarMensagemWhatsApp(instanceName, remoteJid, resposta);
+        return NextResponse.json({ status: 'ok', message: 'Consulta de estoque processada.' });
+      }
+    }
     const ehComandoModo = lowerText.startsWith('!modo');
     const ehComandoProcessarAuto = Boolean(interpretarComandoProcessarAuto(textContent));
     const ehComandoPendenciasGarantia = /^!(?:pendencias|pend[êe]ncias|pendenciasgarantia|garantiaspendentes)\b/i.test(lowerText);

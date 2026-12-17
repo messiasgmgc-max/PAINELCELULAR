@@ -4,11 +4,12 @@ import { supabase } from '@/integrations/supabase/client';
 
 type Atendimento = {
   ativo: boolean;
+  consultasEstoque: boolean;
   integrado: boolean;
   conversas: { id: string; venda_id: string; final_telefone: string; pausa: boolean }[];
 };
 
-async function api(body?: { ativo: boolean } | { id: string; pausa: boolean }) {
+async function api(body?: { ativo: boolean } | { consultasEstoque: boolean } | { id: string; pausa: boolean }) {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   const r = await fetch('/api/whatsapp/atendimento', {
@@ -45,6 +46,11 @@ export function AtendimentoWhatsapp() {
       <input type="checkbox" checked={estado.ativo} disabled={ocupado || !estado.integrado}
         onChange={e => carregar({ ativo: e.target.checked })} />
       Respostas automáticas no pós-venda
+    </label>}
+    {estado && <label className="flex gap-2 text-sm">
+      <input type="checkbox" checked={estado.consultasEstoque} disabled={ocupado || !estado.integrado}
+        onChange={e => carregar({ consultasEstoque: e.target.checked })} />
+      Consultas inteligentes no grupo de estoque
     </label>}
     {estado && !estado.integrado && <p className="text-sm">Integração com n8n indisponível.</p>}
     <button type="button" className="text-sm text-blue-400 underline" disabled={ocupado} onClick={() => carregar()}>Atualizar conversas</button>

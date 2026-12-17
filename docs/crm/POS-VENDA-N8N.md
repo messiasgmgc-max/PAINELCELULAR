@@ -14,3 +14,9 @@ O fluxo trabalha com o link enviado pelo botão da venda, guarda até 12 turnos 
 2. Configure `N8N_POS_VENDA_URL` com o webhook de produção do fluxo e `N8N_POS_VENDA_TOKEN` com o valor da credencial no servidor do Phone Center. Aplique a migração do atendimento antes de publicar a aplicação.
 3. Valide um exemplo por decisão usando conteúdo fictício. Teste sem token, com dúvida sobre preenchimento, com agradecimento e com pedido de atendente. Use um telefone de teste para a validação de ponta a ponta.
 4. Ative primeiro em uma loja. O grupo de estoque e o copiloto de lojistas continuam no webhook do Phone Center.
+
+## Consultas internas de estoque
+
+Importe também `phonecenter-consulta-estoque.json` e use as mesmas credenciais. Ative **Consultas inteligentes no grupo de estoque** por loja. O painel exige vínculo do grupo e número autorizado no cadastro da mesma loja. O n8n interpreta modelo, capacidade, condição, faixa de preço e bateria. O Phone Center executa a ferramenta de leitura `consultar_estoque` compartilhada com o MCP e monta a resposta a partir do estoque real. O n8n não recebe credencial do ERP, dados de clientes nem pode escolher a loja ou executar ferramentas de escrita.
+
+Perguntas como “Tem algum telefone?” e “Tem iPhone 15 Pro Max com bateria acima de 90%?” entram nesse caminho. As conversas de clientes no privado seguem o fluxo de pós-venda e não consultam estoque interno.

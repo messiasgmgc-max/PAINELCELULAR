@@ -1,3 +1,4 @@
+import { buscarTodasPaginas } from '@/lib/supabase/paginar';
 import { supabaseAdmin } from '@/integrations/supabase/server';
 import { filtrarESortearAparelhos } from '@/lib/buscaEstoque';
 import {
@@ -168,25 +169,34 @@ export async function buscarEstoqueBridge(
     categoria?: string;
     condicao?: string;
     maxPreco?: number;
+    bateriaMin?: number;
+    bateriaExata?: number;
+    somenteDisponivel?: boolean;
     limit?: number;
   } = {}
 ): Promise<EstoqueItemBridge[]> {
   const limit = Math.min(Math.max(Number(opts.limit) || 30, 1), 100);
 
-  const { data, error } = await supabaseAdmin
+  const data = await buscarTodasPaginas((de, ate) => supabaseAdmin
     .from('aparelhos')
     .select(
       'id, codigo, marca, modelo, capacidade, cor, condicao, status, saude_bateria, preco, precoAtacado, quantidade, categoria, observacoes, imei, ativo'
     )
     .eq('loja_id', lojaId)
     .eq('ativo', true)
-    .limit(400);
-
-  if (error || !data) {
-    return [];
-  }
+    .order('id')
+    .range(de, ate));
 
   let lista = (data as Record<string, unknown>[]).filter(aparelhoDisponivel);
+  if (opts.somenteDisponivel) lista = lista.filter(a => !a.status || a.status === 'disponivel');
+  if (opts.bateriaMin !== undefined || opts.bateriaExata !== undefined) {
+    lista = lista.filter(a => {
+      const bateria = Number(String(a.saude_bateria ?? '').replace(/%$/, '').trim());
+      return bateria > 0 && bateria <= 100
+        && (opts.bateriaMin === undefined || bateria >= opts.bateriaMin)
+        && (opts.bateriaExata === undefined || bateria === opts.bateriaExata);
+    });
+  }
 
   if (opts.categoria) {
     const cat = opts.categoria.toLowerCase();
