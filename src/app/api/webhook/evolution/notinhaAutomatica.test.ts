@@ -1345,6 +1345,29 @@ test('formatarLinhaSaidaEstoqueVenda formata exatamente EMOJI MODELO GB COR % - 
   assert.equal(linhaSemBateria, '⚫️ iPhone 16 Pro 128GB Preto - 351111222233334 [VENDIDO "Maria"]');
 });
 
+test('uma restauração posterior à baixa permite nova saída no mesmo dia', async () => {
+  const dia = '2026-12-17';
+  const aparelho = { id: '11111111-1111-4111-8111-111111111111', ativo: true, status: 'disponivel' };
+  const lote = '22222222-2222-4222-8222-222222222222';
+  let tipo = 'restauracao';
+  let filtroLote = '';
+  const consulta = {
+    select: () => consulta, eq: () => consulta, in: () => consulta, gte: () => consulta,
+    or: (filtro: string) => { filtroLote = filtro; return consulta; },
+    order: () => consulta,
+    limit: async () => ({ data: [{ tipo, created_at: dia + 'T15:29:00Z' }] }),
+  };
+  const db = {
+    from: (tabela: string) => tabela === 'movimentacoes_estoque'
+      ? consulta
+      : { select: () => ({ in: () => ({ limit: async () => ({ data: [] }) }) }) },
+  } as never;
+  assert.equal(await foiSaidaRegistradaHoje(aparelho, dia, db, 'loja', lote), false);
+  assert.match(filtroLote, new RegExp(lote));
+  tipo = 'baixa';
+  assert.equal(await foiSaidaRegistradaHoje(aparelho, dia, db, 'loja', lote), true);
+});
+
 test('foiSaidaRegistradaHoje distingue aparelho ativo sem saída no dia de aparelho já saído ou notificado', async () => {
   const hoje = obterDataHojeBrasilia();
   const apNoEstoque = {

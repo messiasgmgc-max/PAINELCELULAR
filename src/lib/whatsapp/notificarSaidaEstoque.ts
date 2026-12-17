@@ -128,9 +128,11 @@ export function formatarLinhaSaidaEstoqueVenda(
 function chavesIdempotenciaSaida(
   lojaId: string | null | undefined,
   aparelho: AparelhoNotificacaoSaida,
-  dataHojeBr: string
+  dataHojeBr: string,
+  loteId?: string | null
 ): string[] {
   const loja = lojaId || aparelho.loja_id || 'sem-loja';
+  if (loteId && aparelho.id) return [`saida_estoque_lote:${loja}:${loteId}:${aparelho.id}`];
   const chaves: string[] = [];
   if (aparelho.id) {
     chaves.push(`saida_estoque_dia:${loja}:${aparelho.id}:${dataHojeBr}`);
@@ -161,7 +163,7 @@ export async function foiSaidaRegistradaHoje(
 
   if (!supabase || typeof (supabase as any).from !== 'function') return false;
 
-  const chaves = chavesIdempotenciaSaida(lojaId, aparelho, dataHojeBr);
+  const chaves = chavesIdempotenciaSaida(lojaId, aparelho, dataHojeBr, loteIdIgnorar);
   if (chaves.length > 0) {
     try {
       const { data: cacheRows } = await supabase
@@ -180,23 +182,19 @@ export async function foiSaidaRegistradaHoje(
 
   if (aparelho.id && UUID_REGEX.test(aparelho.id)) {
     try {
-      const { data: movs } = await supabase
+      let consulta = supabase
         .from('movimentacoes_estoque')
         .select('id, tipo, lote_id, created_at')
         .eq('aparelho_id', aparelho.id)
-        .in('tipo', ['saida', 'venda', 'baixa'])
-        .gte('created_at', inicioDoDiaBrasiliaIso(dataHojeBr))
-        .limit(10);
+        .in('tipo', ['saida', 'venda', 'baixa', 'entrada', 'restauracao'])
+        .gte('created_at', inicioDoDiaBrasiliaIso(dataHojeBr));
+      if (lojaId) consulta = consulta.eq('loja_id', lojaId);
+      if (loteIdIgnorar && UUID_REGEX.test(loteIdIgnorar)) consulta = consulta.or(`lote_id.is.null,lote_id.neq.${loteIdIgnorar}`);
 
-      if (Array.isArray(movs) && movs.length > 0) {
-        const outrasMovsHoje = movs.filter((m: any) => {
-          if (loteIdIgnorar && m?.lote_id === loteIdIgnorar) return false;
-          if (m?.created_at && !dataPertenceAoDiaBr(m.created_at, dataHojeBr)) return false;
-          return true;
-        });
-        if (outrasMovsHoje.length > 0) {
-          return true;
-        }
+      const { data: movs } = await consulta.order('created_at', { ascending: false }).limit(1);
+      const anterior = movs?.[0];
+      if (anterior && dataPertenceAoDiaBr(anterior.created_at, dataHojeBr)) {
+        return ['saida', 'venda', 'baixa'].includes(anterior.tipo);
       }
     } catch (err) {
       console.warn('[Saída Estoque] Aviso ao consultar movimentações do dia:', err);
@@ -244,7 +242,7 @@ export async function notificarSaidaVendaGrupoEstoque(
 
   for (const ap of aparelhos) {
     if (!ap) continue;
-    const chavesAp = chavesIdempotenciaSaida(lojaId, ap, dataHojeBr);
+    const chavesAp = chavesIdempotenciaSaida(lojaId, ap, dataHojeBr, loteId);
     if (chavesAp.some((c) => chavesVistasNoLote.has(c))) continue;
 
     const jaRegistrada = await foiSaidaRegistradaHoje(
@@ -277,7 +275,7 @@ export async function notificarSaidaVendaGrupoEstoque(
 
   const agora = Date.now();
   const todasChaves = aparelhosParaNotificar.flatMap((ap) =>
-    chavesIdempotenciaSaida(lojaId, ap, dataHojeBr)
+    chavesIdempotenciaSaida(lojaId, ap, dataHojeBr, loteId)
   );
 
   // Grava a trava diária antes do envio HTTP para evitar race condition em webhooks paralelos
