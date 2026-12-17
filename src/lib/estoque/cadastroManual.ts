@@ -80,7 +80,11 @@ export function validarCadastroManual(
   let imei = textoOuNulo(entrada.imei);
   const imeiMudou = !contexto.editandoId || imei !== textoOuNulo(contexto.imeiOriginal);
 
-  if (imei && imeiMudou) {
+  // Produtos importados podem guardar só o final. Na edição, permita corrigir
+  // esses quatro dígitos, preservando zeros à esquerda.
+  const finalDeImeiNaEdicao = Boolean(contexto.editandoId && imei && /^\d{4}$/.test(imei));
+
+  if (imei && imeiMudou && !finalDeImeiNaEdicao) {
     const leitura = interpretarIdentificador(imei);
     if (leitura.tipo === 'imei' && !leitura.completado) {
       imei = leitura.imei;

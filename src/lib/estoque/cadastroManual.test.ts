@@ -91,6 +91,15 @@ describe('validarCadastroManual', () => {
     );
   });
 
+  it('permite corrigir o final de quatro dígitos na edição, preservando zeros à esquerda', () => {
+    const contexto = { aparelhos: [], editandoId: 'a2', imeiOriginal: '7518' };
+    const corrigido = validarCadastroManual(entrada({ imei: ' 0123 ' }), contexto);
+    assert.ok(corrigido.ok);
+    assert.equal(corrigido.dados.imei, '0123');
+    assert.equal(validarCadastroManual(entrada({ imei: '123' }), contexto).ok, false);
+    assert.equal(validarCadastroManual(entrada({ imei: '0123' }), { aparelhos: [] }).ok, false);
+  });
+
   it('não normaliza nome de perfume nem acessório como se fosse celular', () => {
     const r = validarCadastroManual(
       entrada({ categoria: 'perfume', marca: 'dior', modelo: 'sauvage', capacidade: '100ml', cor: 'Eau de Parfum (EDP)' }),
