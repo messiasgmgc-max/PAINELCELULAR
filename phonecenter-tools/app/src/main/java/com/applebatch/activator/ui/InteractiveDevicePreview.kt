@@ -110,7 +110,7 @@ private data class DeviceVisualProfile(
  */
 private fun resolveDeviceVisualProfile(device: AppleDeviceUiState): DeviceVisualProfile {
     val pt = device.info?.productType.orEmpty()
-    val colorName = com.applebatch.activator.erp.PhoneCenterNormalizer.normalizeColorPt(
+    val colorName = com.applebatch.activator.erp.AppleDeviceColors.identify(
         enclosureColor = device.info?.enclosureColor.orEmpty(),
         deviceColor = device.info?.deviceColor.orEmpty(),
         productType = pt

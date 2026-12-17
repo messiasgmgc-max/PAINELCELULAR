@@ -320,103 +320,6 @@ object PhoneCenterNormalizer {
             .uppercase(Locale.ROOT)
     }
 
-    fun normalizeColorPt(
-        enclosureColor: String,
-        deviceColor: String,
-        productType: String = ""
-    ): String {
-        val raw = enclosureColor.ifBlank { deviceColor }.trim()
-        if (raw.isBlank()) return "Não informada"
-
-        val low = raw.lowercase(Locale.ROOT)
-        val pt = productType.trim()
-
-        // Mapeamento oficial Apple DeviceEnclosureColor (numérico por modelo)
-        // Confirmado via tabela Apple Account CDN: 1=Preto/Meia-Noite, 2=Branco/Estelar,
-        // 3=Dourado, 4=Rosa/Titânio Natural, 5=Vermelho/Titânio Deserto, 6=Vermelho,
-        // 7=Amarelo, 8=Coral, 9=Azul, 17=Roxo, 18=Verde
-        val numericCode = raw.substringAfterLast('-').trim()
-        when (numericCode) {
-            "1" -> return when (pt) {
-                "iPhone16,1", "iPhone16,2", "iPhone17,1", "iPhone17,2" -> "Titânio Preto"
-                "iPhone14,4", "iPhone14,5", "iPhone14,7", "iPhone14,8", "iPhone14,6" -> "Meia-Noite"
-                "iPhone13,3", "iPhone13,4", "iPhone14,2", "iPhone14,3" -> "Grafite"
-                "iPhone15,2", "iPhone15,3" -> "Preto Espacial"
-                else -> "Preto"
-            }
-            "2" -> return when (pt) {
-                "iPhone16,1", "iPhone16,2", "iPhone17,1", "iPhone17,2" -> "Titânio Branco"
-                "iPhone14,4", "iPhone14,5", "iPhone14,7", "iPhone14,8", "iPhone14,6" -> "Estelar"
-                "iPhone13,3", "iPhone13,4", "iPhone14,2", "iPhone14,3", "iPhone15,2", "iPhone15,3" -> "Prateado"
-                else -> "Branco"
-            }
-            "3" -> return "Dourado"
-            "4" -> return when (pt) {
-                "iPhone16,1", "iPhone16,2", "iPhone17,1", "iPhone17,2" -> "Titânio Natural"
-                "iPhone14,4", "iPhone14,5", "iPhone15,4", "iPhone15,5", "iPhone17,3", "iPhone17,4" -> "Rosa"
-                else -> "Ouro Rosa"
-            }
-            "5" -> return when (pt) {
-                "iPhone17,1", "iPhone17,2" -> "Titânio Deserto"
-                else -> "Vermelho"
-            }
-            "6" -> return "Vermelho"
-            "7" -> return "Amarelo"
-            "8" -> return "Coral"
-            "9" -> return when (pt) {
-                "iPhone16,1", "iPhone16,2" -> "Titânio Azul"
-                "iPhone14,2", "iPhone14,3" -> "Azul Sierra"
-                "iPhone13,3", "iPhone13,4" -> "Azul Pacífico"
-                "iPhone17,3", "iPhone17,4" -> "Ultramarino"
-                else -> "Azul"
-            }
-            "17" -> return when (pt) {
-                "iPhone15,2", "iPhone15,3" -> "Roxo Profundo"
-                else -> "Roxo"
-            }
-            "18" -> return when (pt) {
-                "iPhone14,2", "iPhone14,3" -> "Verde Alpino"
-                "iPhone12,3", "iPhone12,5" -> "Verde Meia-Noite"
-                "iPhone17,3", "iPhone17,4" -> "Verde-Acinzentado"
-                else -> "Verde"
-            }
-        }
-
-        return when {
-            low.contains("desert") -> "Titânio Deserto"
-            low.contains("natural") -> "Titânio Natural"
-            low.contains("black titanium") -> "Titânio Preto"
-            low.contains("white titanium") -> "Titânio Branco"
-            low.contains("blue titanium") -> "Titânio Azul"
-            low.contains("midnight") -> "Meia-Noite"
-            low.contains("starlight") -> "Estelar"
-            low.contains("space black") -> "Preto Espacial"
-            low.contains("space gray") || low.contains("space grey") -> "Cinza Espacial"
-            low.contains("graphite") -> "Grafite"
-            low.contains("silver") -> "Prateado"
-            low.contains("gold") -> "Dourado"
-            low.contains("rose gold") -> "Ouro Rosa"
-            low.contains("sierra blue") -> "Azul Sierra"
-            low.contains("pacific blue") -> "Azul Pacífico"
-            low.contains("ultramarine") -> "Ultramarino"
-            low.contains("teal") -> "Verde-Acinzentado"
-            low.contains("blue") || low == "#47ade5" || low == "#2b394a" || low == "#3b4c5e" -> "Azul"
-            low.contains("alpine green") -> "Verde Alpino"
-            low.contains("green") || low == "#a2d7c2" -> "Verde"
-            low.contains("deep purple") -> "Roxo Profundo"
-            low.contains("purple") || low == "#ccc7d7" -> "Roxo"
-            low.contains("pink") || low == "#e5bdb5" -> "Rosa"
-            low.contains("yellow") -> "Amarelo"
-            low.contains("red") -> "Vermelho"
-            low.contains("black") || low == "#1f2020" || low == "#202020" || low == "#1c1c1e" || low == "#302f34" -> "Preto"
-            low.contains("white") || low == "#f5f4f0" || low == "#faf7f2" || low == "#f9f6ef" || low == "#dcdede" -> "Branco"
-            low == "#d4c5b3" -> "Titânio Natural"
-            low == "#535150" || low == "#4c4a48" -> "Grafite"
-            raw.startsWith("#") -> "Cor Apple ($raw)"
-            else -> raw
-        }
-    }
-
     fun normalize(
         device: AppleDeviceUiState,
         battery: DetailedBatteryPayload?,
@@ -484,7 +387,7 @@ object PhoneCenterNormalizer {
             marca = "Apple",
             modelo = device.displayModel,
             capacidade = cap.ifBlank { "N/D" },
-            cor = normalizeColorPt(
+            cor = AppleDeviceColors.forInventory(
                 enclosureColor = info?.enclosureColor.orEmpty(),
                 deviceColor = info?.deviceColor.orEmpty(),
                 productType = info?.productType.orEmpty()
