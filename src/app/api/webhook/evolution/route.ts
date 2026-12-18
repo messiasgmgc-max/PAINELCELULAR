@@ -1,3 +1,4 @@
+import { interpretarCorrecaoContextual } from './correcaoContextual';
 import { credencialTransporteEvolution, fetchEvolution } from '@/lib/whatsapp/transporteEvolution';
 import { auditarN8n } from '@/lib/whatsapp/auditoriaN8n';
 import { consultarEstoquePeloN8n, equipeAutorizadaParaConsulta, pareceConsultaEstoque } from '@/lib/whatsapp/consultaEstoqueN8n';
@@ -6393,6 +6394,25 @@ export async function POST(request: Request) {
       (await temFotoRecenteOuProcessando(supabase, remoteJid, authorPhone))
     );
 
+    const jidsCorrecao = montarJidsPropostaChat({
+      remoteJid, targetDestination, isGroup, authorPhone, senderPhone, ehModeradorMaster,
+    });
+    const mensagemCorrecao = textoPreviewFromMe || textContent;
+    const contextoCorrecao = modoChat !== 'off' && !ehComandoExplicito && !key.fromMe && !hasDirectImage
+      && ['owner', 'staff'].includes(papelUsuario)
+      && !interpretarConfirmacaoTextoNotinha(mensagemCorrecao)
+      && (Boolean(marcacaoBot.quotedStanzaId) || (!isGroup && !detectarFormularioOuPedidoVenda(mensagemCorrecao)))
+      && mensagemCorrecao.length <= 700
+      ? await resolverPropostaAlvoNotinha({ supabase, lojaId, jids: jidsCorrecao, quotedStanzaId: marcacaoBot.quotedStanzaId })
+      : null;
+    const alvoContextual = contextoCorrecao?.status === 'encontrada' && contextoCorrecao.proposta.lojaId === lojaId
+      ? contextoCorrecao.proposta : null;
+    const correcaoContextual = alvoContextual
+      ? await interpretarCorrecaoContextual(mensagemCorrecao, {
+          modelo: alvoContextual.modelo, cor: alvoContextual.cor, capacidade: alvoContextual.capacidade,
+        })
+      : null;
+
     if (modoChat === 'off') {
       // Se estiver desligado, aceita apenas comando de modo para religar ou !processar/!pendencias explícito do dono
       if (!ehComandoModo && !ehComandoProcessarAuto && !ehComandoPendenciasGarantia) {
@@ -6408,7 +6428,7 @@ export async function POST(request: Request) {
       const ehFormularioVenda = Boolean(detectarFormularioOuPedidoVenda(textContent));
       const ehComandoPendentes = /^!\s*(?:pendentes|cancelar\s+todas|limpar\s+pendentes)\b/i.test(lowerText);
       const ehPossivelConfirmacao = Boolean(interpretarConfirmacaoTextoNotinha(textContent));
-      const ehPossivelCorrecao = Boolean(interpretarTextoCorrecaoVenda(textContent));
+      const ehPossivelCorrecao = Boolean(correcaoContextual || interpretarTextoCorrecaoVenda(textContent));
       const ehPossivelImeiCorrecao = Boolean(
         extrairImeiCorrecaoRapida(textContent, Boolean(marcacaoBot.quotedStanzaId))
       );
@@ -6575,7 +6595,7 @@ export async function POST(request: Request) {
           valorEdicaoRapida !== null ||
           temPendenciaFotoGrupo ||
           Boolean(detectarFormularioOuPedidoVenda(textContent)) ||
-          Boolean(interpretarTextoCorrecaoVenda(textContent));
+          Boolean(correcaoContextual || interpretarTextoCorrecaoVenda(textContent));
 
         if (isGroup && !ehOperacaoLoja) {
           return NextResponse.json({ status: 'ok', message: 'Chat configurado em modo padrão: mensagens sem comando ou operação de loja ignoradas em grupo.' }, { status: 200 });
@@ -7238,23 +7258,10 @@ export async function POST(request: Request) {
     // ── 3.3. RESPOSTA DE CORREÇÃO DE DADOS DE NOTINHA PENDENTE ──
     const ehNovaVendaSemReply =
       !marcacaoBot.quotedStanzaId && Boolean(detectarFormularioOuPedidoVenda(textContent));
-    const correcaoDetectada = ehNovaVendaSemReply ? null : interpretarTextoCorrecaoVenda(textContent);
+    const correcaoDetectada = correcaoContextual || (ehNovaVendaSemReply ? null : interpretarTextoCorrecaoVenda(textContent));
     if (correcaoDetectada && lojaId) {
-      const jidsCorrecao = montarJidsPropostaChat({
-        remoteJid,
-        targetDestination,
-        isGroup,
-        authorPhone,
-        senderPhone,
-        ehModeradorMaster,
-      });
-
-      const resolucaoCorrecao = await resolverPropostaAlvoNotinha({
-        supabase,
-        jids: jidsCorrecao,
-        lojaId,
-        quotedStanzaId: marcacaoBot.quotedStanzaId,
-        maxMinutosLegado: 30,
+      const resolucaoCorrecao = contextoCorrecao || await resolverPropostaAlvoNotinha({
+        supabase, jids: jidsCorrecao, lojaId, quotedStanzaId: marcacaoBot.quotedStanzaId, maxMinutosLegado: 30,
       });
 
       if (resolucaoCorrecao.status === 'multiplas') {
@@ -7268,8 +7275,24 @@ export async function POST(request: Request) {
 
       const proposta = resolucaoCorrecao.status === 'encontrada' ? resolucaoCorrecao.proposta : null;
 
-      if (proposta) {
-        if (correcaoDetectada.campo === 'valor') {
+      if (proposta && (!proposta.lojaId || proposta.lojaId === lojaId)) {
+        if (correcaoContextual && ['modelo', 'cor'].includes(correcaoContextual.campo) && (proposta.itens?.length || 0) > 1) {
+          await enviarMensagemWhatsApp(instanceName, targetDestination, 'Essa prévia tem mais de um aparelho. Para evitar alterar o item errado, revise os itens no formulário da venda.');
+          return NextResponse.json({ status: 'warning', message: 'Correção de item ambígua.' });
+        }
+        if (correcaoDetectada.campo === 'email') {
+          proposta.email = correcaoDetectada.valor;
+          if (!proposta.telefone && proposta.clienteNome) {
+            const { data: clientes } = await supabase.from('clientes').select('nome,telefone')
+              .eq('loja_id', lojaId).eq('email', proposta.email!).limit(2);
+            const chaveNome = (nome: string) => nome.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ');
+            if (clientes?.length === 1 && clientes[0].telefone && clientes[0].nome
+              && chaveNome(clientes[0].nome) === chaveNome(proposta.clienteNome)) {
+              proposta.telefone = formatarTelefoneWhatsApp(clientes[0].telefone);
+            }
+          }
+        } else if (correcaoDetectada.campo === 'telefone') proposta.telefone = correcaoDetectada.valor;
+        else if (correcaoDetectada.campo === 'valor') {
           proposta.valorTotal = correcaoDetectada.valor;
           if (Array.isArray(proposta.itens) && proposta.itens.length > 0) {
             const valDiv = Number((proposta.valorTotal / proposta.itens.length).toFixed(2));
@@ -7395,9 +7418,10 @@ export async function POST(request: Request) {
             proposta.statusEstoque = cruzamento.mensagem;
             if (proposta.itens && proposta.itens.length > 0) {
               proposta.itens[0].statusEstoque = cruzamento.mensagem;
+              proposta.itens[0].aparelhoId = undefined;
               if (cruzamento.aparelhoEncontrado?.id) {
                 proposta.itens[0].aparelhoId = cruzamento.aparelhoEncontrado.id;
-                proposta.itens[0].custo = cruzamento.aparelhoEncontrado.custo || undefined;
+                if (!correcaoContextual) proposta.itens[0].custo = cruzamento.aparelhoEncontrado.custo || undefined;
               }
               sincronizarResumoPropostaMultiItens(proposta);
             }
@@ -7415,9 +7439,10 @@ export async function POST(request: Request) {
             proposta.statusEstoque = cruzamento.mensagem;
             if (proposta.itens && proposta.itens.length > 0) {
               proposta.itens[0].statusEstoque = cruzamento.mensagem;
+              proposta.itens[0].aparelhoId = undefined;
               if (cruzamento.aparelhoEncontrado?.id) {
                 proposta.itens[0].aparelhoId = cruzamento.aparelhoEncontrado.id;
-                proposta.itens[0].custo = cruzamento.aparelhoEncontrado.custo || undefined;
+                if (!correcaoContextual) proposta.itens[0].custo = cruzamento.aparelhoEncontrado.custo || undefined;
               }
               sincronizarResumoPropostaMultiItens(proposta);
             }
