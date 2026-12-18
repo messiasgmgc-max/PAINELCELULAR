@@ -1,13 +1,16 @@
 import { auditarN8n } from './auditoriaN8n';
 import { supabaseAdmin as db } from '@/integrations/supabase/server';
 import { consultarEstoqueMcp } from '@/lib/crm-bridge/estoqueMcp';
+import { formatarEstoquePorAntiguidade, pediuEstoquePorAntiguidade } from '@/lib/estoque/antiguidadeWhatsapp';
+import { gerarListaEstoqueWhatsApp } from '@/lib/estoque/listaWhatsapp';
+import { buscarTodasPaginas } from '@/lib/supabase/paginar';
 
 export function pareceConsultaEstoque(texto: string, marcouBot: boolean) {
   const normal = texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
   if (!normal || normal.startsWith('!') || normal.length > 350 || /\[vendido\]|\b(?:cliente|cpf|pagamento)\s*:/.test(normal)) return false;
   const estoque = /\b(iphone|samsung|xiaomi|celular|telefone|aparelho|estoque|bateria|disponivel|\d{2}\s*(?:pro|max|pm))\b/.test(normal);
   const pergunta = /\?|^(?:tem|teria|quanto|qual|quais|quantos|algum|alguma|consulta|confere|mostra|voces tem|a gente tem)\b|\b(?:em estoque|disponivel)\b/.test(normal);
-  return estoque && (marcouBot || pergunta);
+  return pediuEstoquePorAntiguidade(normal) || (estoque && (marcouBot || pergunta));
 }
 
 function numeroCanonico(telefone: string) {
@@ -31,13 +34,22 @@ export async function equipeAutorizadaParaConsulta(loja: string, telefone: strin
   return bate(cadastro.data.dono_whatsapp) || equipe.data.some(p => [p.telefone, p.whatsapp, p.whatsapp_2].some(bate));
 }
 
-export async function consultarEstoquePeloN8n(loja: string, mensagem: string): Promise<string | null | undefined> {
+export async function consultarEstoquePeloN8n(loja: string, mensagem: string, nomeLoja: string): Promise<string | null | undefined> {
   const { data, error } = await db.from('whatsapp_atendimento_config').select('consultas_estoque').eq('loja_id', loja).maybeSingle();
   if (error || data?.consultas_estoque !== true) return undefined;
   const posVenda = process.env.N8N_POS_VENDA_URL;
   const token = process.env.N8N_POS_VENDA_TOKEN;
-  if (!posVenda || !token) return null;
   try {
+    if (pediuEstoquePorAntiguidade(mensagem)) {
+      const aparelhos = await buscarTodasPaginas((de, ate) => db.from('aparelhos')
+        .select('id, modelo, capacidade, cor, condicao, status, ativo, categoria, saude_bateria, dataCadastro')
+        .eq('loja_id', loja)
+        .or('ativo.is.null,ativo.eq.true')
+        .order('id')
+        .range(de, ate));
+      return formatarEstoquePorAntiguidade(aparelhos, nomeLoja);
+    }
+    if (!posVenda || !token) return null;
     const url = new URL('phonecenter-consulta-estoque', posVenda);
     const texto = mensagem.replace(/https?:\/\/\S+|(?:\d[ .()+-]*){7,}/gi, '[ocultado]').slice(0, 350);
     const r = await fetch(url, {
@@ -63,14 +75,16 @@ export async function consultarEstoquePeloN8n(loja: string, mensagem: string): P
     }
     const itens = await consultarEstoqueMcp(loja, filtros, 7, 'aparelho');
     if (!itens.length) return 'Não encontrei aparelhos disponíveis com esses filtros no estoque da loja.';
-    const linhas = itens.slice(0, 6).map(item => {
-      const bateria = Number(String(item.saudeBateria).replace(/%$/, '').trim());
-      const valor = item.preco > 0 ? item.preco.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '';
-      const dados = [item.modelo, item.capacidade, item.cor, item.condicao,
-        bateria > 0 && bateria <= 100 ? 'Bateria ' + bateria + '%' : '', valor];
-      return '• ' + dados.filter(Boolean).map(v => v.replace(/[\r\n]/g, ' ').slice(0, 80)).join(' · ');
-    });
-    return ['Tem estes aparelhos disponíveis:', ...linhas, ...(itens.length > 6 ? ['Há mais opções. Pode me dizer o modelo, capacidade ou faixa de preço?'] : [])].join('\n');
+    const lista = gerarListaEstoqueWhatsApp(itens.slice(0, 6).map(item => ({
+      modelo: item.modelo,
+      capacidade: item.capacidade,
+      cor: item.cor,
+      condicao: item.condicao,
+      saude_bateria: item.saudeBateria,
+      preco: item.preco,
+      quantidade: item.quantidade,
+    })), { nomeLoja, incluirCodigo: false, mostrarQuantidade: false, mostrarPrecoVarejo: true });
+    return itens.length > 6 ? lista + '\n\n_Mostrando 6 opções. Para refinar, informe modelo, capacidade ou faixa de preço._' : lista;
   } catch {
     await auditarN8n(loja, 'estoque', 'falha_n8n');
     return 'Não consegui consultar o estoque agora. Tenta novamente em instantes.';

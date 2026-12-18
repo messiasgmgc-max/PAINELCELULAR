@@ -348,6 +348,7 @@ export function classificarTipoEstoque(a: any): TipoSecaoEstoque {
 
 export interface OpcoesListaEstoque {
   modoAtacado?: boolean;
+  mostrarPrecoVarejo?: boolean;
   nomeLoja?: string;
   /** Inclui IMEI/código no modo atacado (usado em `!estoque completo`). Padrão: false no atacado, true no estoque normal. */
   incluirCodigo?: boolean;
@@ -586,7 +587,11 @@ export function gerarListaEstoqueWhatsApp(
             linhaItem = `${emoji}${detalheItem}${qtdTag}${precoTag}${tagCodigo}${obsExtra}`;
           } else {
             const tagCodigo = incluirCodigo && codigoRotulado ? ` - ${codigoRotulado}` : '';
-            linhaItem = `${emoji}${detalheItem}${qtdTag}${tagCodigo}${obsExtra}`;
+            const preco = Number(a.preco);
+            const precoTag = opcoes.mostrarPrecoVarejo && preco > 0
+              ? ` - *${preco.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}*`
+              : '';
+            linhaItem = `${emoji}${detalheItem}${qtdTag}${tagCodigo}${precoTag}${obsExtra}`;
           }
 
           texto += `${linhaItem}\n`;

@@ -6216,7 +6216,7 @@ export async function POST(request: Request) {
         || !await equipeAutorizadaParaConsulta(lojaId, telefoneDaConsulta)) {
         return NextResponse.json({ status: 'ignored' });
       }
-      const resposta = await consultarEstoquePeloN8n(lojaId, textContent);
+      const resposta = await consultarEstoquePeloN8n(lojaId, textContent, nomeLoja);
       if (resposta !== undefined) {
         if (resposta) {
           const enviado = await enviarMensagemWhatsApp(instanceName, remoteJid, resposta);

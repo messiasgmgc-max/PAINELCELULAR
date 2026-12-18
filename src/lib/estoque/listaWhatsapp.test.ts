@@ -8,6 +8,28 @@ import {
   detectarComandoListaEstoque,
 } from './listaWhatsapp';
 
+import { formatarEstoquePorAntiguidade, pediuEstoquePorAntiguidade } from './antiguidadeWhatsapp';
+
+describe('Antiguidade do estoque no WhatsApp', () => {
+  it('reconhece a pergunta e ordena celulares pela entrada antes de formatar', () => {
+    assert.equal(pediuEstoquePorAntiguidade('Quais telefones estão a mais tempo no estoque?'), true);
+    assert.equal(pediuEstoquePorAntiguidade('Tem iPhone 15 em estoque?'), false);
+    const resposta = formatarEstoquePorAntiguidade([
+      { modelo: 'iPhone 17', cor: 'Azul', dataCadastro: '2026-12-17' },
+      { modelo: 'iPhone 13', cor: 'Preto', dataCadastro: '2026-11-10', saude_bateria: '88' },
+      { modelo: 'iPhone 11', status: 'vendido', dataCadastro: '2026-01-01' },
+      { modelo: 'iPad', dataCadastro: '2026-01-01' },
+      { modelo: 'Galaxy S21' },
+    ], 'Lucas Imports', new Date('2026-12-18T15:00:00Z'));
+    assert.match(resposta, /LUCAS IMPORTS/);
+    assert.match(resposta, /iPhone 13[^\n]*88%[^\n]*\n.*38 dias.*10\/11\/2026/);
+    assert.match(resposta, /iPhone 17[^\n]*\n.*1 dia/);
+    assert.ok(resposta.indexOf('iPhone 13') < resposta.indexOf('iPhone 17'));
+    assert.doesNotMatch(resposta, /iPhone 11|iPad|Galaxy S21/);
+    assert.match(resposta, /Sem data de entrada válida: 1/);
+  });
+});
+
 describe('Lista de estoque para WhatsApp', () => {
   it('observação entre parênteses não fica "(Obs: (...))"', () => {
     assert.equal(observacaoParaLista('Obs: (CAM USADA) | ID: 43364592 | Bateria: 89% | IMEI: 2275'), 'CAM USADA');
