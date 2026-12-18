@@ -60,6 +60,18 @@ describe('formDaVenda', () => {
 });
 
 describe('planejarEdicao', () => {
+  it('preserva os dados da troca ao corrigir outra parte da venda e aceita corrigir o IMEI na notinha', () => {
+    const troca = { ...venda.pagamentos[0], descricao: 'iPhone 12', imei: '1234', bateria: '89%' };
+    const original = { ...venda, pagamentos: [troca, venda.pagamentos[1]] };
+    const form = formDaVenda(original);
+    form.clienteNome = 'Maria Silva';
+    const salvo = planejarEdicao(original, form, 'l1');
+    assert.deepEqual((salvo.venda.pagamentos as unknown[])[0], troca);
+    form.pagamentos[0].imei = '4321';
+    const corrigido = planejarEdicao(original, form, 'l1');
+    assert.deepEqual((corrigido.venda.pagamentos as unknown[])[0], { ...troca, imei: '4321' });
+    assert.ok(corrigido.mudancas.includes('Dados da troca na notinha alterados'));
+  });
   it('troca o aparelho: o antigo volta ao estoque e o novo é baixado', () => {
     const f = formDaVenda(venda);
     f.itens[0] = { id: 'n1', aparelhoId: 'a2', descricao: 'iPhone 14 128GB', imei: '222', quantidade: 1, valorExibir: 5500, valorInterno: 3500, categoria: 'aparelho' };

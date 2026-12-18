@@ -226,7 +226,7 @@ export function EditarVenda({ vendaId, gestor, editarNotinha = false, onFechar, 
     const problema = validarEdicao(form, { crediario });
     if (problema) return void toast.error(problema);
     const valorTroca = valorDaTroca(form.pagamentos);
-    const trocaNova = temTroca && !troca.id && Boolean(troca.modelo.trim()) && troca.entrarNoEstoque;
+    const trocaNova = !editarNotinha && temTroca && !troca.id && Boolean(troca.modelo.trim()) && troca.entrarNoEstoque;
     if (contatoNovo?.cpf && contatoNovo.cpf !== contatoAtual?.cpf && !validarCpf(contatoNovo.cpf) && somenteDigitos(contatoNovo.cpf).length !== 14) return void toast.error('Informe um CPF válido ou um CNPJ com 14 dígitos.');
     if (contatoNovo?.telefone && contatoNovo.telefone !== contatoAtual?.telefone && !/^(?:55)?\d{10,11}$/.test(somenteDigitos(contatoNovo.telefone))) return void toast.error('Informe o telefone com DDD.');
     if (contatoNovo?.email && contatoNovo.email !== contatoAtual?.email && !validarEmail(contatoNovo.email)) return void toast.error('Informe um e-mail válido.');
@@ -535,28 +535,38 @@ export function EditarVenda({ vendaId, gestor, editarNotinha = false, onFechar, 
         <>
           <ul className="space-y-2">
             {form.pagamentos.map((p) => (
-              <li key={p.id} className="flex gap-2">
-                <select className={CAMPO} aria-label="Forma de pagamento" value={p.metodo} onChange={(e) => mudarPagamento(p.id, { metodo: e.target.value, parcelas: e.target.value === 'cartao_credito' ? p.parcelas : 1 })}>
-                  {FORMAS.some((f) => f.id === p.metodo) ? null : <option value={p.metodo}>{p.metodo}</option>}
-                  {FORMAS.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.rotulo}
-                    </option>
-                  ))}
-                </select>
-                <input className={cn(CAMPO, 'w-28')} aria-label="Valor pago nessa forma" {...dinheiro(`p-${p.id}`, p.valor, (n) => mudarPagamento(p.id, { valor: n }))} />
-                {p.metodo === 'cartao_credito' && (
-                  <select className={cn(CAMPO, 'w-20')} aria-label="Parcelas" value={p.parcelas} onChange={(e) => mudarPagamento(p.id, { parcelas: Number(e.target.value) })}>
-                    {Array.from({ length: 18 }, (_, i) => i + 1).map((n) => (
-                      <option key={n} value={n}>
-                        {n}x
+              <li key={p.id} className="space-y-2">
+                <div className="flex gap-2">
+                  <select className={CAMPO} aria-label="Forma de pagamento" value={p.metodo} onChange={(e) => mudarPagamento(p.id, { metodo: e.target.value, parcelas: e.target.value === 'cartao_credito' ? p.parcelas : 1 })}>
+                    {FORMAS.some((f) => f.id === p.metodo) ? null : <option value={p.metodo}>{p.metodo}</option>}
+                    {FORMAS.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.rotulo}
                       </option>
                     ))}
                   </select>
+                  <input className={cn(CAMPO, 'w-28')} aria-label="Valor pago nessa forma" {...dinheiro(`p-${p.id}`, p.valor, (n) => mudarPagamento(p.id, { valor: n }))} />
+                  {p.metodo === 'cartao_credito' && (
+                    <select className={cn(CAMPO, 'w-20')} aria-label="Parcelas" value={p.parcelas} onChange={(e) => mudarPagamento(p.id, { parcelas: Number(e.target.value) })}>
+                      {Array.from({ length: 18 }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={n}>
+                          {n}x
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button className={BOTAO_MODAL} aria-label="Tirar essa forma de pagamento" onClick={() => mudar({ pagamentos: form.pagamentos.filter((x) => x.id !== p.id) })}>
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+                {editarNotinha && ehTroca(p) && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <input className={CAMPO} aria-label="Descrição da troca na notinha" placeholder="Aparelho da troca (descrição na notinha)"
+                      value={p.descricao || ''} onChange={e => mudarPagamento(p.id, { descricao: e.target.value })} />
+                    <input className={CAMPO} aria-label="IMEI da troca na notinha" placeholder="IMEI da troca"
+                      value={p.imei || ''} onChange={e => mudarPagamento(p.id, { imei: e.target.value })} />
+                  </div>
                 )}
-                <button className={BOTAO_MODAL} aria-label="Tirar essa forma de pagamento" onClick={() => mudar({ pagamentos: form.pagamentos.filter((x) => x.id !== p.id) })}>
-                  <Trash2 className="w-4 h-4" />
-                </button>
               </li>
             ))}
           </ul>
@@ -571,7 +581,7 @@ export function EditarVenda({ vendaId, gestor, editarNotinha = false, onFechar, 
         </>
       )}
 
-      {temTroca && !crediario && (
+      {temTroca && !crediario && (!editarNotinha || troca.id) && (
         <>
           <p className={TITULO}>Aparelho que entrou na troca</p>
           {!troca.id && <p className="text-[11px] text-slate-400">Não achei o aparelho dessa troca no estoque. Preencha para cadastrar agora, ou desmarque se ele não entra no estoque.</p>}

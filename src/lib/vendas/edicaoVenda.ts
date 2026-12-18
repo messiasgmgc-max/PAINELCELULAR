@@ -32,6 +32,9 @@ export interface PagamentoEdicao {
   metodo: string;
   valor: number;
   parcelas: number;
+  descricao?: string;
+  imei?: string;
+  original?: Linha;
 }
 
 export interface FormEdicaoVenda {
@@ -126,7 +129,12 @@ export function formDaVenda(venda: Linha): FormEdicaoVenda {
 
   let pagamentos = lista(venda.pagamentos)
     .filter((p) => numero(p.valor) > 0 || ehTroca(p))
-    .map((p, i): PagamentoEdicao => ({ id: texto(p.id) || `pg-${i}`, metodo: texto(p.metodo) || 'pix', valor: dinheiro(p.valor), parcelas: Math.max(1, Math.round(numero(p.parcelas)) || 1) }));
+    .map((p, i): PagamentoEdicao => ({
+      id: texto(p.id) || `pg-${i}`, metodo: texto(p.metodo) || 'pix',
+      valor: dinheiro(p.valor), parcelas: Math.max(1, Math.round(numero(p.parcelas)) || 1),
+      ...(ehTroca(p) ? { descricao: texto(p.descricao) || texto(p.observacao), imei: texto(p.imei) } : {}),
+      original: p,
+    }));
   if (pagamentos.length === 0 && numero(venda.valor) > 0) {
     pagamentos = [{ id: 'pg-0', metodo: texto(venda.metodo) || 'pix', valor: dinheiro(venda.valor), parcelas: 1 }];
   }
@@ -248,7 +256,11 @@ export function planejarEdicao(original: Linha, form: FormEdicaoVenda, lojaId: s
   } else {
     const pagamentos = form.pagamentos
       .filter((p) => numero(p.valor) > 0 || p.metodo === METODO_TROCA)
-      .map((p) => ({ id: p.id, metodo: p.metodo, valor: dinheiro(p.valor), parcelas: Math.max(1, Math.round(numero(p.parcelas)) || 1) }));
+      .map((p) => ({
+        ...(p.original?.metodo === p.metodo ? p.original : {}),
+        id: p.id, metodo: p.metodo, valor: dinheiro(p.valor), parcelas: Math.max(1, Math.round(numero(p.parcelas)) || 1),
+        ...(ehTroca(p) ? { descricao: texto(p.descricao), imei: texto(p.imei) } : {}),
+      }));
     const pago = dinheiro(pagamentos.reduce((t, p) => t + p.valor, 0));
     venda.pagamentos = pagamentos;
     venda.metodo = pagamentos.find((p) => !ehTroca(p))?.metodo || pagamentos[0]?.metodo || texto(original.metodo) || 'dinheiro';
@@ -285,6 +297,10 @@ export function planejarEdicao(original: Linha, form: FormEdicaoVenda, lojaId: s
     const antesPg = resumoPagamentos(antesForm.pagamentos);
     const depoisPg = resumoPagamentos(form.pagamentos);
     if (antesPg !== depoisPg) mudancas.push(`Pagamento: ${antesPg || 'nenhum'} → ${depoisPg || 'nenhum'}`);
+    const dadosDaTroca = (lista: PagamentoEdicao[]) => lista.filter(ehTroca).map(p => [texto(p.descricao), texto(p.imei)]).filter(campos => campos.some(Boolean));
+    if (JSON.stringify(dadosDaTroca(antesForm.pagamentos)) !== JSON.stringify(dadosDaTroca(form.pagamentos))) {
+      mudancas.push('Dados da troca na notinha alterados');
+    }
   }
   if (antesForm.garantia !== form.garantia.trim()) mudancas.push(`Garantia: ${antesForm.garantia || 'sem'} → ${form.garantia.trim() || 'sem'}`);
   if (form.origemVenda !== undefined && (antesForm.origemVenda ?? null) !== (origemVendaValida(form.origemVenda) ?? null)) {
