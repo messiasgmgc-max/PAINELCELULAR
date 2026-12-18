@@ -1,3 +1,5 @@
+import { isVendaAtacado } from '@/lib/vendas/pendencias';
+import { vendaCancelada } from '@/lib/vendas/situacao';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/integrations/supabase/server';
 import { exigirAcesso } from '@/lib/auth/servidor';
@@ -15,6 +17,7 @@ export const dynamic = 'force-dynamic';
  *   GET ?dia=AAAA-MM-DD            vendas do dia, resumo e se o dia já foi conferido (gestão)
  *   GET ?dia=AAAA-MM-DD&mes=1      o mês inteiro desse dia (gestão)
  *   GET ?meu=1                     as vendas de hoje de quem está logado (qualquer um)
+ *   GET ?notinhas=1                últimas notinhas de varejo (equipe para gestão, próprias para vendedor)
  *   POST { acao: 'fechar' | 'reabrir', dia }
  */
 
@@ -64,6 +67,49 @@ export async function GET(request: Request) {
     const lojaId = lojaEfetiva(usuario, searchParams.get('loja_id'));
     if (!lojaId) return erro('Seu usuário não está ligado a nenhuma loja.', 403);
     const hoje = hojeNaLoja();
+
+    if (searchParams.get('notinhas') === '1') {
+      const gestor = ehGestao(usuario);
+      const ficha = gestor ? null : await fichaDoUsuario(lojaId, usuario, false).catch(() => null);
+      const nomes = new Set([ficha ? nomeNasVendas(ficha) : '', ficha?.nome || '', usuario.nome || ''].filter(Boolean).map(chaveVendedor));
+      const recentes = [];
+      const tamanhoPagina = 100;
+      for (let de = 0; (gestor || nomes.size > 0) && recentes.length < 12; de += tamanhoPagina) {
+        const { data, error } = await supabaseAdmin.from('vendas')
+          .select('id, vendedor, clienteNome, dataPagamento, valor, itens, status, ativo, descricao, tipoEntrega')
+          .eq('loja_id', lojaId)
+          .order('dataPagamento', { ascending: false, nullsFirst: false })
+          .order('id')
+          .range(de, de + tamanhoPagina - 1);
+        if (error) throw error;
+        recentes.push(...(data || []).filter(v => !vendaCancelada(v) && !isVendaAtacado(v)
+          && (gestor || nomes.has(chaveVendedor(String(v.vendedor || ''))))));
+        if (!data || data.length < tamanhoPagina) break;
+      }
+
+      const selecionadas = recentes.slice(0, 12);
+      const assinadas = new Set<string>();
+      if (selecionadas.length) {
+        const { data, error } = await supabaseAdmin.from('vendas').select('id')
+          .eq('loja_id', lojaId)
+          .in('id', selecionadas.map(venda => venda.id))
+          .contains('anexos', [{ tipo: 'termo_assinado' }]);
+        if (error) throw error;
+        for (const v of data || []) assinadas.add(v.id);
+      }
+      const notinhas = selecionadas.map(v => ({
+        id: v.id,
+        cliente: v.clienteNome,
+        vendedor: v.vendedor,
+        data: v.dataPagamento,
+        valor: v.valor,
+        itens: Array.isArray(v.itens)
+          ? v.itens.flatMap((item: { descricao?: unknown } | null) => typeof item?.descricao === 'string' ? [item.descricao] : [])
+          : [],
+        assinada: assinadas.has(v.id),
+      }));
+      return NextResponse.json({ ok: true, notinhas }, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
 
     if (searchParams.get('meu') === '1') {
       const ficha = await fichaDoUsuario(lojaId, usuario, false).catch(() => null);

@@ -1,5 +1,7 @@
 'use client';
 
+import { NotinhasRecentes } from '@/components/minha-area/NotinhasRecentes';
+
 import { useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, CalendarClock, Lightbulb, Plus, ShoppingCart, Target, ThumbsUp, Trophy, X } from 'lucide-react';
 import { GlassCard } from '@/components/GlassCard';
@@ -119,7 +121,9 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
 
       <AcoesRapidas colaboradorId={c.id} gestor={gestor} mes={mes} />
 
-      <MinhasVendasHoje versao={vendasLancadas} gestor={gestor} />
+      <NotinhasRecentes versao={vendasLancadas} gestor={gestor} onEditou={() => setVendasLancadas(v => v + 1)} />
+
+      <MinhasVendasHoje versao={vendasLancadas} gestor={gestor} onEditou={() => setVendasLancadas(v => v + 1)} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <GlassCard className="rounded-2xl p-4 sm:p-6 lg:col-span-2">

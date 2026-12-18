@@ -17,6 +17,7 @@ import { lerValorDigitado } from '@/lib/financeiro/regras';
 import { METODO_TROCA, ehTroca } from '@/lib/pdv/pagamentos';
 import { registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
 import { ROTULO_ORIGEM_VENDA, itemDoEstoque, unidadesDisponiveis, type OrigemVenda } from '@/lib/vendas/vendaSimples';
+import { extrairAtivacaoDosAnexos, somenteDigitos, validarCpf, validarEmail } from '@/lib/recibo/ativacaoGarantia';
 import { vendaCancelada } from '@/lib/vendas/situacao';
 import { devolverUnidadesDaVenda } from '@/lib/vendas/devolverDaVenda';
 import { registrarLog } from '@/lib/logger';
@@ -66,7 +67,7 @@ const TROCA_VAZIA: AparelhoDaTroca = { id: null, modelo: '', capacidade: '', cor
  * Edição completa de uma venda: dia e hora, vendedor, cliente, itens, valores, formas de
  * pagamento e a troca. O que sai da venda volta ao estoque; o que entra é baixado.
  */
-export function EditarVenda({ vendaId, gestor, onFechar, onSalva }: { vendaId: string; gestor: boolean; onFechar: () => void; onSalva?: () => void }) {
+export function EditarVenda({ vendaId, gestor, editarNotinha = false, onFechar, onSalva }: { vendaId: string; gestor: boolean; editarNotinha?: boolean; onFechar: () => void; onSalva?: () => void }) {
   const { usuario } = useAuth();
   const lojaId = usuario?.lojaId || null;
   const { aparelhos, fetchAparelhos } = useAparelhos();
@@ -83,6 +84,8 @@ export function EditarVenda({ vendaId, gestor, onFechar, onSalva }: { vendaId: s
   const [troca, setTroca] = useState<AparelhoDaTroca>(TROCA_VAZIA);
   const [trocaOriginal, setTrocaOriginal] = useState<AparelhoDaTroca>(TROCA_VAZIA);
   const [salvando, setSalvando] = useState(false);
+  const [contatoEditado, setContatoEditado] = useState<{ clienteId: string; cpf: string; telefone: string; email: string } | null>(null);
+  const [confirmouNovaAssinatura, setConfirmouNovaAssinatura] = useState(false);
 
   const numero = vendaId.replace(/-/g, '').slice(-6).toUpperCase();
 
@@ -130,13 +133,25 @@ export function EditarVenda({ vendaId, gestor, onFechar, onSalva }: { vendaId: s
     return () => {
       vivo = false;
     };
-  }, [lojaId, vendaId, numero]);
+  }, [lojaId, vendaId, numero, editarNotinha]);
 
   const crediario = original ? vendaNoCrediario(original) : false;
   const total = form ? totalDaEdicao(form) : 0;
   const pago = form ? Math.round(form.pagamentos.reduce((t, p) => t + (Number(p.valor) || 0), 0) * 100) / 100 : 0;
   const temTroca = form ? form.pagamentos.some(ehTroca) : false;
   const plano = useMemo(() => (original && form && lojaId ? planejarEdicao(original, form, lojaId) : null), [original, form, lojaId]);
+  const clienteLigado = editarNotinha ? clientes.find(c => c.id === form?.clienteId) : undefined;
+  const contatoAtual = clienteLigado ? {
+    cpf: clienteLigado.cpf || '',
+    telefone: clienteLigado.telefone || '',
+    email: clienteLigado.email === 'sem@email.com' ? '' : clienteLigado.email || '',
+  } : null;
+  const contato = clienteLigado && contatoEditado?.clienteId === clienteLigado.id ? contatoEditado : contatoAtual;
+  const contatoNovo = contato && contatoAtual &&
+    (contato.cpf !== contatoAtual.cpf || contato.telefone !== contatoAtual.telefone || contato.email !== contatoAtual.email)
+    ? { cpf: contato.cpf.trim(), telefone: contato.telefone.trim(), email: contato.email.trim() }
+    : null;
+  const reabreAssinatura = Boolean(editarNotinha && extrairAtivacaoDosAnexos(original?.anexos));
   const trocaMudou = JSON.stringify(troca) !== JSON.stringify(trocaOriginal);
 
   const naVenda = useMemo(() => new Set((form?.itens || []).map((i) => i.aparelhoId).filter(Boolean)), [form]);
@@ -212,8 +227,12 @@ export function EditarVenda({ vendaId, gestor, onFechar, onSalva }: { vendaId: s
     if (problema) return void toast.error(problema);
     const valorTroca = valorDaTroca(form.pagamentos);
     const trocaNova = temTroca && !troca.id && Boolean(troca.modelo.trim()) && troca.entrarNoEstoque;
-    if (plano.mudancas.length === 0 && !trocaMudou) return void toast.info('Nada foi alterado.');
+    if (contatoNovo?.cpf && contatoNovo.cpf !== contatoAtual?.cpf && !validarCpf(contatoNovo.cpf) && somenteDigitos(contatoNovo.cpf).length !== 14) return void toast.error('Informe um CPF válido ou um CNPJ com 14 dígitos.');
+    if (contatoNovo?.telefone && contatoNovo.telefone !== contatoAtual?.telefone && !/^(?:55)?\d{10,11}$/.test(somenteDigitos(contatoNovo.telefone))) return void toast.error('Informe o telefone com DDD.');
+    if (contatoNovo?.email && contatoNovo.email !== contatoAtual?.email && !validarEmail(contatoNovo.email)) return void toast.error('Informe um e-mail válido.');
+    if (plano.mudancas.length === 0 && !trocaMudou && !contatoNovo) return void toast.info('Nada foi alterado.');
 
+    if (reabreAssinatura && !confirmouNovaAssinatura) return void toast.error('Confirme que o cliente deverá assinar novamente.');
     setSalvando(true);
     const avisos: string[] = [];
     try {
@@ -221,6 +240,11 @@ export function EditarVenda({ vendaId, gestor, onFechar, onSalva }: { vendaId: s
         venda: plano.venda,
         aparelhoIds: plano.aparelhoIds,
         vendaId,
+        edicaoNotinha: editarNotinha ? {
+          revisao: String(original.revisao_notinha || 'original'),
+          reabrirAssinada: confirmouNovaAssinatura,
+          contato: contatoNovo,
+        } : undefined,
         tradeIn: trocaNova
           ? {
               marca: /iphone|ipad|apple/i.test(troca.modelo) ? 'Apple' : null,
@@ -278,7 +302,7 @@ export function EditarVenda({ vendaId, gestor, onFechar, onSalva }: { vendaId: s
         /* garantia é complemento: a venda já foi salva */
       }
 
-      const mudancas = [...plano.mudancas, ...(trocaMudou ? ['Aparelho da troca corrigido'] : [])];
+      const mudancas = [...plano.mudancas, ...(trocaMudou ? ['Aparelho da troca corrigido'] : []), ...(contatoNovo ? ['Contato do cliente corrigido'] : [])];
       void registrarLog({
         loja_id: lojaId,
         usuario_id: usuario?.id || null,
@@ -293,7 +317,7 @@ export function EditarVenda({ vendaId, gestor, onFechar, onSalva }: { vendaId: s
 
       if (plano.devolver.length > 0 || plano.novos.length > 0 || trocaNova) void fetchAparelhos();
       if (avisos.length > 0) toast.warning(`Venda salva, com atenção: ${avisos.join(' ')}`, { duration: 12000 });
-      else toast.success(`Venda #${numero} atualizada.`);
+      else toast.success(reabreAssinatura ? `Notinha #${numero} atualizada. O mesmo link está pronto para nova assinatura.` : `Venda #${numero} atualizada.`);
       onSalva?.();
       onFechar();
     } catch (err) {
@@ -305,6 +329,17 @@ export function EditarVenda({ vendaId, gestor, onFechar, onSalva }: { vendaId: s
 
   return (
     <Modal titulo={`Editar venda #${numero}`} onClose={onFechar}>
+      {editarNotinha && (
+        <p className="rounded-xl border border-slate-700 p-3 text-sm text-slate-300">
+          O cliente continua usando o mesmo link para abrir a notinha.
+        </p>
+      )}
+      {reabreAssinatura && (
+        <label className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+          <input className="mt-1" type="checkbox" checked={confirmouNovaAssinatura} onChange={e => setConfirmouNovaAssinatura(e.target.checked)} />
+          Esta notinha já foi assinada. Ao salvar, o aceite anterior será arquivado e o cliente deverá assinar a nova versão.
+        </label>
+      )}
       <p className={TITULO}>Quando e quem</p>
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -376,6 +411,24 @@ export function EditarVenda({ vendaId, gestor, onFechar, onSalva }: { vendaId: s
         </div>
       )}
 
+      {clienteLigado && contato && (
+        <fieldset className="space-y-2">
+          <legend className={ROTULO_CAMPO}>Contato no cadastro de {clienteLigado.nome}</legend>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {([
+              ['telefone', 'WhatsApp', 'tel'],
+              ['email', 'E-mail', 'email'],
+              ['cpf', 'CPF / CNPJ', 'text'],
+            ] as const).map(([chave, rotulo, tipo]) => (
+              <label key={chave} className="block">
+                <span className={ROTULO_CAMPO}>{rotulo}</span>
+                <input className={CAMPO} type={tipo} value={contato[chave]}
+                  onChange={e => setContatoEditado({ ...contato, clienteId: clienteLigado.id, [chave]: e.target.value })} />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <p className={TITULO}>O que foi vendido</p>
       <ul className="space-y-2">
         {form.itens.map((item) => {

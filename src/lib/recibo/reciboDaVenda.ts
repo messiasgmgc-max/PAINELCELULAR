@@ -99,7 +99,7 @@ export function dadosReciboDaVenda(e: {
       assinaturaUrl: texto(loja?.assinatura_url),
     },
     cliente: {
-      nome: texto(cliente?.nome) || texto(venda.clienteNome) || 'Cliente',
+      nome: (venda.revisao_notinha ? texto(venda.clienteNome) : '') || texto(cliente?.nome) || texto(venda.clienteNome) || 'Cliente',
       cpf: texto(cliente?.cpf),
       telefone: texto(cliente?.telefone),
       email: texto(cliente?.email),

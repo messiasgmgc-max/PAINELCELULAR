@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/integrations/supabase/server';
 import { enviarReciboVendaEmail } from '@/lib/email/emailService';
@@ -73,6 +74,13 @@ export async function POST(
     if (!venda || !venda.loja_id) {
       return NextResponse.json({ error: 'Venda não encontrada.' }, { status: 404, headers });
     }
+
+    const revisaoEsperada = venda.revisao_notinha || 'original';
+    const erroRevisao = () => NextResponse.json(
+      { error: 'A notinha foi atualizada. Recarregue este mesmo link para conferir e assinar a versão atual.' },
+      { status: 409, headers }
+    );
+    if ((body?.revisao ?? 'original') !== revisaoEsperada) return erroRevisao();
 
     const lojaId = String(venda.loja_id);
     let clienteExistenteNaVenda: Record<string, unknown> | null = null;
@@ -203,21 +211,22 @@ export async function POST(
 
     const novosAnexos = montarAnexosComTermoAssinado(venda.anexos, novoTermo);
 
-    const { data: vendaAtualizada, error: erroUpdVenda } = await supabaseAdmin
+    const gravarAceite = supabaseAdmin
       .from('vendas')
       .update({
         clienteId: String(clienteSalvo.id),
         clienteNome: dados.nome,
         anexos: novosAnexos,
+        revisao_notinha: randomUUID(),
       })
       .eq('id', vendaId)
-      .eq('loja_id', lojaId)
-      .select('*')
-      .single();
+      .eq('loja_id', lojaId);
+    const { data: vendaAtualizada, error: erroUpdVenda } = await (venda.revisao_notinha
+      ? gravarAceite.eq('revisao_notinha', venda.revisao_notinha)
+      : gravarAceite.is('revisao_notinha', null)).select('*').maybeSingle();
 
-    if (erroUpdVenda || !vendaAtualizada) {
-      throw erroUpdVenda || new Error('Erro ao vincular cliente à venda.');
-    }
+    if (erroUpdVenda) throw erroUpdVenda;
+    if (!vendaAtualizada) return erroRevisao();
 
     // 3. Best-effort: atualiza garantias vinculadas a esta venda (caso já criadas)
     try {

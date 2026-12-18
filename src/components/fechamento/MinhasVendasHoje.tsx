@@ -22,7 +22,7 @@ const ACAO = 'text-[11px] font-semibold px-2 py-1 rounded-lg border border-borde
  * As vendas de hoje de quem está logado: o que falta em cada uma (com atalho para mandar a foto),
  * o recibo e o pedido de cancelamento para o gestor.
  */
-export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; gestor?: boolean }) {
+export function MinhasVendasHoje({ versao, gestor = false, onEditou }: { versao?: number; gestor?: boolean; onEditou?: () => void }) {
   const [editando, setEditando] = useState<string | null>(null);
   const [vendoAnexos, setVendoAnexos] = useState<{ id: string; cliente?: string | null } | null>(null);
   const [vendas, setVendas] = useState<VendaComPendencias[] | null>(null);
@@ -287,7 +287,7 @@ export function MinhasVendasHoje({ versao, gestor = false }: { versao?: number; 
           })}
         </ul>
       )}
-      {editando && <EditarVenda vendaId={editando} gestor={gestor} onFechar={() => setEditando(null)} onSalva={carregar} />}
+      {editando && <EditarVenda vendaId={editando} gestor={gestor} editarNotinha={Boolean(onEditou)} onFechar={() => setEditando(null)} onSalva={onEditou || carregar} />}
       {vendoAnexos && (
         <ModalAnexosVenda
           vendaId={vendoAnexos.id}

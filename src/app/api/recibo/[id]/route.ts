@@ -86,7 +86,7 @@ export async function GET(
       if (error) console.warn('[Recibo] Consulta de assistência indisponível.', error.code);
       else assistencia = data || [];
     }
-    return NextResponse.json({ ...montarReciboPublico(vendaParaMontar, loja, cliente), assistencia }, { headers: semCache });
+    return NextResponse.json({ ...montarReciboPublico(vendaParaMontar, loja, cliente), assistencia, revisao: venda.revisao_notinha || "original" }, { headers: semCache });
   } catch (error) {
     console.error('Erro na API pública de recibo:', error);
     return NextResponse.json({ error: 'Erro ao carregar recibo' }, { status: 500, headers: semCache });

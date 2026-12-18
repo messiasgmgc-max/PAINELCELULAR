@@ -168,8 +168,9 @@ export function montarReciboPublico(
   const marcador = extrairMarcadorAguardandoAtivacao(venda.anexos);
   const ativadaDigitalmente = ativacao.status === 'ativada';
 
+  const nomeCorrigido = venda.revisao_notinha ? String(venda.clienteNome || '').trim() : '';
   const nomeSugeridoBruto = String(
-    marcador?.nome_sugerido || cliente?.nome || venda.clienteNome || ''
+    marcador?.nome_sugerido || nomeCorrigido || cliente?.nome || venda.clienteNome || ''
   ).trim();
   const nomeSugeridoValido =
     nomeSugeridoBruto &&
@@ -187,7 +188,7 @@ export function montarReciboPublico(
     loja: loja ? escolher(loja, CAMPOS_LOJA_RECIBO) : null,
     cliente: cliente
       ? {
-          nome: cliente.nome ?? null,
+          nome: nomeCorrigido || cliente.nome || null,
           cpf: ativadaDigitalmente ? mascararCpf(cliente.cpf) || null : cliente.cpf ?? null,
           telefone: ativadaDigitalmente ? mascararTelefone(cliente.telefone) || null : cliente.telefone ?? null,
           email:
@@ -203,7 +204,7 @@ export function montarReciboPublico(
       ? {
           prePreenchimento: {
             nome: nomeSugeridoValido,
-            telefone: marcador?.telefone_sugerido || null,
+            telefone: marcador?.telefone_sugerido || (typeof cliente?.telefone === 'string' ? cliente.telefone : null),
           },
         }
       : {}),

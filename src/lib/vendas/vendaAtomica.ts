@@ -22,6 +22,7 @@ export interface ParametrosVendaAtomica {
   aparelhoIds?: Array<string | null | undefined>;
   /** Preenchido quando a venda já existe e está sendo editada. */
   vendaId?: string | null;
+  edicaoNotinha?: { revisao: string; reabrirAssinada: boolean; contato?: { cpf: string; telefone: string; email: string } | null };
   /** Aparelhos já fora do estoque escolhidos de propósito (ex.: vincular venda antiga). */
   permitirForaDoEstoque?: Array<string | null | undefined>;
   /** Campos gravados em cada aparelho baixado, por id. */
@@ -141,6 +142,12 @@ export function interpretarErroVenda(erro: ErroBanco | null | undefined): ErroVe
       `Esta venda está cancelada e não pode ser alterada: os aparelhos voltariam a sair do estoque. ${nada} Lance uma venda nova.`
     );
   }
+  if (/NOTINHA_DESATUALIZADA|NOTINHA_ASSINADA/.test(mensagem)) {
+    return new ErroVenda('falha', 'A notinha mudou enquanto estava aberta. Feche e abra a edição novamente.');
+  }
+  if (mensagem.includes('CLIENTE_FORA_DA_LOJA')) {
+    return new ErroVenda('falha', 'Selecione um cliente desta loja.');
+  }
   if (mensagem.includes('VENDA_SEM_LOJA')) {
     return new ErroVenda('sem_loja', `Não identifiquei a loja desta venda. Entre de novo e tente outra vez. ${nada}`);
   }
@@ -186,7 +193,16 @@ export async function registrarVendaAtomica(
     }
   }
 
-  const { data, error } = await supabase.rpc('registrar_venda_atomica', montarArgumentosVenda(parametros));
+  const args = montarArgumentosVenda(parametros);
+  const edicao = parametros.edicaoNotinha;
+  const { data, error } = edicao
+    ? await supabase.rpc('editar_notinha_mesmo_link', {
+        ...args,
+        p_revisao: edicao.revisao,
+        p_reabrir_assinada: edicao.reabrirAssinada,
+        p_contato: edicao.contato ?? null,
+      })
+    : await supabase.rpc('registrar_venda_atomica', args);
   if (error) throw interpretarErroVenda(error);
 
   const bruto = (data || {}) as { venda?: Record<string, unknown>; baixados?: number; upgrade_pendente_id?: string; trade_in_id?: string | null; lote_id?: string };

@@ -23,6 +23,7 @@ import {
 
 interface AtivacaoGarantiaFormProps {
   vendaId: string;
+  revisao: string;
   venda: any;
   loja: any;
   prePreenchimento?: { nome?: string | null; telefone?: string | null } | null;
@@ -35,6 +36,7 @@ interface AtivacaoGarantiaFormProps {
 
 export function AtivacaoGarantiaForm({
   vendaId,
+  revisao,
   venda,
   loja,
   prePreenchimento,
@@ -178,7 +180,20 @@ export function AtivacaoGarantiaForm({
 
     let assinaturaDataUrl: string | null = null;
     if (temAssinatura && canvasRef.current) {
-      assinaturaDataUrl = canvasRef.current.toDataURL('image/png');
+      // O fundo do CSS não faz parte do PNG. Grave branco na imagem para o WhatsApp.
+      const origem = canvasRef.current;
+      const imagem = document.createElement('canvas');
+      imagem.width = origem.width;
+      imagem.height = origem.height;
+      const ctx = imagem.getContext('2d');
+      if (!ctx) {
+        setErro('Não foi possível preparar a assinatura. Tente novamente.');
+        return;
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, imagem.width, imagem.height);
+      ctx.drawImage(origem, 0, 0);
+      assinaturaDataUrl = imagem.toDataURL('image/png');
     }
 
     setEnviando(true);
@@ -187,6 +202,7 @@ export function AtivacaoGarantiaForm({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          revisao,
           nome: nome.trim(),
           cpf,
           telefone,

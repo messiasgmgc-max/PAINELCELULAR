@@ -11,6 +11,7 @@ export default function ReciboPublicoPage() {
   const params = useParams();
   const vendaId = params?.id as string;
 
+  const [revisao, setRevisao] = useState('original');
   const [loading, setLoading] = useState(true);
   const [assistencia, setAssistencia] = useState<{ numeroOS: string; status: string; dataEntrada?: string; prazoEstimado?: string }[]>([]);
   const [venda, setVenda] = useState<any>(null);
@@ -38,6 +39,7 @@ export default function ReciboPublicoPage() {
         }
 
         setVenda(data.venda);
+        setRevisao(data.revisao || 'original');
         setAssistencia(Array.isArray(data.assistencia) ? data.assistencia : []);
         if (data.loja) setLoja(data.loja);
         if (data.cliente) setCliente(data.cliente);
@@ -175,6 +177,7 @@ export default function ReciboPublicoPage() {
       <div className="min-h-screen bg-slate-950 text-slate-100 font-sans p-4 sm:p-8 flex flex-col items-center justify-center">
         <AtivacaoGarantiaForm
           vendaId={vendaId}
+          revisao={revisao}
           venda={venda}
           loja={loja}
           prePreenchimento={prePreenchimento}

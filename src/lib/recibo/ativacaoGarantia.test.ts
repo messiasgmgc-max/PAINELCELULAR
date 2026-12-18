@@ -126,6 +126,29 @@ describe('ativacaoGarantia', () => {
     assert.equal(pend.includes('sem_termo'), false);
   });
 
+  it('abre a versão revisada pelo mesmo ID sem expor o aceite arquivado', () => {
+    const id = '9ede0ad5-733b-44b7-b303-bf640df12a60';
+    const aceiteAnterior = { tipo: 'termo_assinado_anterior', url: 'arquivo-anterior', cliente_nome: 'Maria Silva' };
+    const venda = {
+      id, revisao_notinha: 'revisao-nova', clienteNome: 'Maria Souza', valor: 4200,
+      anexos: [aceiteAnterior, { tipo: 'aguardando_ativacao', criado_em: '2026-12-18T10:00:00Z' }],
+    };
+    const publico = montarReciboPublico(venda, null, { nome: 'Maria Silva', telefone: '11987654321' });
+    assert.equal(publico.venda.id, id);
+    assert.equal(publico.prePreenchimento?.nome, 'Maria Souza');
+    assert.equal(publico.cliente?.nome, 'Maria Souza');
+    assert.equal(publico.ativacao.podeAtivar, true);
+    assert.equal(publico.ativacao.assinaturaUrl, null);
+    assert.doesNotMatch(JSON.stringify(publico), /arquivo-anterior|revisao-nova/);
+    const anexos = montarAnexosComTermoAssinado(venda.anexos, {
+      tipo: 'termo_assinado', nome: 'nova.png', caminho: '', url: 'novo-arquivo',
+      adicionado_em: '2026-12-18T11:00:00Z', ativado_em: '2026-12-18T11:00:00Z',
+      cliente_nome: 'Maria Souza', aceite_termo: true, metodo: 'auto_cadastro_cliente',
+    });
+    assert.equal(anexos[0], aceiteAnterior);
+    assert.equal(statusAtivacaoGarantia({ ...venda, anexos }, null).assinaturaUrl, 'novo-arquivo');
+  });
+
   it('permite lançar venda no PDV Facilitado sem clienteId e grava marcador aguardando_ativacao', () => {
     const entrada = {
       itens: [

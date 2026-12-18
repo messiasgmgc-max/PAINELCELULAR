@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ArrowRight, ArrowRightLeft, PackageOpen, PackagePlus, Search, Settings2, ShieldCheck } from 'lucide-react';
 import { EntradaAparelho } from './EntradaAparelho';
-import { NovaSaidaAtacado, SaidasAtacado } from '@/components/atacado/SaidaAtacado';
+import { NovaSaidaAtacado } from '@/components/atacado/SaidaAtacado';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/hooks/useAuth';
 import { useAparelhos } from '@/hooks/useAparelhos';
@@ -103,7 +103,6 @@ export function AcoesRapidas({ colaboradorId, gestor, mes }: { colaboradorId: st
 
       {aberto === 'entrada' && <EntradaAparelho onFechar={fechar} />}
       {aberto === 'atacado' && <NovaSaidaAtacado onFechar={fechar} />}
-      <SaidasAtacado gestor={gestor} versao={versaoTransferencias} />
       {podeUsar(bloqueios, colaboradorId, 'transferir', gestor) && <SemCofre versao={versaoTransferencias} onGuardar={() => setAberto('guardar')} />}
       {aberto && aberto !== 'permissoes' && aberto !== 'entrada' && aberto !== 'atacado' && <EstoqueAberto acao={aberto === 'guardar' ? 'transferir' : aberto} origem={aberto === 'guardar' ? SEM_COFRE : undefined} gestor={gestor} podeConferir={podeUsar(bloqueios, colaboradorId, 'conferir', gestor)} podeTransferir={podeUsar(bloqueios, colaboradorId, 'transferir', gestor)} onFechar={fechar} />}
       <MinhasTransferenciasHoje versao={versaoTransferencias} />
