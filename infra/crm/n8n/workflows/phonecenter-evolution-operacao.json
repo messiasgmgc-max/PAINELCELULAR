@@ -50,7 +50,7 @@
         "url": "={{ \"http://13.140.36.50:8082\" + $json.rota }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
-        "sendBody": "={{ $json.metodo === \"POST\" }}",
+        "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ $json.dados }}",
         "options": {
