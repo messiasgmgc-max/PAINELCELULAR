@@ -4621,15 +4621,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ status: 'ignored' });
     }
 
-    // ── RESTRIÇÃO DE PRIVADO: BOT ATIVO APENAS EM GRUPOS OU NO PRIVADO PESSOAL DO DONO ──
-    // No WhatsApp próprio da loja (instância loja-<id>), a equipe cadastrada da
-    // loja também usa o bot no privado. Clientes seguem fora do privado.
-    const ehEquipeNoNumeroDaLoja =
-      !isGroup &&
-      !ehModeradorMaster &&
-      String(instanceName).startsWith('loja-') &&
-      Boolean(lojaId) &&
-      (await verificarPermissaoWhatsApp(lojaId as string, authorPhone, ['owner', 'staff', 'motoboy'])).autorizado;
+    // No privado compartilhado, exija o número real e o cadastro da própria
+    // loja da sessão. Um cliente ou responsável de outra loja não ganha acesso.
+    const telefonePrivado = !isGroup && !key.fromMe
+      ? numeroParticipante(escolherJidDeTelefone([senderJid, key.remoteJidAlt, msgData.remoteJidAlt, remoteJid]))
+      : undefined;
+    const ehEquipeNoNumeroDaLoja = !isGroup && !ehModeradorMaster && (
+      String(instanceName).startsWith('loja-')
+        ? (await verificarPermissaoWhatsApp(lojaId, authorPhone, ['owner', 'staff', 'motoboy'])).autorizado
+        : Boolean(telefonePrivado && ['owner', 'staff'].includes(usuarioResolvido.papel)
+          && await equipeAutorizadaParaConsulta(lojaId, telefonePrivado))
+    );
     if (!isGroup && !ehModeradorMaster && !ehReacaoReciboHumano && !ehEquipeNoNumeroDaLoja) {
       console.log(
         `🔇 [Privado Desativado] Mensagem de ${authorPhone || remoteJid} ignorada. Bot ativo apenas em grupos e no privado pessoal do dono.`
@@ -4638,7 +4640,7 @@ export async function POST(request: Request) {
         {
           status: 'ignored',
           message:
-            'Bot desativado fora dos grupos e fora do privado pessoal do dono.',
+            'Remetente sem acesso operacional no privado da loja.',
         },
         { status: 200 }
       );
