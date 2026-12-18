@@ -6400,12 +6400,16 @@ export async function POST(request: Request) {
       remoteJid, targetDestination, isGroup, authorPhone, senderPhone, ehModeradorMaster,
     });
     const mensagemCorrecao = textoPreviewFromMe || textContent;
+    const usarContextoRecenteNaCorrecao = !isGroup && ['owner', 'staff'].includes(papelUsuario);
     const contextoCorrecao = modoChat !== 'off' && !ehComandoExplicito && !key.fromMe && !hasDirectImage
       && ['owner', 'staff'].includes(papelUsuario)
       && !interpretarConfirmacaoTextoNotinha(mensagemCorrecao)
       && (Boolean(marcacaoBot.quotedStanzaId) || (!isGroup && !detectarFormularioOuPedidoVenda(mensagemCorrecao)))
       && mensagemCorrecao.length <= 700
-      ? await resolverPropostaAlvoNotinha({ supabase, lojaId, jids: jidsCorrecao, quotedStanzaId: marcacaoBot.quotedStanzaId })
+      ? await resolverPropostaAlvoNotinha({
+          supabase, lojaId, jids: jidsCorrecao, quotedStanzaId: marcacaoBot.quotedStanzaId,
+          usarContextoRecente: usarContextoRecenteNaCorrecao,
+        })
       : null;
     const alvoContextual = contextoCorrecao?.status === 'encontrada' && contextoCorrecao.proposta.lojaId === lojaId
       ? contextoCorrecao.proposta : null;
@@ -7263,7 +7267,8 @@ export async function POST(request: Request) {
     const correcaoDetectada = correcaoContextual || (ehNovaVendaSemReply ? null : interpretarTextoCorrecaoVenda(textContent));
     if (correcaoDetectada && lojaId) {
       const resolucaoCorrecao = contextoCorrecao || await resolverPropostaAlvoNotinha({
-        supabase, jids: jidsCorrecao, lojaId, quotedStanzaId: marcacaoBot.quotedStanzaId, maxMinutosLegado: 30,
+        supabase, jids: jidsCorrecao, lojaId, quotedStanzaId: marcacaoBot.quotedStanzaId,
+        usarContextoRecente: usarContextoRecenteNaCorrecao,
       });
 
       if (resolucaoCorrecao.status === 'multiplas') {

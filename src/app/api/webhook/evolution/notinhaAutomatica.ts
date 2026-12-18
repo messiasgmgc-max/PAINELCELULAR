@@ -1862,6 +1862,16 @@ export async function listarPropostasNotinhaPendentes(
   lojaId?: string | null,
   maxMinutosLegado: number = 30
 ): Promise<PropostaNotinha[]> {
+  const pendentes = await listarPropostasNotinhaComAtualizacao(supabase, jids, lojaId, maxMinutosLegado);
+  return pendentes.map(({ prop }) => prop);
+}
+
+async function listarPropostasNotinhaComAtualizacao(
+  supabase: SupabaseClient,
+  jids: string[],
+  lojaId?: string | null,
+  maxMinutosLegado: number = 30
+): Promise<Array<{ prop: PropostaNotinha; atualizadoEm: number }>> {
   const jidsLimpos = Array.from(new Set(jids.filter((j): j is string => Boolean(j && j.trim()))));
   if (jidsLimpos.length === 0) return [];
 
@@ -1901,8 +1911,7 @@ export async function listarPropostasNotinhaPendentes(
     }
 
     return Array.from(porId.values())
-      .map((entry) => entry.prop)
-      .sort((a, b) => (a.criadoEm || 0) - (b.criadoEm || 0));
+      .sort((a, b) => (a.prop.criadoEm || 0) - (b.prop.criadoEm || 0));
   } catch (err) {
     console.warn('[Notinha Automática] Erro ao listar propostas pendentes:', err);
     return [];
@@ -1919,7 +1928,8 @@ export type ResultadoResolucaoPropostaAlvo =
  * - Quando há `quotedStanzaId` (reply ou reação em uma prévia específica), busca EXCLUSIVAMENTE
  *   pelo ID daquela mensagem — nunca cai em `:ultima` nem atropela outra notinha do lote.
  * - Sem `quotedStanzaId`, se houver 1 pendente na fila, retorna ela; se houver 2+, retorna
- *   `multiplas` para pedir que o usuário dê reply ou reaja na prévia desejada.
+ *   `multiplas` para pedir que o usuário responda à prévia desejada. Correções no privado
+ *   podem usar a única prévia criada ou atualizada nos últimos 10 minutos.
  */
 export async function resolverPropostaAlvoNotinha(params: {
   supabase: SupabaseClient;
@@ -1928,6 +1938,7 @@ export async function resolverPropostaAlvoNotinha(params: {
   quotedStanzaId?: string | null;
   modeloDesejado?: string | null;
   maxMinutosLegado?: number;
+  usarContextoRecente?: boolean;
 }): Promise<ResultadoResolucaoPropostaAlvo> {
   const {
     supabase,
@@ -1936,6 +1947,7 @@ export async function resolverPropostaAlvoNotinha(params: {
     quotedStanzaId,
     modeloDesejado = null,
     maxMinutosLegado = 30,
+    usarContextoRecente = false,
   } = params;
 
   const jidsLimpos = Array.from(new Set(jids.filter((j): j is string => Boolean(j && j.trim()))));
@@ -1952,7 +1964,8 @@ export async function resolverPropostaAlvoNotinha(params: {
   }
 
   // 2. Mensagem solta (sem reply) -> consulta todas as pendentes da fila deste chat/usuário
-  let pendentes = await listarPropostasNotinhaPendentes(supabase, jidsLimpos, lojaId, maxMinutosLegado);
+  const fila = await listarPropostasNotinhaComAtualizacao(supabase, jidsLimpos, lojaId, maxMinutosLegado);
+  let pendentes = fila.map(({ prop }) => prop);
 
   if (modeloDesejado && pendentes.length > 0) {
     const agora = Date.now();
@@ -1971,6 +1984,14 @@ export async function resolverPropostaAlvoNotinha(params: {
   }
 
   if (pendentes.length > 1) {
+    if (usarContextoRecente) {
+      const limite = Date.now() - 10 * 60 * 1000;
+      const candidatas = new Set(pendentes.map(({ id }) => id));
+      const recentes = fila.filter(({ prop, atualizadoEm }) => candidatas.has(prop.id) && atualizadoEm >= limite);
+      if (recentes.length === 1) {
+        return { status: 'encontrada', proposta: recentes[0].prop };
+      }
+    }
     return { status: 'multiplas', propostas: pendentes };
   }
 

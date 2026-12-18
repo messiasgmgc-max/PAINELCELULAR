@@ -2394,6 +2394,22 @@ test('lote de várias notinhas no PV: não expira por tempo, edita/confirma/canc
     assert.equal(solta.propostas.length, 3);
   }
 
+  const opcoesCorrecao = {
+    supabase: mockSupabase,
+    jids: jidsUsuario,
+    lojaId: 'loja-1',
+    usarContextoRecente: true,
+  };
+  assert.equal((await resolverPropostaAlvoNotinha(opcoesCorrecao)).status, 'multiplas');
+
+  await salvarPropostaNotinha(mockSupabase, 'loja-1', pvJid, 'PV-MSG-C', propC);
+  const correcaoSolta = await resolverPropostaAlvoNotinha(opcoesCorrecao);
+  assert.equal(correcaoSolta.status === 'encontrada' && correcaoSolta.proposta.id, propC.id);
+  assert.equal((await listarPropostasNotinhaPendentes(mockSupabase, jidsUsuario, 'loja-1')).length, 3);
+
+  await salvarPropostaNotinha(mockSupabase, 'loja-1', pvJid, 'PV-MSG-B', propB);
+  assert.equal((await resolverPropostaAlvoNotinha(opcoesCorrecao)).status, 'multiplas');
+
   // 3. Reply/reação na prévia A (mais antiga!) retorna EXATAMENTE A (nunca atropelada por C/:ultima)
   const alvoA = await resolverPropostaAlvoNotinha({
     supabase: mockSupabase,
