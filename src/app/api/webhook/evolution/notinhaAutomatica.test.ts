@@ -13,6 +13,7 @@ import {
   interpretarTextoCorrecaoVenda,
   emitirNotinhaVenda,
   cruzarAparelhoComEstoque,
+  interpretarCorrecaoDiretaDeModelo,
   construirPropostaNotinha,
   vincularFotoEmPropostaNotinha,
   limparNomeModelo,
@@ -111,6 +112,26 @@ test('detectarFormularioOuPedidoVenda identifica vendas simples em texto', () =>
   assert.equal(resultado.aparelho.modelo, 'iPhone 15');
   assert.equal(resultado.valorTotal, 3500);
   assert.equal(resultado.cliente.nome, 'Carlos');
+});
+
+test('preserva iPhone 16 Pro quando o IMEI aponta para um 15 Pro Max', () => {
+  const estoque = [{ id: 'errado', modelo: 'iPhone 15 Pro Max', imei: '351234567898765', ativo: true }];
+  const resultado = cruzarAparelhoComEstoque(estoque, { modelo: '16 Pro', imei: '8765' });
+  assert.equal(resultado.status, 'modelo_divergente');
+  assert.equal(resultado.aparelhoEncontrado, undefined);
+  assert.match(resultado.mensagem, /16 Pro.*15 Pro Max/);
+  assert.equal(modelosSaoCompativeis('iPhone 16 Pro', 'iPhone 16 Pro Max'), false);
+  assert.equal(cruzarAparelhoComEstoque([
+    ...estoque, { id: 'certo', modelo: 'iPhone 16 Pro', imei: '359999999998765', ativo: true },
+  ], { modelo: '16 Pro', imei: '8765' }).aparelhoEncontrado?.id, 'certo');
+});
+
+test('reconhece a correção curta pelo contexto da prévia', () => {
+  for (const texto of ['o certo é 16 pro', 'o modelo tava errado e o certo é 16 pro', 'modelo certo: iPhone 16 Pro']) {
+    assert.deepEqual(interpretarCorrecaoDiretaDeModelo(texto), { campo: 'modelo', valor: 'iPhone 16 Pro' });
+  }
+  assert.equal(interpretarCorrecaoDiretaDeModelo('o modelo tá errado'), null);
+  assert.equal(interpretarCorrecaoDiretaDeModelo('o certo é 16 pro?'), null);
 });
 
 test('cruzarAparelhoComEstoque valida IMEI disponível em estoque', () => {
@@ -2401,10 +2422,13 @@ test('lote de várias notinhas no PV: não expira por tempo, edita/confirma/canc
     usarContextoRecente: true,
   };
   assert.equal((await resolverPropostaAlvoNotinha(opcoesCorrecao)).status, 'multiplas');
+  const correcaoNoGrupo = { ...opcoesCorrecao, somenteRecentes: true };
+  assert.equal((await resolverPropostaAlvoNotinha(correcaoNoGrupo)).status, 'nao_encontrada');
 
   await salvarPropostaNotinha(mockSupabase, 'loja-1', pvJid, 'PV-MSG-C', propC);
   const correcaoSolta = await resolverPropostaAlvoNotinha(opcoesCorrecao);
   assert.equal(correcaoSolta.status === 'encontrada' && correcaoSolta.proposta.id, propC.id);
+  assert.equal((await resolverPropostaAlvoNotinha(correcaoNoGrupo)).status, 'encontrada');
   assert.equal((await listarPropostasNotinhaPendentes(mockSupabase, jidsUsuario, 'loja-1')).length, 3);
 
   await salvarPropostaNotinha(mockSupabase, 'loja-1', pvJid, 'PV-MSG-B', propB);

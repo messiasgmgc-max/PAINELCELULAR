@@ -41,7 +41,6 @@ import { buscarTodasPaginas } from '@/lib/supabase/paginar';
 import { aplicarMudancaEstoque, gerarLoteId, registrarEntradaEstoque } from '@/lib/estoque/movimentacoes';
 import { ErroVenda, registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
 import { vendedorDaVendaBot } from '@/lib/whatsapp/vendedorBot';
-import { notificarSaidaVendaGrupoEstoque } from '@/lib/whatsapp/notificarSaidaEstoque';
 import { ehMensagemDeEntradaEstoque, ehRelatorioOuConferencia } from './entradaInteligente';
 import { formatarTelefoneWhatsApp } from '@/lib/whatsappService';
 import { espelharWebhookEvolutionParaCrm } from '@/lib/crm-bridge/lojaConfig';
@@ -93,6 +92,7 @@ import {
   interpretarReacaoNotinha,
   interpretarConfirmacaoTextoNotinha,
   interpretarTextoCorrecaoVenda,
+  interpretarCorrecaoDiretaDeModelo,
   salvarPropostaNotinha,
   buscarPropostaNotinhaRecente,
   listarPropostasNotinhaPendentes,
@@ -4113,37 +4113,6 @@ async function responderConsultaEstoqueNatural(
   return `${prefixo}${linhasEncontrados.join('\n')}`;
 }
 
-async function notificarPropostaNoGrupoEstoque(
-  lojaId: string,
-  proposta: PropostaNotinha,
-  apsEstoque: any[]
-): Promise<void> {
-  try {
-    const idsProposta = Array.from(
-      new Set(
-        (proposta.itens || [])
-          .map((it) => it.aparelhoId)
-          .filter((id): id is string => Boolean(id))
-      )
-    );
-    if (idsProposta.length === 0) return;
-
-    const aparelhosParaNotificar = (apsEstoque || []).filter(
-      (a) => idsProposta.includes(a.id) && estaNoEstoque(a)
-    );
-    if (aparelhosParaNotificar.length === 0) return;
-
-    await notificarSaidaVendaGrupoEstoque({
-      supabase,
-      lojaId,
-      clienteNome: proposta.clienteNome,
-      aparelhos: aparelhosParaNotificar,
-    });
-  } catch (err) {
-    console.warn('[Notinha Automática] Aviso ao notificar saída no grupo ESTOQUE:', err);
-  }
-}
-
 // ── AUXILIAR: JIDs equivalentes de um chat/usuário para busca e limpeza de propostas pendentes ──
 function montarJidsPropostaChat(params: {
   remoteJid?: string | null;
@@ -4302,9 +4271,10 @@ async function despacharPosEmissaoNotinha(params: {
     );
   }
 
-  // 2. Envia o PDF imediatamente no grupo/chat da equipe em paralelo (apenas quando não for modo silencioso no grupo)
+  // No grupo, o link na confirmação já dá acesso ao PDF e evita uma mensagem extra.
+  const enviarPdfEquipe = !silenciosoNoGrupo && (!targetDestination.endsWith('@g.us') || !resultadoEmissao.linkRecibo);
   let pdfEnviadoEquipe = false;
-  if (!silenciosoNoGrupo) {
+  if (enviarPdfEquipe) {
     if (resultadoEmissao.pdfBase64) {
       tarefas.push(
         enviarDocumentoWhatsAppDestino(
@@ -4346,7 +4316,7 @@ async function despacharPosEmissaoNotinha(params: {
       mensagemFinalEquipe += `\n\n📲 *Recibo Digital enviado para o WhatsApp do cliente!* (${proposta.telefone})\n⚠️ _O anexo PDF não pôde ser entregue ao cliente no momento._`;
     }
   }
-  if (!resultadoEmissao.pdfBase64 || !pdfEnviadoEquipe) {
+  if (enviarPdfEquipe && !pdfEnviadoEquipe) {
     mensagemFinalEquipe += `\n⚠️ _Aviso: não foi possível enviar o arquivo PDF neste chat. Use o link do Recibo Digital acima para imprimir._`;
   }
   if (restantesPendentes > 0) {
@@ -5741,8 +5711,6 @@ export async function POST(request: Request) {
                 pushName,
               });
 
-              await notificarPropostaNoGrupoEstoque(lojaId, proposta, apsEstoque || []);
-
               const msgPrevia = (imeiLido ? `📸 *Foto da caixa:* IMEI \`${imeiLido}\` lido com sucesso e vinculado à notinha!\n\n` : '') + formatarMensagemPreviaNotinha(proposta);
               const envio = await enviarMensagemWhatsAppComRetorno(instanceName, targetDestination, msgPrevia);
               if (envio.messageId) {
@@ -5985,8 +5953,6 @@ export async function POST(request: Request) {
                 },
                 apsEstoque || []
               );
-
-              await notificarPropostaNoGrupoEstoque(lojaId, proposta, apsEstoque || []);
 
               const msgPreviaAtualizada =
                 `📸 *Foto da caixa associada à notinha!*\n🔢 IMEI \`${imeiLido}\` vinculado com sucesso ao pedido de *${proposta.clienteNome}*.\n\n` +
@@ -6400,24 +6366,31 @@ export async function POST(request: Request) {
       remoteJid, targetDestination, isGroup, authorPhone, senderPhone, ehModeradorMaster,
     });
     const mensagemCorrecao = textoPreviewFromMe || textContent;
+    const correcaoDiretaModelo = interpretarCorrecaoDiretaDeModelo(mensagemCorrecao, Boolean(marcacaoBot.quotedStanzaId));
+    const correcaoSoltaNoGrupo = isGroup && !marcacaoBot.quotedStanzaId && Boolean(correcaoDiretaModelo);
     const usarContextoRecenteNaCorrecao = !isGroup && ['owner', 'staff'].includes(papelUsuario);
     const contextoCorrecao = modoChat !== 'off' && !ehComandoExplicito && !key.fromMe && !hasDirectImage
       && ['owner', 'staff'].includes(papelUsuario)
       && !interpretarConfirmacaoTextoNotinha(mensagemCorrecao)
-      && (Boolean(marcacaoBot.quotedStanzaId) || (!isGroup && !detectarFormularioOuPedidoVenda(mensagemCorrecao)))
+      && (Boolean(marcacaoBot.quotedStanzaId) || correcaoSoltaNoGrupo || (!isGroup && !detectarFormularioOuPedidoVenda(mensagemCorrecao)))
       && mensagemCorrecao.length <= 700
       ? await resolverPropostaAlvoNotinha({
-          supabase, lojaId, jids: jidsCorrecao, quotedStanzaId: marcacaoBot.quotedStanzaId,
+          supabase, lojaId, jids: correcaoSoltaNoGrupo ? [remoteJid] : jidsCorrecao, quotedStanzaId: marcacaoBot.quotedStanzaId,
+          somenteRecentes: correcaoSoltaNoGrupo,
           usarContextoRecente: usarContextoRecenteNaCorrecao,
         })
       : null;
     const alvoContextual = contextoCorrecao?.status === 'encontrada' && contextoCorrecao.proposta.lojaId === lojaId
       ? contextoCorrecao.proposta : null;
     const correcaoContextual = alvoContextual
-      ? await interpretarCorrecaoContextual(mensagemCorrecao, {
+      ? correcaoDiretaModelo || await interpretarCorrecaoContextual(mensagemCorrecao, {
           modelo: alvoContextual.modelo, cor: alvoContextual.cor, capacidade: alvoContextual.capacidade,
         })
       : null;
+
+    if (correcaoSoltaNoGrupo && (!contextoCorrecao || contextoCorrecao.status === 'nao_encontrada')) {
+      return NextResponse.json({ status: 'ignored', message: 'Sem prévia recente para corrigir neste grupo.' });
+    }
 
     if (modoChat === 'off') {
       // Se estiver desligado, aceita apenas comando de modo para religar ou !processar/!pendencias explícito do dono
@@ -6434,7 +6407,7 @@ export async function POST(request: Request) {
       const ehFormularioVenda = Boolean(detectarFormularioOuPedidoVenda(textContent));
       const ehComandoPendentes = /^!\s*(?:pendentes|cancelar\s+todas|limpar\s+pendentes)\b/i.test(lowerText);
       const ehPossivelConfirmacao = Boolean(interpretarConfirmacaoTextoNotinha(textContent));
-      const ehPossivelCorrecao = Boolean(correcaoContextual || interpretarTextoCorrecaoVenda(textContent));
+      const ehPossivelCorrecao = Boolean(correcaoDiretaModelo || correcaoContextual || interpretarTextoCorrecaoVenda(textContent));
       const ehPossivelImeiCorrecao = Boolean(
         extrairImeiCorrecaoRapida(textContent, Boolean(marcacaoBot.quotedStanzaId))
       );
@@ -6541,6 +6514,7 @@ export async function POST(request: Request) {
         ehMensagemDeEntradaEstoque(textContent) ||
         ehPedidoLista ||
         marcacaoBot.foiMarcado ||
+        Boolean(correcaoContextual || (correcaoSoltaNoGrupo && contextoCorrecao)) ||
         !avaliarRuidoDeGrupo(textContent).ehRuido;
 
       if (isGroup && !ehOperacaoEstoque) {
@@ -6601,7 +6575,7 @@ export async function POST(request: Request) {
           valorEdicaoRapida !== null ||
           temPendenciaFotoGrupo ||
           Boolean(detectarFormularioOuPedidoVenda(textContent)) ||
-          Boolean(correcaoContextual || interpretarTextoCorrecaoVenda(textContent));
+          Boolean(correcaoContextual || (correcaoSoltaNoGrupo && contextoCorrecao) || interpretarTextoCorrecaoVenda(textContent));
 
         if (isGroup && !ehOperacaoLoja) {
           return NextResponse.json({ status: 'ok', message: 'Chat configurado em modo padrão: mensagens sem comando ou operação de loja ignoradas em grupo.' }, { status: 200 });
@@ -7264,7 +7238,7 @@ export async function POST(request: Request) {
     // ── 3.3. RESPOSTA DE CORREÇÃO DE DADOS DE NOTINHA PENDENTE ──
     const ehNovaVendaSemReply =
       !marcacaoBot.quotedStanzaId && Boolean(detectarFormularioOuPedidoVenda(textContent));
-    const correcaoDetectada = correcaoContextual || (ehNovaVendaSemReply ? null : interpretarTextoCorrecaoVenda(textContent));
+    const correcaoDetectada = correcaoContextual || (contextoCorrecao ? correcaoDiretaModelo : null) || (ehNovaVendaSemReply ? null : interpretarTextoCorrecaoVenda(textContent));
     if (correcaoDetectada && lojaId) {
       const resolucaoCorrecao = contextoCorrecao || await resolverPropostaAlvoNotinha({
         supabase, jids: jidsCorrecao, lojaId, quotedStanzaId: marcacaoBot.quotedStanzaId,
@@ -7423,6 +7397,7 @@ export async function POST(request: Request) {
               imei: proposta.itens?.[0]?.imei || proposta.imei,
             });
             proposta.statusEstoque = cruzamento.mensagem;
+            proposta.aparelhoId = cruzamento.aparelhoEncontrado?.id;
             if (proposta.itens && proposta.itens.length > 0) {
               proposta.itens[0].statusEstoque = cruzamento.mensagem;
               proposta.itens[0].aparelhoId = undefined;
@@ -7444,6 +7419,7 @@ export async function POST(request: Request) {
               imei: proposta.itens?.[0]?.imei || proposta.imei,
             });
             proposta.statusEstoque = cruzamento.mensagem;
+            proposta.aparelhoId = cruzamento.aparelhoEncontrado?.id;
             if (proposta.itens && proposta.itens.length > 0) {
               proposta.itens[0].statusEstoque = cruzamento.mensagem;
               proposta.itens[0].aparelhoId = undefined;
@@ -7455,7 +7431,6 @@ export async function POST(request: Request) {
             }
           }
 
-          await notificarPropostaNoGrupoEstoque(lojaId, proposta, apsEstoque || []);
         }
 
         const msgIdAnterior = proposta.messageId;
@@ -7711,8 +7686,6 @@ export async function POST(request: Request) {
         fotosRecentes: fotosRecentesVinculadas,
         pushName,
       });
-
-      await notificarPropostaNoGrupoEstoque(lojaId, proposta, apsEstoque || []);
 
       const imeisDaFoto = fotosRecentesVinculadas.map((f) => f.imei).filter(Boolean);
       const cabecalhoFotoAssociada =
@@ -9653,6 +9626,10 @@ Digite: *!broadcast agora*`;
 
       await enviarMensagemWhatsApp(instanceName, targetDestination, menuAjuda);
       return NextResponse.json({ status: 'ok', message: 'Menu de ajuda enviado.' }, { status: 200 });
+    }
+
+    if (isGroup && !ehComandoExplicito) {
+      return NextResponse.json({ status: 'ignored', message: 'Grupo operacional: conversa livre silenciada.' });
     }
 
     // ── 12. CONSULTA NATURAL DE ESTOQUE (EXCLUSIVO LUCAS IMPORTS) ──

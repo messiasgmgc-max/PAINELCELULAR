@@ -35,7 +35,7 @@ export interface AparelhoEstoqueConsulta {
 }
 
 export interface ResultadoCruzamentoEstoque {
-  status: 'confirmado' | 'ja_vendido' | 'nao_encontrado' | 'ambiguo' | 'sem_estoque';
+  status: 'confirmado' | 'ja_vendido' | 'nao_encontrado' | 'ambiguo' | 'sem_estoque' | 'modelo_divergente';
   mensagem: string;
   aparelhoEncontrado?: AparelhoEstoqueConsulta;
   candidatos?: AparelhoEstoqueConsulta[];
@@ -753,6 +753,21 @@ export function detectarFormularioOuPedidoVenda(texto: string): ParsedVenda | nu
   return parsed;
 }
 
+function modeloIphoneExato(texto?: string | null): string | null {
+  const modelo = limparNomeModelo(texto || '');
+  const match = /^(?:apple\s+)?(?:iphone\s*)?(2\d|1\d|[6-9]|xs max|xs|xr|x|se)(e|\s+pro max|\s+pro|\s+plus|\s+mini|\s+air)?$/i.exec(modelo);
+  return match ? (match[1] + (match[2] || '')).toLowerCase() : null;
+}
+
+function modelosDeclaradosDivergem(a?: string | null, b?: string | null): boolean {
+  if (marcasConflitantes(a, b)) return true;
+  const iphoneA = modeloIphoneExato(a);
+  const iphoneB = modeloIphoneExato(b);
+  return Boolean(iphoneA && iphoneB && iphoneA !== iphoneB);
+}
+
+const AVISO_MODELO_DIVERGENTE = '⚠️ Modelo divergente no estoque';
+
 /**
  * Cruza os dados do aparelho a ser vendido com a base de estoque (ativos e saídos).
  */
@@ -777,13 +792,16 @@ export function cruzarAparelhoComEstoque(
       return cad.endsWith(imeiAlvo) || imeiAlvo.endsWith(cad);
     });
 
-    // Se houver mais de um aparelho com o mesmo final de IMEI (4 dígitos), desempata por modelo e capacidade
-    if (comMesmoImei.length > 1 && dadosAparelho.modelo) {
-      const modAlvo = dadosAparelho.modelo.toLowerCase();
-      const porModelo = comMesmoImei.filter((a) => (a.modelo || '').toLowerCase().includes(modAlvo) || modAlvo.includes((a.modelo || '').toLowerCase()));
-      if (porModelo.length > 0) {
-        comMesmoImei = porModelo;
+    if (comMesmoImei.length > 0) {
+      const compativeis = comMesmoImei.filter(a => !modelosDeclaradosDivergem(dadosAparelho.modelo, a.modelo));
+      if (!compativeis.length) {
+        const modelos = [...new Set(comMesmoImei.map(a => a.modelo).filter(Boolean))].join(', ');
+        return {
+          status: 'modelo_divergente',
+          mensagem: `${AVISO_MODELO_DIVERGENTE}: foi informado ${dadosAparelho.modelo}, mas o IMEI está cadastrado como ${modelos}. Confira o IMEI ou corrija o cadastro antes de confirmar.`,
+        };
       }
+      comMesmoImei = compativeis;
     }
 
     if (comMesmoImei.length > 0) {
@@ -1007,14 +1025,14 @@ export function construirPropostaNotinha(params: {
           const corFoto = extrairCorDeTexto(f.cor) || f.cor;
           return (
             Boolean(corFoto && corFoto.toLowerCase() === cor!.toLowerCase()) &&
-            (!f.modelo || !marcasConflitantes(f.modelo, modelo))
+            (!f.modelo || !modelosDeclaradosDivergem(f.modelo, modelo))
           );
         });
       }
       // 4ª prioridade: modelo compatível
       if (idxFoto === -1) {
         idxFoto = fotosDisponiveis.findIndex(
-          (f) => !f.modelo || modelosSaoCompativeis(f.modelo, modelo) || !marcasConflitantes(f.modelo, modelo)
+          (f) => !modelosDeclaradosDivergem(f.modelo, modelo)
         );
       }
 
@@ -1277,7 +1295,7 @@ export function vincularFotoEmPropostaNotinha(
       (it) =>
         !it.imei &&
         Boolean(it.cor && (extrairCorDeTexto(it.cor) || it.cor).toLowerCase() === corFotoNorm.toLowerCase()) &&
-        (!foto.modelo || modelosSaoCompativeis(foto.modelo, it.modelo) || !marcasConflitantes(foto.modelo, it.modelo))
+        !modelosDeclaradosDivergem(foto.modelo, it.modelo)
     );
   }
 
@@ -1288,7 +1306,7 @@ export function vincularFotoEmPropostaNotinha(
 
   //    2e. Qualquer item sem IMEI de marca não conflitante
   if (idxAlvo === -1) {
-    idxAlvo = itens.findIndex((it) => !it.imei && (!foto.modelo || !marcasConflitantes(foto.modelo, it.modelo)));
+    idxAlvo = itens.findIndex((it) => !it.imei && !modelosDeclaradosDivergem(foto.modelo, it.modelo));
   }
 
   //    2f. Qualquer item sem IMEI
@@ -1340,6 +1358,7 @@ export function vincularFotoEmPropostaNotinha(
   });
 
   itemAlvo.statusEstoque = cruzamento.mensagem;
+  itemAlvo.aparelhoId = undefined;
   if (cruzamento.aparelhoEncontrado) {
     const apEnc = cruzamento.aparelhoEncontrado;
     itemAlvo.aparelhoId = apEnc.id;
@@ -1559,6 +1578,18 @@ export function interpretarConfirmacaoTextoNotinha(texto: string): AcaoConfirmac
 /**
  * Interpreta texto de resposta com correção de dados de uma proposta de venda.
  */
+/** Correção curta e explícita do modelo, inclusive resposta sem citação à última prévia. */
+export function interpretarCorrecaoDiretaDeModelo(texto: string, citouPrevia = false): { campo: 'modelo'; valor: string } | null {
+  if (/[?\r\n]/.test(texto) || texto.length > 160) return null;
+  const pedido = /(?:^|[.,;!–—-]\s*|\be\s+)(?:o\s+)?(?:modelo\s+(?:correto|certo)|(?:o\s+)?certo|na\s+verdade)\s*(?:[ée]\s*|[:=]\s*)?(.+)$/i.exec(texto.trim())
+    || /^(?:o\s+)?modelo\s+(?:[ée]|[:=])\s*(.+)$/i.exec(texto.trim())
+    || /^(?:o\s+)?modelo\s+(?:est[aá]|t[aá]|tava|estava)\s+errado[,.!–—-]?\s+(?:o\s+certo\s+[ée]\s+|[ée]\s+)(.+)$/i.exec(texto.trim());
+  const candidato = (pedido?.[1] || (citouPrevia ? texto : '')).trim().replace(/[.!]+$/, '');
+  if (!candidato || !modeloIphoneExato(candidato)) return null;
+  const nome = limparNomeModelo(candidato);
+  return { campo: 'modelo', valor: /^iphone\b/i.test(nome) ? nome : `iPhone ${nome.replace(/^apple\s+/i, '')}` };
+}
+
 export function interpretarTextoCorrecaoVenda(
   texto: string
 ): { campo: 'valor' | 'custo' | 'imei' | 'cliente' | 'modelo' | 'cor' | 'data' | 'upgrade'; valor: any } | null {
@@ -1939,6 +1970,7 @@ export async function resolverPropostaAlvoNotinha(params: {
   modeloDesejado?: string | null;
   maxMinutosLegado?: number;
   usarContextoRecente?: boolean;
+  somenteRecentes?: boolean;
 }): Promise<ResultadoResolucaoPropostaAlvo> {
   const {
     supabase,
@@ -1948,6 +1980,7 @@ export async function resolverPropostaAlvoNotinha(params: {
     modeloDesejado = null,
     maxMinutosLegado = 30,
     usarContextoRecente = false,
+    somenteRecentes = false,
   } = params;
 
   const jidsLimpos = Array.from(new Set(jids.filter((j): j is string => Boolean(j && j.trim()))));
@@ -1964,7 +1997,9 @@ export async function resolverPropostaAlvoNotinha(params: {
   }
 
   // 2. Mensagem solta (sem reply) -> consulta todas as pendentes da fila deste chat/usuário
-  const fila = await listarPropostasNotinhaComAtualizacao(supabase, jidsLimpos, lojaId, maxMinutosLegado);
+  const filaBruta = await listarPropostasNotinhaComAtualizacao(supabase, jidsLimpos, lojaId, maxMinutosLegado);
+  const limite = Date.now() - 10 * 60 * 1000;
+  const fila = somenteRecentes ? filaBruta.filter(({ atualizadoEm }) => atualizadoEm >= limite) : filaBruta;
   let pendentes = fila.map(({ prop }) => prop);
 
   if (modeloDesejado && pendentes.length > 0) {
@@ -1985,7 +2020,6 @@ export async function resolverPropostaAlvoNotinha(params: {
 
   if (pendentes.length > 1) {
     if (usarContextoRecente) {
-      const limite = Date.now() - 10 * 60 * 1000;
       const candidatas = new Set(pendentes.map(({ id }) => id));
       const recentes = fila.filter(({ prop, atualizadoEm }) => candidatas.has(prop.id) && atualizadoEm >= limite);
       if (recentes.length === 1) {
@@ -1994,6 +2028,8 @@ export async function resolverPropostaAlvoNotinha(params: {
     }
     return { status: 'multiplas', propostas: pendentes };
   }
+
+  if (somenteRecentes) return { status: 'nao_encontrada' };
 
   // Fallback legado (caso só exista `:ultima` gravada antes desta versão)
   const chavesUltima = jidsLimpos.map((j) => `notinha:${j}:ultima`);
@@ -2183,6 +2219,9 @@ export async function emitirNotinhaVenda(
   erroPdf?: string;
 }> {
   try {
+    const divergencia = [proposta.statusEstoque, ...((proposta.itens || []).map(item => item.statusEstoque))]
+      .find(status => status?.startsWith(AVISO_MODELO_DIVERGENTE));
+    if (divergencia) return { sucesso: false, mensagem: divergencia };
     const pularTrocaEstoque = Boolean(opcoes?.pularCadastroTrocaEstoque);
     const somenteEstoqueAtivo = Boolean(opcoes?.somenteEstoqueAtivo);
     const agora = new Date().toISOString();
@@ -2590,7 +2629,8 @@ export async function emitirNotinhaVenda(
       `👤 *Cliente:* ${proposta.clienteNome}\n` +
       resumoAparelhosMsg +
       `💰 *Valor:* R$ ${Number(proposta.valorTotal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}\n` +
-      `📦 *Estoque:* Baixa realizada com sucesso no sistema!\n` +
+      (resultado.baixados > 0 ? `📦 *Estoque:* Baixa registrada.\n` :
+        aparelhoIds.length === 0 ? `📦 *Estoque:* Venda sem aparelho vinculado.\n` : '') +
       resumoTrocasMsg +
       (linkRecibo ? `🔗 *Recibo Digital:* ${linkRecibo}\n` : '') +
       `──────────────────────────\n` +
@@ -2770,6 +2810,7 @@ export function modelosSaoCompativeis(modeloA?: string | null, modeloB?: string 
     return true;
   }
 
+  if (modelosDeclaradosDivergem(modeloA, modeloB)) return false;
   if (a.includes(b) || b.includes(a)) return true;
 
   // Se ambos têm tokens numéricos de geração (ex: '13' vs '15', 'f8' vs 'f8'), os números devem coincidir
@@ -3932,6 +3973,8 @@ export async function emitirVendaAtacadoComFoto(params: {
         bateria: foto.bateria,
       });
 
+      if (cruzamento.status === 'modelo_divergente') throw new Error(cruzamento.mensagem);
+
       const apEnc =
         cruzamento.aparelhoEncontrado ||
         (cruzamento.status === 'ambiguo' ? cruzamento.candidatos?.[0] : undefined);
@@ -3950,7 +3993,7 @@ export async function emitirVendaAtacadoComFoto(params: {
         statusPorItem.push(cruzamento.mensagem);
       }
 
-      const modeloFinal = limparNomeModelo(apEnc?.modelo || modeloFotoLimpo || '') || 'Smartphone';
+      const modeloFinal = limparNomeModelo((modeloFotoLimpo && modeloFotoLimpo !== 'Smartphone' ? modeloFotoLimpo : apEnc?.modelo) || '') || 'Smartphone';
       const capFinal = apEnc?.capacidade || foto.capacidade || undefined;
       const corBruta = apEnc?.cor || foto.cor || undefined;
       const corFinal = corBruta ? extrairCorDeTexto(corBruta) || corBruta : undefined;
