@@ -19,6 +19,7 @@ import { reduzirImagemParaEnvio } from '@/lib/imagens/reduzirImagem';
 import { lerValorDigitado, type BaseComissao } from '@/lib/financeiro/regras';
 import { METODO_TROCA, ehTroca, restante, somaPagamentos, type PagamentoPdv } from '@/lib/pdv/pagamentos';
 import { ErroVenda, registrarVendaAtomica } from '@/lib/vendas/vendaAtomica';
+import { capacidadesDoModelo, coresSugeridas } from '@/lib/pdv/cadastroRapido';
 import { lerModoPdvMinhaArea, type ModoPdvMinhaArea } from '@/lib/vendas/configPdv';
 import { formatarTelefoneBr } from '@/lib/recibo/ativacaoGarantia';
 import {
@@ -67,6 +68,9 @@ const UPGRADE_VAZIO: UpgradeVendaSimples = {
   observacoes: '',
   entrarNoEstoque: true,
 };
+
+const CORES_CELULAR = ['Preto', 'Branco', 'Azul', 'Verde', 'Rosa', 'Roxo', 'Vermelho', 'Amarelo', 'Laranja', 'Cinza', 'Prata', 'Dourado', 'Grafite', 'Titânio Natural', 'Titânio Preto', 'Titânio Branco', 'Titânio Azul', 'Titânio Deserto'];
+const AVULSO_VAZIO = { descricao: '', valor: '', categoria: 'acessorio' as CategoriaItem, imei: '', capacidade: '', cor: '', outraCor: '' };
 
 let contador = 0;
 const novoId = () => `${Date.now()}-${++contador}`;
@@ -177,7 +181,7 @@ export function LancarVenda({
   const [busca, setBusca] = useState('');
   const [comCamera, setComCamera] = useState(false);
   const [flash, setFlash] = useState<FlashColor>('none');
-  const [avulso, setAvulso] = useState<{ descricao: string; valor: string; categoria: CategoriaItem } | null>(null);
+  const [avulso, setAvulso] = useState<typeof AVULSO_VAZIO | null>(null);
   const [cliente, setCliente] = useState<Pick<Cliente, 'id' | 'nome'> | null>(null);
   const [origemVenda, setOrigemVenda] = useState<OrigemVenda | null>(null);
   const [buscaCliente, setBuscaCliente] = useState('');
@@ -289,6 +293,7 @@ export function LancarVenda({
   }, [clientes, buscaCliente]);
 
   const maximoDe = (item: ItemVendaSimples) => {
+    if (!item.aparelhoId && item.categoria === 'aparelho' && item.imei) return 1;
     const a = item.aparelhoId ? aparelhos.find((x) => x.id === item.aparelhoId) : null;
     return a ? unidadesDisponiveis(a) : undefined;
   };
@@ -330,7 +335,21 @@ export function LancarVenda({
       toast.error('Diga o que é e o valor.');
       return;
     }
-    setItens((atual) => [...atual, itemAvulso(novoId(), avulso.descricao, valor, avulso.categoria)]);
+    const celular = avulso.categoria === 'aparelho' ? {
+      imei: avulso.imei,
+      capacidade: avulso.capacidade,
+      cor: avulso.cor === 'outra' ? avulso.outraCor : avulso.cor,
+    } : undefined;
+    if (celular?.imei && !/^\d{15}$/.test(celular.imei)) {
+      toast.error('O IMEI precisa ter 15 dígitos.');
+      return;
+    }
+    if (celular?.imei && itens.some(item => item.imei === celular.imei)) {
+      toast.error('Esse IMEI já está na venda.');
+      return;
+    }
+    const item = itemAvulso(novoId(), avulso.descricao, valor, avulso.categoria, 1, celular);
+    setItens((atual) => [...atual, item]);
     setAvulso(null);
   };
 
@@ -797,10 +816,10 @@ export function LancarVenda({
 
           {avulso ? (
             <div className="rounded-2xl border border-slate-700 p-3 space-y-2">
-              <input className={CAMPO} placeholder="O que é? Ex.: Película 3D" value={avulso.descricao} onChange={(e) => setAvulso({ ...avulso, descricao: e.target.value })} />
+              <input className={CAMPO} aria-label={avulso.categoria === 'aparelho' ? 'Modelo do celular' : 'Descrição do item'} placeholder={avulso.categoria === 'aparelho' ? 'Modelo (ex.: iPhone 15)' : 'O que é? Ex.: Película 3D'} value={avulso.descricao} onChange={(e) => setAvulso({ ...avulso, descricao: e.target.value })} />
               <div className="grid grid-cols-2 gap-2">
                 <input className={CAMPO} inputMode="decimal" placeholder="Valor (R$)" value={avulso.valor} onChange={(e) => setAvulso({ ...avulso, valor: e.target.value })} />
-                <select className={CAMPO} value={avulso.categoria} onChange={(e) => setAvulso({ ...avulso, categoria: e.target.value as CategoriaItem })}>
+                <select className={CAMPO} aria-label="Categoria do item" value={avulso.categoria} onChange={(e) => setAvulso({ ...avulso, categoria: e.target.value as CategoriaItem })}>
                   {(Object.keys(ROTULO_CATEGORIA) as CategoriaItem[]).map((c) => (
                     <option key={c} value={c}>
                       {ROTULO_CATEGORIA[c]}
@@ -808,6 +827,36 @@ export function LancarVenda({
                   ))}
                 </select>
               </div>
+              {avulso.categoria === 'aparelho' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <label>
+                    <span className={ROTULO_CAMPO}>Cor</span>
+                    <select className={CAMPO} value={avulso.cor} onChange={(e) => setAvulso({ ...avulso, cor: e.target.value })}>
+                      <option value="">Selecione</option>
+                      {[...new Set([...coresSugeridas(avulso.descricao, aparelhos), ...CORES_CELULAR, avulso.cor].filter(cor => cor && cor !== 'outra'))].map(cor => <option key={cor}>{cor}</option>)}
+                      <option value="outra">Outra cor</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span className={ROTULO_CAMPO}>Capacidade</span>
+                    <select className={CAMPO} value={avulso.capacidade} onChange={(e) => setAvulso({ ...avulso, capacidade: e.target.value })}>
+                      <option value="">Selecione</option>
+                      {[...new Set(['32GB', ...capacidadesDoModelo(avulso.descricao), avulso.capacidade].filter(Boolean))].map(gb => (
+                        <option key={gb} value={gb}>{gb.replace(/(GB|TB)$/, ' $1')}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {avulso.cor === 'outra' && (
+                    <input className={cn(CAMPO, 'col-span-2')} aria-label="Outra cor" placeholder="Qual é a cor?" value={avulso.outraCor}
+                      onChange={(e) => setAvulso({ ...avulso, outraCor: e.target.value })} />
+                  )}
+                  <label className="col-span-2">
+                    <span className={ROTULO_CAMPO}>IMEI</span>
+                    <input className={CAMPO} inputMode="numeric" autoComplete="off" placeholder="Digite ou cole os 15 dígitos" value={avulso.imei}
+                      onChange={(e) => setAvulso({ ...avulso, imei: e.target.value.replace(/\D/g, '') })} />
+                  </label>
+                </div>
+              )}
               <div className="flex gap-2">
                 <button className={cn(BOTAO_SECUNDARIO, 'flex-1 bg-transparent text-white border-slate-700 hover:bg-slate-800')} onClick={() => setAvulso(null)}>
                   Cancelar
@@ -818,7 +867,7 @@ export function LancarVenda({
               </div>
             </div>
           ) : (
-            <button className="text-xs font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer inline-flex items-center gap-1" onClick={() => setAvulso({ descricao: busca.trim(), valor: '', categoria: 'acessorio' })}>
+            <button className="text-xs font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer inline-flex items-center gap-1" onClick={() => setAvulso({ ...AVULSO_VAZIO, descricao: busca.trim() })}>
               <Plus className="w-3.5 h-3.5" /> Item avulso (não está no estoque)
             </button>
           )}

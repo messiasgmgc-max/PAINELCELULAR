@@ -1,6 +1,6 @@
 import type { Aparelho, VendaItem } from '@/lib/db/types';
 import { ehTroca, somaPagamentos, type PagamentoPdv } from '@/lib/pdv/pagamentos';
-import { MARCADORES } from '@/lib/pdv/cadastroRapido';
+import { MARCADORES, normalizarCapacidade, normalizarCor } from '@/lib/pdv/cadastroRapido';
 import { totalDoItem } from './itemVenda';
 import { GARANTIA_DIAS_PADRAO, textoGarantiaPadrao } from './garantia';
 
@@ -115,11 +115,18 @@ export function itemDoEstoque(aparelho: Aparelho, id: string, quantidade = 1): I
 }
 
 /** Item digitado na hora (serviço, acessório que não está cadastrado). */
-export function itemAvulso(id: string, descricao: string, valor: number, categoria: CategoriaItem, quantidade = 1): ItemVendaSimples {
+export function itemAvulso(
+  id: string, descricao: string, valor: number, categoria: CategoriaItem, quantidade = 1,
+  celular?: { imei: string; capacidade: string; cor: string },
+): ItemVendaSimples {
+  const detalhes = categoria === 'aparelho' && celular ? celular : null;
+  const imei = detalhes?.imei.replace(/\D/g, '');
+  const nome = descricao.trim() || 'Item avulso';
   const item: ItemVendaSimples = {
     id,
-    descricao: descricao.trim() || 'Item avulso',
-    quantidade: Math.max(1, Math.floor(quantidade) || 1),
+    descricao: [nome, normalizarCapacidade(detalhes?.capacidade), normalizarCor(detalhes?.cor)].filter(Boolean).join(' '),
+    quantidade: imei ? 1 : Math.max(1, Math.floor(quantidade) || 1),
+    ...(imei ? { imei } : {}),
     valorInterno: 0,
     valorExibir: Math.max(0, dinheiro(valor)),
     desconto: 0,

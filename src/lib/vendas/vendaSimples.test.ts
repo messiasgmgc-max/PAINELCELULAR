@@ -63,6 +63,16 @@ describe('categoriaDoItem', () => {
 });
 
 describe('itens', () => {
+  it('leva modelo, capacidade, cor e IMEI do celular avulso para a venda', () => {
+    const detalhes = { imei: '35678901 2345678', cor: 'azul', capacidade: '256 GB' };
+    const item = itemAvulso('cel-avulso', 'iPhone 15', 4100, 'aparelho', 1, detalhes);
+    const resultado = montarVendaSimples(entrada({ itens: [item] }));
+    assert.equal(item.descricao, 'iPhone 15 256GB Azul');
+    assert.equal(item.imei, '356789012345678');
+    assert.deepEqual(resultado.venda.itens, [item]);
+    assert.deepEqual(resultado.aparelhoIds, []);
+    assert.equal(itemAvulso('outro', 'Película', 50, 'acessorio', 1, detalhes).imei, undefined);
+  });
   it('copia categoria, custo, preço e IMEI do estoque', () => {
     const item = itemDoEstoque(aparelho(), 'i1');
     assert.equal(item.categoria, 'aparelho');
