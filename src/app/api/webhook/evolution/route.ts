@@ -78,6 +78,7 @@ import {
 } from './handlers/aparelhosEmprestadosHandler';
 import {
   detectarFormularioOuPedidoVenda,
+  ehFormularioDeNotinhaNoGrupo,
   detectarVendaAtacadoComFoto,
   detectarVendaAtacadoMultiploComFoto,
   detectarVendaAtacadoPorTextoOuAudio,
@@ -5349,6 +5350,16 @@ export async function POST(request: Request) {
         payload.data?.caption ||
         '';
 
+      if (isGroup && ehFormularioDeNotinhaNoGrupo(captionText)) {
+        if (hasDirectImage && key.id) {
+          await salvarSnapshotMensagemWebhook(supabase, remoteJid, String(key.id), {
+            texto: captionText, hasImage: true, pushName, authorPhone,
+            participant: key.participant || undefined, fromMe: Boolean(key.fromMe), timestamp: Date.now(),
+          }, lojaId);
+        }
+        return NextResponse.json({ status: 'ignored', message: 'Formulário em grupo aguardando reação 🧾.' });
+      }
+
       const ehEntradaFotoDireta = Boolean(captionText && ehLegendaEntradaFotoDireta(captionText));
       const ehEntradaNaFoto = Boolean(
         captionText && (ehEntradaFotoDireta || ehMensagemDeEntradaEstoque(captionText))
@@ -5360,7 +5371,7 @@ export async function POST(request: Request) {
             : detectarVendaAtacadoComFoto(captionText)
           : null;
       const vendaDetectadaNaFoto =
-        !vendaAtacadoNaFoto && !ehEntradaNaFoto && captionText
+        !isGroup && !vendaAtacadoNaFoto && !ehEntradaNaFoto && captionText
           ? detectarFormularioOuPedidoVenda(captionText)
           : null;
 
@@ -5498,6 +5509,17 @@ export async function POST(request: Request) {
           if (visionData) {
             console.log('🤖 Resultado do OCR Vision:', JSON.stringify(visionData));
 
+            if (isGroup && ehFormularioDeNotinhaNoGrupo(String(visionData.texto_venda_visivel || ''))) {
+              await limparFotoProcessando(supabase, remoteJid);
+              if (hasDirectImage && key.id) {
+                await salvarSnapshotMensagemWebhook(supabase, remoteJid, String(key.id), {
+                  texto: String(visionData.texto_venda_visivel), hasImage: true, pushName, authorPhone,
+                  participant: key.participant || undefined, fromMe: Boolean(key.fromMe), timestamp: Date.now(),
+                }, lojaId);
+              }
+              return NextResponse.json({ status: 'ignored', message: 'Formulário em imagem aguardando reação 🧾.' });
+            }
+
             const leituraInicialAtacado = ehFotoNoGrupoAtacado ? lerFotoDaSaida(visionData as Record<string, unknown>) : null;
             const imeiLido = leituraInicialAtacado
               ? leituraInicialAtacado.imei
@@ -5508,7 +5530,8 @@ export async function POST(request: Request) {
             const bateriaLida = visionData.saude_bateria ? Number(visionData.saude_bateria) : null;
 
             // Se a foto é um print contendo texto de comprador/valor visível (ex: "GM 700") e não veio legenda separada
-            if (!vendaAtacadoNaFoto && !vendaDetectadaNaFoto && visionData.texto_venda_visivel && modoChat !== 'estoque') {
+            if (!vendaAtacadoNaFoto && !vendaDetectadaNaFoto && visionData.texto_venda_visivel && modoChat !== 'estoque'
+              && (!isGroup || ehFotoNoGrupoAtacado)) {
               const textoVisivel = String(visionData.texto_venda_visivel).trim();
               vendaAtacadoNaFoto =
                 modoChat === 'multiplo'
@@ -6175,6 +6198,9 @@ export async function POST(request: Request) {
 
     const lowerText = textContent.toLowerCase().trim();
     const ehComandoExplicito = textContent.trim().startsWith('!');
+    if (isGroup && ehFormularioDeNotinhaNoGrupo(textContent)) {
+      return NextResponse.json({ status: 'ignored', message: 'Formulário em grupo aguardando reação 🧾.' });
+    }
     const telefoneDaConsulta = numeroParticipante(participantJid);
     if (vinculo?.finalidade === 'estoque' && !key.fromMe && !hasDirectImage && !ehComandoExplicito &&
       pareceConsultaEstoque(textContent, marcacaoBot.foiMarcado)) {
@@ -7582,7 +7608,7 @@ export async function POST(request: Request) {
     }
 
     // ── 3.4. DETECÇÃO AUTOMÁTICA DE PEDIDO / FORMULÁRIO DE VENDA (NOTINHA AUTOMÁTICA COM 1 OU MAIS APARELHOS) ──
-    const vendaDetectada = modoChat === 'estoque' ? null : detectarFormularioOuPedidoVenda(textContent);
+    const vendaDetectada = isGroup || modoChat === 'estoque' ? null : detectarFormularioOuPedidoVenda(textContent);
     if (vendaDetectada && (vendaDetectada.aparelho?.modelo || vendaDetectada.valorTotal || vendaDetectada.cliente?.nome) && lojaId) {
       const listaAparelhosPedido =
         Array.isArray(vendaDetectada.aparelhos) && vendaDetectada.aparelhos.length > 0
@@ -8962,7 +8988,7 @@ Ele não responderá a nenhuma mensagem nem comando até você reativar.
     }
 
     // ── 10.3. COMANDO: !processar [hoje | ontem | DD/MM] [simular] (Varredura Auditada de Notas sem ✅ / 🚨) ──
-    const cmdProcessarAuto = interpretarComandoProcessarAuto(textContent);
+    const cmdProcessarAuto = isGroup ? null : interpretarComandoProcessarAuto(textContent);
     if (cmdProcessarAuto) {
       let isDonoOuMaster = ehModeradorMaster || papelUsuario === 'owner' || Boolean(key.fromMe);
       if (!isDonoOuMaster && lojaId) {

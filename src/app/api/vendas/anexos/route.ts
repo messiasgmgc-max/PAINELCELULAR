@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/integrations/supabase/server';
 import { exigirAcesso } from '@/lib/auth/servidor';
 import { lojaEfetiva } from '@/lib/auth/acesso';
@@ -143,7 +143,7 @@ export async function POST(request: Request) {
     const enviarNoGrupoDepois = String(form.get('aguardarNotificacaoVenda') || '') !== '1';
     if (enviarNoGrupoDepois && vendaAtualizada) {
       const chaveNotif = `notificacao_venda_grupo:${lojaId}:${vendaId}`;
-      void (async () => {
+      after(async () => {
         try {
           const { data: jaNotif } = await supabaseAdmin
             .from('whatsapp_antiflood_cache')
@@ -161,7 +161,7 @@ export async function POST(request: Request) {
         } catch (errGrp) {
           console.warn('[vendas/anexos] Aviso ao encaminhar anexo ao grupo:', errGrp);
         }
-      })();
+      });
     }
 
     return NextResponse.json({ ok: true, anexo });

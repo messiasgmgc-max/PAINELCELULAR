@@ -551,9 +551,6 @@ export function LancarVenda({
       if (usandoLinkCliente) {
         setRecibo({ fase: 'pronto', whatsapp: 'sem_contato', email: 'sem_contato', link: linkAtivacao });
         setQrCodeUrl(`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(linkAtivacao)}`);
-        if (telefoneClienteLink.replace(/\D/g, '').length >= 10) {
-          void dispararLinkAtivacaoWhatsApp(salva.id, telefoneClienteLink);
-        }
       } else {
         setRecibo({ fase: 'enviando' });
         void enviarRecibo(salva.id).then(setRecibo);
@@ -607,6 +604,9 @@ export function LancarVenda({
             } catch {
               // silencioso: a venda e as fotos já foram gravadas
             }
+          }
+          if (usandoLinkCliente && telefoneClienteLink.replace(/\D/g, '').length >= 10) {
+            void dispararLinkAtivacaoWhatsApp(salva.id, telefoneClienteLink);
           }
           setGuardandoFotos(false);
           onLancada?.();

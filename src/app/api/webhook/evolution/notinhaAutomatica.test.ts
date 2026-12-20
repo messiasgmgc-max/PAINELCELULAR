@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   detectarFormularioOuPedidoVenda,
+  ehFormularioDeNotinhaNoGrupo,
   detectarVendaAtacadoComFoto,
   detectarVendaAtacadoMultiploComFoto,
   detectarVendaAtacadoPorTextoOuAudio,
@@ -114,6 +115,13 @@ test('detectarFormularioOuPedidoVenda identifica vendas simples em texto', () =>
   assert.equal(resultado.cliente.nome, 'Carlos');
 });
 
+test('identifica formulário em grupo sem confundir foto de atacado com nome e valor', () => {
+  const formulario = 'Para finalizar seu pedido\nCliente: João da Silva\nAparelho: iPhone 16 Pro\nValor: 4600';
+  assert.ok(detectarFormularioOuPedidoVenda(formulario));
+  assert.equal(ehFormularioDeNotinhaNoGrupo(formulario), true);
+  assert.equal(ehFormularioDeNotinhaNoGrupo('João Silva 700'), false);
+  assert.equal(ehFormularioDeNotinhaNoGrupo('!estoque'), false);
+});
 test('preserva iPhone 16 Pro quando o IMEI aponta para um 15 Pro Max', () => {
   const estoque = [{ id: 'errado', modelo: 'iPhone 15 Pro Max', imei: '351234567898765', ativo: true }];
   const resultado = cruzarAparelhoComEstoque(estoque, { modelo: '16 Pro', imei: '8765' });

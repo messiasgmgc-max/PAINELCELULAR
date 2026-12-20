@@ -609,9 +609,15 @@ export function extrairMensagemMarcadaParaBot(params: {
   };
 }
 
-/**
- * Detecta se a mensagem enviada contém dados de um pedido ou venda a ser faturada.
- */
+/** Formulários em grupos aguardam uma reação. A saída curta de atacado segue seu fluxo próprio. */
+export function ehFormularioDeNotinhaNoGrupo(texto: string): boolean {
+  if (!texto || texto.trim().startsWith('!')) return false;
+  const campos = texto.match(/\b(?:nome(?: completo)?|cliente|cpf|produto|aparelho|modelo|telefone|e-?mail|imei|valor(?: total)?|forma de pagamento)\s*:/gi) || [];
+  const cabecalho = /para finalizar seu pedido|dados pessoais|formul[aá]rio (?:de |da )?(?:venda|pedido|notinha)/i.test(texto);
+  return (cabecalho || campos.length >= 2) && Boolean(detectarFormularioOuPedidoVenda(texto));
+}
+
+/** Detecta dados de um pedido ou venda a ser faturada. */
 export function detectarFormularioOuPedidoVenda(texto: string): ParsedVenda | null {
   if (!texto || typeof texto !== 'string') return null;
   const t = limparMencoesBot(texto);

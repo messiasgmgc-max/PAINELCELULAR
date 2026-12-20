@@ -1,13 +1,37 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  anexosProntosParaGrupo,
   classificarCanalVendaGrupo,
+  textoDoLoteDeAnexos,
   escolherGrupoAtacado,
   extrairAnexosEnviaveisGrupo,
   formatarMensagemVendaGrupo,
   inferirMimeDoAnexo,
   MARCADOR_VENDA_SITE_GRUPO,
 } from './notificarVendaGrupo';
+
+describe('lote de anexos da venda no grupo', () => {
+  const venda = { id: 'v1', itens: [{ categoria: 'aparelho' }], metodo: 'pix' };
+  const fotos = [
+    { tipo: 'aparelho', caminho: 'celular.jpg' },
+    { tipo: 'comprovante', caminho: 'pix.png' },
+  ];
+  it('aguarda a assinatura, inclusive quando ela chega pelo mesmo link depois da venda', () => {
+    assert.deepEqual(anexosProntosParaGrupo({ ...venda, anexos: fotos }, 'varejo'), []);
+    const prontos = anexosProntosParaGrupo({
+      ...venda, anexos: [...fotos, { tipo: 'termo_assinado', caminho: 'assinatura.png' }],
+    }, 'varejo');
+    assert.equal(prontos.length, 3);
+    assert.match(textoDoLoteDeAnexos(prontos.map(a => a.tipo)), /assinatura, aparelho vendido e comprovantes de pagamento/);
+  });
+
+  it('dispensa comprovante em dinheiro e preserva anexos do atacado', () => {
+    const anexos = [fotos[0], { tipo: 'termo', caminho: 'termo.jpg' }];
+    assert.equal(anexosProntosParaGrupo({ ...venda, metodo: 'dinheiro', anexos }, 'varejo').length, 2);
+    assert.equal(anexosProntosParaGrupo({ ...venda, anexos: fotos }, 'atacado').length, 2);
+  });
+});
 
 describe('classificarCanalVendaGrupo', () => {
   it('classifica venda normal de balcão/PDV como varejo', () => {
