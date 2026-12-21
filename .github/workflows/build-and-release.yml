@@ -180,6 +180,31 @@ jobs:
           mkdir -p dist-apk-tools
           cp app/build/outputs/apk/debug/app-debug.apk dist-apk-tools/PhoneCenterTools-Unified-arm64-debug.apk
 
+      - name: Assinar e verificar APK PhoneCenterTools
+        env:
+          TOOLS_KEYSTORE_BASE64: ${{ secrets.TOOLS_KEYSTORE_BASE64 }}
+          TOOLS_KEYSTORE_PASSWORD: ${{ secrets.TOOLS_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          apk="phonecenter-tools/dist-apk-tools/PhoneCenterTools-Unified-arm64-debug.apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -x "$apksigner"
+
+          if [[ -n "$TOOLS_KEYSTORE_BASE64" || -n "$TOOLS_KEYSTORE_PASSWORD" ]]; then
+            test -n "$TOOLS_KEYSTORE_BASE64" && test -n "$TOOLS_KEYSTORE_PASSWORD"
+            umask 077
+            pasta="$(mktemp -d)"
+            trap 'rm -rf -- "$pasta"' EXIT
+            printf '%s' "$TOOLS_KEYSTORE_BASE64" | base64 --decode > "$pasta/tools.p12"
+            "$apksigner" sign --ks "$pasta/tools.p12" --ks-type PKCS12 --ks-key-alias phonecenter-tools \
+              --ks-pass env:TOOLS_KEYSTORE_PASSWORD --out "$pasta/assinado.apk" "$apk"
+            "$apksigner" verify --print-certs "$pasta/assinado.apk"
+            mv "$pasta/assinado.apk" "$apk"
+          else
+            echo "::warning::Phone Center Tools publicado com chave temporária. Configure os dois segredos de assinatura para suportar atualização sobre versões instaladas."
+            "$apksigner" verify --print-certs "$apk"
+          fi
+
       - name: Upload Artefato PhoneCenterTools (.apk)
         uses: actions/upload-artifact@v4
         with:

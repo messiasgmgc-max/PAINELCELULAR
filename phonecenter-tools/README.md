@@ -19,3 +19,10 @@ Aplicativo Android nativo (`arm64-v8a`, Kotlin + Jetpack Compose + JNI C++20) pa
    ```bash
    ./gradlew assembleDebug
    ```
+
+
+## Assinatura dos APKs distribuídos
+
+No GitHub Actions, configure `TOOLS_KEYSTORE_BASE64` com o arquivo PKCS12 em Base64 e `TOOLS_KEYSTORE_PASSWORD` com a senha dele. A chave precisa ter o alias `phonecenter-tools`. Mantenha o mesmo arquivo em todas as publicações e guarde uma cópia segura fora do Git.
+
+O job assina e valida o APK antes da publicação. Quando os dois segredos estão ausentes, o job publica o APK de teste e sinaliza no log que a assinatura é temporária. Uma instalação feita com outro certificado exige remover a versão antiga antes de instalar a primeira com a chave fixa. A remoção apaga a sessão e o histórico local do app.
