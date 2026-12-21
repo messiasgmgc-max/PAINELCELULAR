@@ -52,7 +52,9 @@ export function compararUpgradeUsb(esperado: Record<string, unknown>, leitura: R
   const saudeEsperada = bateria(esperado.saude_bateria);
   const corLida = campo(leitura.cor);
   const coralDaTabelaAntiga = /^(?:iPhone 17(?:e| Pro(?: Max)?)?|iPhone Air)$/.test(modeloLido) && /^coral$/i.test(corLida);
-  const cor = coralDaTabelaAntiga || /^(?:n\/d|desconhecida|não informada|unknown|default)$/i.test(corLida) ? null : normalizarCor(corLida);
+  const cor = coralDaTabelaAntiga
+    ? (/^iPhone 17 Pro(?: Max)?$/.test(modeloLido) ? 'Laranja' : null)
+    : /^(?:n\/d|desconhecida|não informada|unknown|default)$/i.test(corLida) ? null : normalizarCor(corLida);
   const obs = [campo(esperado.observacoes, 1000), campo(leitura.observacoes, 600)].filter(Boolean).join(' | ');
   const marca = campo(leitura.marca);
   return {

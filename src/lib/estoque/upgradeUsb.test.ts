@@ -45,7 +45,7 @@ test('reconhece toda a linha 17 mesmo quando um APK antigo envia o ProductType',
   ]) {
     const resultado = compararUpgradeUsb({ ...fila, modelo }, { ...leitura, modelo: id, cor: 'Coral' });
     assert.ok('dados' in resultado, JSON.stringify(resultado));
-    assert.equal(resultado.dados.cor, undefined);
+    assert.equal(resultado.dados.cor, ['iPhone18,1', 'iPhone18,2'].includes(id) ? 'Laranja' : undefined);
   }
   assert.ok('erro' in compararUpgradeUsb({ ...fila, modelo: '17 Pro' }, { ...leitura, modelo: 'iPhone18,2' }));
 });
