@@ -10,6 +10,8 @@ import com.applebatch.activator.config.AutomationConfig
 import com.applebatch.activator.config.ErpApiConfig
 import com.applebatch.activator.erp.ErpApiClient
 import com.applebatch.activator.erp.ErpSyncRecord
+import com.applebatch.activator.erp.NormalizedPhoneCenterPayload
+import com.applebatch.activator.erp.PhoneCenterUpgrade
 import com.applebatch.activator.erp.PhoneCenterClient
 import com.applebatch.activator.erp.PhoneCenterConfig
 import com.applebatch.activator.erp.PhoneCenterDeviceLookup
@@ -67,6 +69,18 @@ enum class IDeviceSideSection(val label: String) {
     REALTIME_LOG("Log Ao Vivo")
 }
 
+data class UpgradeUsbUi(
+    val lista: List<PhoneCenterUpgrade> = emptyList(),
+    val selecionado: PhoneCenterUpgrade? = null,
+    val leitura: NormalizedPhoneCenterPayload? = null,
+    val carregando: Boolean = false,
+    val enviando: Boolean = false,
+    val bateria: String? = null,
+    val mensagem: String? = null,
+    val pagina: Int = 0,
+    val temMais: Boolean = false
+)
+
 class DashboardViewModel(application: Application) : AndroidViewModel(application) {
 
     private val ipswFlashManager = IpswFlashManager(application.applicationContext)
@@ -85,6 +99,11 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _devices = MutableStateFlow<List<AppleDeviceUiState>>(emptyList())
     val devices: StateFlow<List<AppleDeviceUiState>> = _devices.asStateFlow()
+
+    private val _upgradeUsb = MutableStateFlow(UpgradeUsbUi())
+    val upgradeUsb = _upgradeUsb.asStateFlow()
+    private var usbConectadosAoSelecionar = emptySet<String>()
+    private var usbDoUpgrade: String? = null
 
     private val _selectedUdid = MutableStateFlow<String?>(null)
     val selectedUdid: StateFlow<String?> = _selectedUdid.asStateFlow()
@@ -299,6 +318,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                         _batteryDetails.value = activeInfo.battery.toDetailedPayload(activeDev.udid)
                     }
                 }
+
+                verificarUsbDoUpgrade(sorted)
 
                 // Verificação automática no ERP Phone Center assim que qualquer aparelho (iPhone ou Android) é reconhecido
                 if (_phoneCenterConfig.value.isReady) {
@@ -884,6 +905,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             _phoneCenterConnectError.value = null
             val res = PhoneCenterClient.login(email, senha)
             res.onSuccess { saved ->
+                _upgradeUsb.value = UpgradeUsbUi()
+                usbDoUpgrade = null
                 _phoneCenterLookups.value = emptyMap()
                 PhoneCenterStore.saveConfig(getApplication(), saved)
                 _phoneCenterConfig.value = saved
@@ -904,11 +927,99 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun disconnectPhoneCenter() {
+        _upgradeUsb.value = UpgradeUsbUi()
+        usbDoUpgrade = null
         PhoneCenterStore.disconnect(getApplication())
         _phoneCenterConfig.value = PhoneCenterStore.loadConfig(getApplication())
         _phoneCenterLookups.value = emptyMap()
         _phoneCenterConnectError.value = null
         showBanner("Desconectado do Phone Center.")
+    }
+
+    fun carregarFilaUpgrade(pagina: Int = 0) {
+        val config = _phoneCenterConfig.value
+        val atual = _upgradeUsb.value
+        if (!config.isReady || atual.carregando || atual.enviando) return
+        _upgradeUsb.update { it.copy(carregando = true, mensagem = null) }
+        viewModelScope.launch {
+            val resposta = PhoneCenterClient.listUpgrades(config, pagina)
+            if (_phoneCenterConfig.value != config) return@launch
+            resposta.onSuccess { dados ->
+                _upgradeUsb.update { it.copy(lista = dados.lista, carregando = false, pagina = pagina, temMais = dados.temMais) }
+            }.onFailure { erro ->
+                _upgradeUsb.update { it.copy(carregando = false, mensagem = erro.message ?: "Falha ao carregar a fila.") }
+            }
+        }
+    }
+
+    fun selecionarUpgrade(item: PhoneCenterUpgrade) {
+        if (!_phoneCenterConfig.value.isReady || _upgradeUsb.value.enviando) return
+        usbConectadosAoSelecionar = _devices.value.map { it.usbDeviceName }.toSet()
+        usbDoUpgrade = null
+        _upgradeUsb.update { it.copy(selecionado = item, leitura = null, bateria = null, mensagem = null) }
+        showBanner("Próxima conexão USB reservada para ${item.modelo}.")
+    }
+
+    fun cancelarSelecaoUpgrade() {
+        if (_upgradeUsb.value.enviando) return
+        usbDoUpgrade = null
+        _upgradeUsb.update { it.copy(selecionado = null, leitura = null, bateria = null, mensagem = null) }
+    }
+
+    private fun verificarUsbDoUpgrade(conectados: List<AppleDeviceUiState>) {
+        val estado = _upgradeUsb.value
+        if (estado.selecionado == null || estado.enviando || estado.leitura != null) return
+        val novos = conectados.filter { it.usbDeviceName !in usbConectadosAoSelecionar }
+        if (usbDoUpgrade == null) {
+            if (novos.size > 1) {
+                _upgradeUsb.update { it.copy(mensagem = "Mais de um USB novo. Desconecte os outros e deixe apenas o aparelho selecionado.") }
+                return
+            }
+            usbDoUpgrade = novos.singleOrNull()?.usbDeviceName ?: return
+        }
+        val aparelho = conectados.firstOrNull { it.usbDeviceName == usbDoUpgrade } ?: return
+        val imeiBruto = aparelho.androidInfo?.imei ?: aparelho.info?.imei.orEmpty()
+        val imei = imeiBruto.filter { it in '0'..'9' }
+        if (imei.length != 15) {
+            _upgradeUsb.update { it.copy(mensagem = "Aguardando IMEI. Desbloqueie o telefone e autorize a leitura USB.") }
+            return
+        }
+        val bateria = _batteryDetails.value?.takeIf { it.udid == aparelho.udid && it.error == null }
+        val normal = PhoneCenterNormalizer.normalize(aparelho, bateria)
+        val saudeAndroid = aparelho.androidInfo?.batteryHealth?.trim()?.takeIf { it.endsWith("%") }
+            ?.removeSuffix("%")?.trim()?.toIntOrNull()?.takeIf { it in 1..100 }
+        val leitura = normal.copy(imei = imei, saudeBateria = if (aparelho.isAndroid) saudeAndroid ?: 0 else normal.saudeBateria)
+        _upgradeUsb.update { it.copy(leitura = leitura, mensagem = null) }
+        enviarUpgradeUsb()
+    }
+
+    fun enviarUpgradeUsb(confirmarBateria: Boolean = false) {
+        val estado = _upgradeUsb.value
+        val item = estado.selecionado ?: return
+        val leitura = estado.leitura ?: return
+        val config = _phoneCenterConfig.value
+        if (estado.enviando || !config.isReady) return
+        _upgradeUsb.update { it.copy(enviando = true, bateria = null, mensagem = null) }
+        viewModelScope.launch {
+            val resposta = PhoneCenterClient.confirmUpgrade(config, item, leitura, confirmarBateria)
+            if (_phoneCenterConfig.value != config) return@launch
+            resposta.onSuccess { resultado ->
+                if (resultado.cadastrado) {
+                    usbDoUpgrade = null
+                    _upgradeUsb.update {
+                        it.copy(lista = it.lista.filterNot { linha -> linha.id == item.id }, selecionado = null,
+                            leitura = null, enviando = false, mensagem = "${leitura.modelo} cadastrado no estoque pela fila de upgrade.")
+                    }
+                    showBanner("${leitura.modelo} cadastrado pela fila de upgrade.")
+                    _devices.value.firstOrNull { it.info?.imei == leitura.imei || it.androidInfo?.imei == leitura.imei }
+                        ?.let { lookupPhoneCenterImei(it, force = true) }
+                } else {
+                    _upgradeUsb.update { it.copy(enviando = false, bateria = resultado.revisarBateria) }
+                }
+            }.onFailure { erro ->
+                _upgradeUsb.update { it.copy(enviando = false, mensagem = erro.message ?: "Falha ao cadastrar o upgrade.") }
+            }
+        }
     }
 
     fun lookupPhoneCenterImei(device: AppleDeviceUiState, force: Boolean = false) {
@@ -945,6 +1056,10 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         if (!cfg.isReady) {
             openPhoneCenterModal()
             showBanner("Conecte-se ao Phone Center primeiro.")
+            return
+        }
+        if (_upgradeUsb.value.selecionado != null && device.usbDeviceName !in usbConectadosAoSelecionar) {
+            showBanner("Este USB está reservado para a conferência da fila de upgrade.")
             return
         }
         val key = device.sessionKey

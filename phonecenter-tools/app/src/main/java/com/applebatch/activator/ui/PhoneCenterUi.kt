@@ -724,6 +724,77 @@ fun PhoneCenterBatchActionButton(
 // ============================================================================
 
 @Composable
+private fun FilaUpgradeUsb(viewModel: DashboardViewModel) {
+    val estado by viewModel.upgradeUsb.collectAsStateWithLifecycle()
+    val c = LocalThreeUColors.current
+    Surface(
+        color = c.cardBg,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, c.border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Fila de upgrade", color = c.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            estado.mensagem?.let { Text(it, color = c.textPrimary, fontSize = 13.sp) }
+            val item = estado.selecionado
+            if (item != null) {
+                Text("${item.modelo} • Venda #${item.venda}", color = c.textPrimary, fontWeight = FontWeight.Bold)
+                Text("Conecte agora esse telefone no USB. A leitura será aplicada à unidade selecionada.",
+                    color = c.textSecondary, fontSize = 12.sp)
+                estado.leitura?.let { leitura ->
+                    val detalhes = listOf(
+                        leitura.modelo, leitura.capacidade, leitura.cor,
+                        "IMEI ${leitura.imei}",
+                        leitura.saudeBateria.takeIf { it > 0 }?.let { "Bateria $it%" }.orEmpty()
+                    ).filter { it.isNotBlank() }
+                    Text(detalhes.joinToString(" · "), color = c.textPrimary, fontSize = 13.sp)
+                }
+                estado.bateria?.let { Text(it, color = c.textPrimary, fontSize = 13.sp) }
+                if (estado.enviando) Text("Conferindo e cadastrando…", color = c.textSecondary, fontSize = 12.sp)
+                if (estado.bateria != null) {
+                    Button(onClick = { viewModel.enviarUpgradeUsb(confirmarBateria = true) }) {
+                        Text("Confirmar leitura e cadastrar")
+                    }
+                } else if (!estado.enviando && estado.leitura != null) {
+                    OutlinedButton(onClick = { viewModel.enviarUpgradeUsb() }) { Text("Tentar novamente") }
+                }
+                TextButton(onClick = { viewModel.cancelarSelecaoUpgrade() }, enabled = !estado.enviando) {
+                    Text("Cancelar seleção")
+                }
+            } else {
+                if (estado.carregando) Text("Carregando…", color = c.textSecondary)
+                else if (estado.lista.isEmpty() && estado.mensagem == null) Text("Nenhum upgrade pendente.", color = c.textSecondary)
+                estado.lista.forEach { upgrade ->
+                    OutlinedButton(
+                        onClick = { viewModel.selecionarUpgrade(upgrade) },
+                        enabled = !estado.carregando,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text("${upgrade.modelo} ${upgrade.capacidade}".trim(), fontWeight = FontWeight.Bold)
+                            val detalhes = listOf(
+                                upgrade.cor,
+                                upgrade.bateria.takeIf { it.isNotBlank() }?.let { "Bateria $it" }.orEmpty(),
+                                if (upgrade.imeiFinal.isBlank()) "Sem IMEI" else "IMEI final ${upgrade.imeiFinal}",
+                                "Venda #${upgrade.venda}"
+                            )
+                            Text(detalhes.filter { it.isNotBlank() }.joinToString(" · "), fontSize = 11.sp)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { viewModel.carregarFilaUpgrade(estado.pagina) }, enabled = !estado.carregando) {
+                        Text("Atualizar")
+                    }
+                    if (estado.pagina > 0) TextButton(onClick = { viewModel.carregarFilaUpgrade(estado.pagina - 1) }) { Text("Voltar") }
+                    if (estado.temMais) TextButton(onClick = { viewModel.carregarFilaUpgrade(estado.pagina + 1) }) { Text("Mais") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun PhoneCenterWorkspaceView(
     device: AppleDeviceUiState?,
     devices: List<AppleDeviceUiState>,
@@ -734,6 +805,8 @@ fun PhoneCenterWorkspaceView(
     val history by viewModel.phoneCenterHistory.collectAsStateWithLifecycle()
     val batteryDetails by viewModel.batteryDetails.collectAsStateWithLifecycle()
     var showGenericErp by remember { mutableStateOf(false) }
+    var showUpgrade by remember(config.storeId) { mutableStateOf(false) }
+    val filaUpgrade by viewModel.upgradeUsb.collectAsStateWithLifecycle()
     val timeFmt = remember { SimpleDateFormat("dd/MM HH:mm:ss", Locale.getDefault()) }
 
     if (showGenericErp) {
@@ -826,6 +899,16 @@ fun PhoneCenterWorkspaceView(
                     }
                 }
             }
+        }
+
+        if (config.isReady) {
+            OutlinedButton(enabled = !filaUpgrade.enviando, onClick = {
+                showUpgrade = !showUpgrade
+                if (showUpgrade) viewModel.carregarFilaUpgrade() else viewModel.cancelarSelecaoUpgrade()
+            }) {
+                Text(if (showUpgrade) "Fechar fila de upgrade" else "Fila de upgrade")
+            }
+            if (showUpgrade) FilaUpgradeUsb(viewModel)
         }
 
         // Card do aparelho conectado atualmente (iPhone ou Android USB)

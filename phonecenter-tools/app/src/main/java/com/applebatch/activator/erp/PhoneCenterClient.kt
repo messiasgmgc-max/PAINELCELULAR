@@ -117,6 +117,30 @@ data class PhoneCenterImeiResponse(
     val error: String? = null
 )
 
+@Serializable
+data class PhoneCenterUpgrade(
+    val id: String,
+    val venda: String,
+    val versao: Int,
+    val modelo: String,
+    val capacidade: String,
+    val cor: String,
+    val bateria: String,
+    val imeiFinal: String
+)
+
+@Serializable
+data class PhoneCenterUpgradePage(
+    val lista: List<PhoneCenterUpgrade> = emptyList(),
+    val temMais: Boolean = false
+)
+
+@Serializable
+data class PhoneCenterUpgradeResult(
+    val cadastrado: Boolean = false,
+    val revisarBateria: String? = null
+)
+
 enum class PhoneCenterStockStatus {
     IDLE,
     LOADING,
@@ -520,6 +544,59 @@ object PhoneCenterClient {
                 conn?.disconnect()
             }
         }
+
+    suspend fun listUpgrades(config: PhoneCenterConfig, pagina: Int) = withContext(Dispatchers.IO) {
+        runCatching { json.decodeFromString<PhoneCenterUpgradePage>(upgradeRequest(config, "?pagina=$pagina")) }
+    }
+
+    suspend fun confirmUpgrade(
+        config: PhoneCenterConfig,
+        item: PhoneCenterUpgrade,
+        payload: NormalizedPhoneCenterPayload,
+        confirmarBateria: Boolean
+    ) = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = buildJsonObject {
+                put("id", item.id)
+                put("versao", item.versao)
+                put("confirmarBateria", confirmarBateria)
+                put("leitura", buildJsonObject {
+                    put("marca", payload.marca)
+                    put("modelo", payload.modelo)
+                    put("capacidade", payload.capacidade)
+                    put("cor", payload.cor)
+                    put("imei", payload.imei)
+                    put("bateria", payload.saudeBateria)
+                    put("observacoes", payload.observacoes)
+                })
+            }
+            json.decodeFromString<PhoneCenterUpgradeResult>(upgradeRequest(config, body = body))
+        }
+    }
+
+    private fun upgradeRequest(config: PhoneCenterConfig, query: String = "", body: JsonObject? = null): String {
+        check(config.isReady) { "Entre na conta da loja para acessar a fila." }
+        val conn = URL("${config.cleanBaseUrl}/api/estoque/upgrades/tools$query").openConnection() as HttpURLConnection
+        try {
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 20_000
+            conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("Authorization", "Bearer ${config.token}")
+            if (body != null) {
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
+            val code = conn.responseCode
+            val response = readBody(conn, code)
+            check(code in 200..299) { extractFriendlyError(response) ?: "Não foi possível acessar a fila (HTTP $code)." }
+            return response
+        } finally {
+            conn.disconnect()
+        }
+    }
 
     suspend fun registerDevice(
         config: PhoneCenterConfig,
