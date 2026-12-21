@@ -37,3 +37,15 @@ test('sinaliza divergência de bateria e indica valores ausentes sem inventar da
   assert.equal(ausente.dados.saude_bateria, undefined);
   assert.equal(ausente.dados.cor, undefined);
 });
+
+test('reconhece toda a linha 17 mesmo quando um APK antigo envia o ProductType', () => {
+  for (const [id, modelo] of [
+    ['iPhone18,1', '17 Pro'], ['iPhone18,2', '17 Pro Max'], ['iPhone18,3', '17'],
+    ['iPhone18,4', 'iPhone 17 Air'], ['iPhone18,5', 'iPhone 17e'],
+  ]) {
+    const resultado = compararUpgradeUsb({ ...fila, modelo }, { ...leitura, modelo: id, cor: 'Coral' });
+    assert.ok('dados' in resultado, JSON.stringify(resultado));
+    assert.equal(resultado.dados.cor, undefined);
+  }
+  assert.ok('erro' in compararUpgradeUsb({ ...fila, modelo: '17 Pro' }, { ...leitura, modelo: 'iPhone18,2' }));
+});

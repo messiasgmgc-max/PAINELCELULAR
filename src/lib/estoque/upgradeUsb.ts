@@ -10,8 +10,21 @@ function bateria(valor: unknown): number | undefined {
   return /^(?:[1-9][0-9]?|100)$/.test(texto) ? Number(texto) : undefined;
 }
 
+const MODELOS_USB_LINHA_17: Record<string, string> = {
+  'iphone18,1': 'iPhone 17 Pro',
+  'iphone18,2': 'iPhone 17 Pro Max',
+  'iphone18,3': 'iPhone 17',
+  'iphone18,4': 'iPhone Air',
+  'iphone18,5': 'iPhone 17e',
+  'iphone 17 air': 'iPhone Air',
+  '17 air': 'iPhone Air',
+};
+
 function modelo(valor: unknown) {
-  return normalizarModelo(campo(valor).replace(/\s+\d+\s*(?:GB|TB)\b/i, ''));
+  const nome = campo(valor).replace(/\s+\d+\s*(?:GB|TB)\b/i, '');
+  return Object.hasOwn(MODELOS_USB_LINHA_17, nome.toLowerCase())
+    ? MODELOS_USB_LINHA_17[nome.toLowerCase()]
+    : normalizarModelo(nome);
 }
 
 type Resultado = { erro: string } | { dados: Record<string, string>; bateriaDivergente?: string };
@@ -38,7 +51,8 @@ export function compararUpgradeUsb(esperado: Record<string, unknown>, leitura: R
   const saude = bateria(leitura.bateria);
   const saudeEsperada = bateria(esperado.saude_bateria);
   const corLida = campo(leitura.cor);
-  const cor = /^(?:n\/d|desconhecida|não informada|unknown|default)$/i.test(corLida) ? null : normalizarCor(corLida);
+  const coralDaTabelaAntiga = /^(?:iPhone 17(?:e| Pro(?: Max)?)?|iPhone Air)$/.test(modeloLido) && /^coral$/i.test(corLida);
+  const cor = coralDaTabelaAntiga || /^(?:n\/d|desconhecida|não informada|unknown|default)$/i.test(corLida) ? null : normalizarCor(corLida);
   const obs = [campo(esperado.observacoes, 1000), campo(leitura.observacoes, 600)].filter(Boolean).join(' | ');
   const marca = campo(leitura.marca);
   return {

@@ -16,6 +16,27 @@ internal object AppleDeviceColors {
 
         val numericCode = Regex("""(?:[iI][pP]hone\d+,\d+-)?(\d+)""")
             .matchEntire(raw)?.groupValues?.get(1)?.toIntOrNull()?.toString()
+        if (pt in setOf("iPhone18,1", "iPhone18,2", "iPhone18,3", "iPhone18,4", "iPhone18,5")) {
+            // O código numérico depende da geração. Use somente nomes reconhecíveis.
+            val cores = when (pt) {
+                "iPhone18,1", "iPhone18,2" -> mapOf(
+                    "cosmic orange" to "Laranja", "orange" to "Laranja",
+                    "deep blue" to "Azul", "blue" to "Azul", "silver" to "Prata"
+                )
+                "iPhone18,3" -> mapOf(
+                    "black" to "Preto", "white" to "Branco", "mist blue" to "Azul",
+                    "blue" to "Azul", "sage" to "Verde", "lavender" to "Roxo"
+                )
+                "iPhone18,4" -> mapOf(
+                    "space black" to "Preto", "black" to "Preto", "cloud white" to "Branco",
+                    "white" to "Branco", "light gold" to "Dourado", "sky blue" to "Azul", "blue" to "Azul"
+                )
+                else -> mapOf("black" to "Preto", "white" to "Branco", "soft pink" to "Rosa", "pink" to "Rosa")
+            }
+            return cores[enclosureColor.trim().lowercase(Locale.ROOT)]
+                ?: cores[deviceColor.trim().lowercase(Locale.ROOT)]
+                ?: "Não informada"
+        }
         val is15Pro = pt == "iPhone16,1" || pt == "iPhone16,2"
         val is16Pro = pt == "iPhone17,1" || pt == "iPhone17,2"
         if (numericCode != null && (is15Pro || is16Pro)) {

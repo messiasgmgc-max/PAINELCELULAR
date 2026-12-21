@@ -558,7 +558,10 @@ object AppleModelCatalog {
         "iPhone16,1" to "iPhone 15 Pro", "iPhone16,2" to "iPhone 15 Pro Max",
         "iPhone17,1" to "iPhone 16 Pro", "iPhone17,2" to "iPhone 16 Pro Max",
         "iPhone17,3" to "iPhone 16", "iPhone17,4" to "iPhone 16 Plus",
-        "iPhone17,5" to "iPhone 16e"
+        "iPhone17,5" to "iPhone 16e",
+        "iPhone18,1" to "iPhone 17 Pro", "iPhone18,2" to "iPhone 17 Pro Max",
+        "iPhone18,3" to "iPhone 17", "iPhone18,4" to "iPhone Air",
+        "iPhone18,5" to "iPhone 17e"
     )
 
     private val regions = mapOf(
