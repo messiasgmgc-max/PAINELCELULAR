@@ -2,8 +2,24 @@
 
 import { NotinhasRecentes } from '@/components/minha-area/NotinhasRecentes';
 
-import { useMemo, useState, type ReactNode } from 'react';
-import { AlertTriangle, CalendarClock, Lightbulb, Plus, ShoppingCart, Target, ThumbsUp, Trophy, X } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  AlertTriangle,
+  CalendarClock,
+  Eye,
+  EyeOff,
+  Lightbulb,
+  Plus,
+  ShoppingCart,
+  Target,
+  ThumbsUp,
+  Trophy,
+  X,
+  TrendingUp,
+  Wallet,
+  Sparkles,
+  LayoutGrid,
+} from 'lucide-react';
 import { GlassCard } from '@/components/GlassCard';
 import { cn } from '@/lib/utils';
 import { formatarReais, numeroSeguro } from '@/lib/dashboard/resumo';
@@ -20,6 +36,8 @@ const ICONE_DICA: Record<Dica['tom'], { icone: typeof Lightbulb; classe: string 
   atencao: { icone: AlertTriangle, classe: 'text-amber-500' },
   ideia: { icone: Lightbulb, classe: 'text-cyan-500' },
 };
+
+const LAYOUT_KEY = 'phonecenter_minha_area_layout';
 
 function quandoPaga(b: Beneficio): string {
   if (b.recorrencia === 'semanal') return `toda ${DIAS_DA_SEMANA[b.dia_semana ?? 5].toLowerCase()}`;
@@ -54,6 +72,8 @@ function GraficoDias({ porDia, mes, hoje }: { porDia: Array<{ dia: string; fatur
   );
 }
 
+type SecaoNova = 'operacao' | 'desempenho' | 'financeiro' | 'tudo';
+
 /** `acoes`: botões extras ao lado de "Novo pedido" (ex.: "Gerenciar loja" para o dono). */
 export function PainelColaborador({ contador, dados, acoes, gestor = false }: { contador: Contador; dados: DadosColaborador; acoes?: ReactNode; gestor?: boolean }) {
   const [novoPedido, setNovoPedido] = useState(false);
@@ -61,6 +81,28 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
   const [lancando, setLancando] = useState(false);
   const [vendasLancadas, setVendasLancadas] = useState(0);
   const [definindoMetas, setDefinindoMetas] = useState(false);
+  const [ocultarValores, setOcultarValores] = useState(false);
+  const [modoLayout, setModoLayout] = useState<'novo' | 'classico'>('novo');
+  const [secaoNova, setSecaoNova] = useState<SecaoNova>('operacao');
+
+  useEffect(() => {
+    try {
+      const salvo = window.localStorage.getItem(LAYOUT_KEY);
+      if (salvo === 'classico' || salvo === 'novo') setModoLayout(salvo);
+    } catch {
+      // ignora erro de localStorage
+    }
+  }, []);
+
+  const alternarLayout = () => {
+    const proximo = modoLayout === 'novo' ? 'classico' : 'novo';
+    setModoLayout(proximo);
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, proximo);
+    } catch {
+      // ignora erro de localStorage
+    }
+  };
 
   if (dados.semFicha || !dados.colaborador || !dados.desempenho) {
     return (
@@ -81,217 +123,12 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
   const recebidoNoMes = solicitacoes.filter((s) => s.status === 'pago' && (s.pago_em || '').startsWith(mes)).reduce((t, s) => t + numeroSeguro(s.valor), 0);
   const salario = numeroSeguro(c.salario);
   const metaLargura = Math.min(100, Math.max(0, d.percentualMeta || 0));
+  const valor = (n: number) => (ocultarValores ? 'R$ •••••' : formatarReais(n));
 
   const cancelar = (s: Solicitacao) => comAviso(() => contador.executar('cancelar', { id: s.id }), 'Pedido cancelado.');
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-foreground">Olá, {c.nome.split(' ')[0]}</h2>
-          <p className="text-sm text-muted-foreground">Suas vendas, sua comissão e o que a loja tem a te pagar — {nomeDoMes(mes)}.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button className={BOTAO_PRIMARIO} onClick={() => setLancando(true)}>
-            <ShoppingCart className="w-4 h-4" /> Lançar venda
-          </button>
-          <button className={BOTAO_SECUNDARIO} onClick={() => setNovoPedido(true)}>
-            <Plus className="w-4 h-4" /> Novo pedido
-          </button>
-          {gestor && (
-            <button className={BOTAO_SECUNDARIO} onClick={() => setDefinindoMetas(true)}>
-              <Target className="w-4 h-4" /> Metas da equipe
-            </button>
-          )}
-          {acoes}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <Kpi titulo="Você vendeu" valor={formatarReais(d.faturamento)} detalhe={`${d.quantidade} venda(s) · ticket médio ${formatarReais(d.ticketMedio)}`} tom="azul" />
-        <Kpi
-          titulo="Comissão prevista"
-          valor={formatarReais(d.comissaoPrevista)}
-          detalhe={d.percentualComissao > 0 ? `${d.percentualComissao}% sobre ${d.baseComissao === 'lucro' ? 'o lucro' : 'o faturamento'}` : 'Sem percentual definido'}
-          tom="verde"
-        />
-        <Kpi titulo="A receber" valor={formatarReais(totalAReceber)} detalhe={aReceber[0] ? `Próximo: ${dataBr(aReceber[0].vencimento)}` : 'Nada agendado'} tom="ambar" />
-        <Kpi titulo="Recebido no mês" valor={formatarReais(recebidoNoMes)} detalhe={aguardando.length > 0 ? `${aguardando.length} pedido(s) aguardando resposta` : 'Nenhum pedido pendente'} tom="violeta" />
-      </div>
-
-      <AcoesRapidas colaboradorId={c.id} gestor={gestor} mes={mes} />
-
-      <NotinhasRecentes versao={vendasLancadas} gestor={gestor} onEditou={() => setVendasLancadas(v => v + 1)} />
-
-      <MinhasVendasHoje versao={vendasLancadas} gestor={gestor} onEditou={() => setVendasLancadas(v => v + 1)} />
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <GlassCard className="rounded-2xl p-4 sm:p-6 lg:col-span-2">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h3 className="font-bold text-foreground">Como você está indo</h3>
-              <p className="text-xs text-muted-foreground">Faturamento por dia. Mesmo período do mês passado: {formatarReais(d.faturamentoMesPassado)}.</p>
-            </div>
-            {d.posicao && d.totalVendedores > 1 && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 whitespace-nowrap">
-                <Trophy className="w-3.5 h-3.5" /> {d.posicao}º de {d.totalVendedores}
-              </span>
-            )}
-          </div>
-          <div className="mt-4">
-            <GraficoDias porDia={d.porDia} mes={mes} hoje={hoje} />
-          </div>
-          {d.meta > 0 ? (
-            <div className="mt-4">
-              <div className="flex items-center justify-between text-xs mb-1">
-                <span className="font-semibold text-foreground">Meta do mês: {formatarReais(d.meta)}</span>
-                <span className="tabular-nums text-muted-foreground">{Math.round(d.percentualMeta || 0)}%</span>
-              </div>
-              <div className="h-2.5 rounded-full bg-muted overflow-hidden">
-                <div className={cn('h-full rounded-full', metaLargura >= 100 ? 'bg-emerald-500' : 'bg-cyan-500')} style={{ width: `${metaLargura}%` }} />
-              </div>
-              {d.faltaParaMeta > 0 && d.diasRestantes > 0 ? (
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  Faltam {formatarReais(d.faltaParaMeta)} — {formatarReais(d.ritmoNecessario)} por dia até o fim do mês.
-                </p>
-              ) : (
-                d.faltaParaMeta === 0 && <p className="text-[11px] font-semibold text-emerald-500 mt-1">Meta batida. Daqui para frente é lucro.</p>
-              )}
-              {d.metaDeHoje > 0 && (
-                <div className="mt-3 rounded-xl border border-border bg-card/60 p-3 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold text-foreground">Hoje</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {d.faturamentoHoje >= d.metaDeHoje ? 'Você já fez o que precisava hoje.' : `Faltam ${formatarReais(d.metaDeHoje - d.faturamentoHoje)} para ficar no ritmo da meta.`}
-                    </p>
-                  </div>
-                  <p className={cn('text-sm font-bold tabular-nums whitespace-nowrap', d.faturamentoHoje >= d.metaDeHoje ? 'text-emerald-500' : 'text-foreground')}>
-                    {formatarReais(d.faturamentoHoje)} <span className="font-normal text-muted-foreground">de {formatarReais(d.metaDeHoje)}</span>
-                  </p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <p className="text-[11px] text-muted-foreground mt-3">
-              Sem meta definida para você neste mês.{gestor ? ' Toque em "Metas da equipe" para definir.' : ' Peça ao gestor para definir.'}
-            </p>
-          )}
-          {(d.ranking || []).length > 1 && (
-            <div className="mt-4">
-              <p className="text-xs font-semibold text-foreground mb-1.5">Ranking do mês</p>
-              <ol className="space-y-1">
-                {d.ranking.map((r, i) => (
-                  <li key={r.vendedor} className={cn('flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs', r.eu ? 'bg-cyan-500/10 border border-cyan-500/30' : 'bg-muted/40')}>
-                    <span className={cn('w-5 text-center font-bold tabular-nums', i === 0 ? 'text-amber-500' : 'text-muted-foreground')}>{i + 1}º</span>
-                    <span className="flex-1 min-w-0 truncate font-semibold text-foreground">
-                      {r.vendedor}
-                      {r.eu ? ' (você)' : ''}
-                    </span>
-                    <span className="text-muted-foreground tabular-nums">{r.quantidade} venda(s)</span>
-                    <span className="font-bold tabular-nums text-foreground">{formatarReais(r.faturamento)}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
-        </GlassCard>
-
-        <GlassCard className="rounded-2xl p-4 sm:p-6">
-          <h3 className="font-bold text-foreground">Dicas para você</h3>
-          {(dados.dicas || []).length === 0 ? (
-            <Vazio>Sem dicas por enquanto. Continue vendendo.</Vazio>
-          ) : (
-            <ul className="mt-3 space-y-3">
-              {(dados.dicas || []).map((dica, i) => {
-                const { icone: Icone, classe } = ICONE_DICA[dica.tom];
-                return (
-                  <li key={i} className="flex items-start gap-2.5 text-sm text-foreground/90">
-                    <Icone className={cn('w-4 h-4 shrink-0 mt-0.5', classe)} />
-                    <span>{dica.texto}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </GlassCard>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <GlassCard className="rounded-2xl p-4 sm:p-6 lg:col-span-2">
-          <h3 className="font-bold text-foreground">A loja vai te pagar</h3>
-          <p className="text-xs text-muted-foreground">Salário, benefícios, comissão e pedidos já aprovados.</p>
-          {aReceber.length === 0 ? <Vazio>Nenhum pagamento agendado.</Vazio> : aReceber.map((s) => <LinhaCobranca key={s.id} s={s} hoje={hoje} />)}
-        </GlassCard>
-
-        <GlassCard className="rounded-2xl p-4 sm:p-6">
-          <h3 className="font-bold text-foreground flex items-center gap-2">
-            <CalendarClock className="w-4 h-4 text-cyan-500" /> Seu contrato
-          </h3>
-          <dl className="mt-3 space-y-2 text-sm">
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Salário</dt>
-              <dd className="font-semibold tabular-nums text-foreground">{salario > 0 ? formatarReais(salario) : 'Não informado'}</dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Dia do pagamento</dt>
-              <dd className="font-semibold text-foreground">Dia {c.dia_pagamento}</dd>
-            </div>
-            {numeroSeguro(c.adiantamento_percentual) > 0 && c.adiantamento_dia && (
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">Vale</dt>
-                <dd className="font-semibold text-foreground">
-                  {numeroSeguro(c.adiantamento_percentual)}% no dia {c.adiantamento_dia}
-                </dd>
-              </div>
-            )}
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Chave Pix</dt>
-              <dd className="font-semibold text-foreground truncate">{c.chave_pix || 'Não cadastrada'}</dd>
-            </div>
-          </dl>
-          {beneficios.length > 0 && (
-            <div className="mt-4 pt-3 border-t border-border/60 space-y-2">
-              <p className="text-xs font-semibold text-muted-foreground">Benefícios</p>
-              {beneficios.map((b) => (
-                <div key={b.id} className="flex justify-between gap-3 text-sm">
-                  <span className="text-foreground min-w-0">
-                    {b.nome} <span className="text-xs text-muted-foreground">({quandoPaga(b)})</span>
-                  </span>
-                  <span className="font-semibold tabular-nums text-foreground whitespace-nowrap">{formatarReais(numeroSeguro(b.valor))}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {!c.chave_pix && <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-3">Peça ao gestor para cadastrar sua chave Pix.</p>}
-        </GlassCard>
-      </div>
-
-      <GlassCard className="rounded-2xl p-4 sm:p-6">
-        <h3 className="font-bold text-foreground">Seus pedidos</h3>
-        <p className="text-xs text-muted-foreground">Reembolso, adiantamento ou qualquer coisa que você precise pedir à loja.</p>
-        {aguardando.length === 0 && historico.length === 0 && <Vazio>Você ainda não fez nenhum pedido.</Vazio>}
-        {aguardando.map((s) => (
-          <LinhaCobranca
-            key={s.id}
-            s={s}
-            hoje={hoje}
-            acoes={
-              <button className={cn(BOTAO_SECUNDARIO, 'h-9 px-3')} onClick={() => cancelar(s)}>
-                <X className="w-4 h-4" /> Cancelar
-              </button>
-            }
-          />
-        ))}
-        {(verTodos ? historico : historico.slice(0, 8)).map((s) => (
-          <LinhaCobranca key={s.id} s={s} hoje={hoje} />
-        ))}
-        {historico.length > 8 && (
-          <button className={cn(BOTAO_SECUNDARIO, 'mt-3 self-start')} onClick={() => setVerTodos(!verTodos)}>
-            {verTodos ? 'Mostrar menos' : `Ver os ${historico.length} do histórico`}
-          </button>
-        )}
-      </GlassCard>
-
+  const modaisReais = (
+    <>
       {novoPedido && <ModalNovoPedido contador={contador} hoje={hoje} onClose={() => setNovoPedido(false)} />}
       {definindoMetas && <MetasDaEquipe mes={mes} onFechar={() => setDefinindoMetas(false)} onSalvo={() => contador.recarregar()} />}
       {lancando && (
@@ -305,6 +142,419 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
           }}
         />
       )}
+    </>
+  );
+
+  // ==================== MODO CLÁSSICO (REVERSÍVEL 1 CLIQUE) ====================
+  if (modoLayout === 'classico') {
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-bold text-foreground">Olá, {c.nome.split(' ')[0]}</h2>
+            <p className="text-sm text-muted-foreground">Suas vendas, sua comissão e o que a loja tem a te pagar — {nomeDoMes(mes)}.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button className={BOTAO_SECUNDARIO} onClick={alternarLayout} title="Voltar para o novo layout compacto">
+              <Sparkles className="w-4 h-4 text-blue-400" /> Novo visual
+            </button>
+            <button className={BOTAO_PRIMARIO} onClick={() => setLancando(true)}>
+              <ShoppingCart className="w-4 h-4" /> Lançar venda
+            </button>
+            <button className={BOTAO_SECUNDARIO} onClick={() => setNovoPedido(true)}>
+              <Plus className="w-4 h-4" /> Novo pedido
+            </button>
+            {gestor && (
+              <button className={BOTAO_SECUNDARIO} onClick={() => setDefinindoMetas(true)}>
+                <Target className="w-4 h-4" /> Metas da equipe
+              </button>
+            )}
+            {acoes}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <Kpi titulo="Você vendeu" valor={formatarReais(d.faturamento)} detalhe={`${d.quantidade} venda(s) · ticket médio ${formatarReais(d.ticketMedio)}`} tom="azul" />
+          <Kpi
+            titulo="Comissão prevista"
+            valor={formatarReais(d.comissaoPrevista)}
+            detalhe={d.percentualComissao > 0 ? `${d.percentualComissao}% sobre ${d.baseComissao === 'lucro' ? 'o lucro' : 'o faturamento'}` : 'Sem percentual definido'}
+            tom="verde"
+          />
+          <Kpi titulo="A receber" valor={formatarReais(totalAReceber)} detalhe={aReceber[0] ? `Próximo: ${dataBr(aReceber[0].vencimento)}` : 'Nada agendado'} tom="ambar" />
+          <Kpi titulo="Recebido no mês" valor={formatarReais(recebidoNoMes)} detalhe={aguardando.length > 0 ? `${aguardando.length} pedido(s) aguardando resposta` : 'Nenhum pedido pendente'} tom="violeta" />
+        </div>
+
+        <AcoesRapidas colaboradorId={c.id} gestor={gestor} mes={mes} />
+        <NotinhasRecentes versao={vendasLancadas} gestor={gestor} onEditou={() => setVendasLancadas((v) => v + 1)} />
+        <MinhasVendasHoje versao={vendasLancadas} gestor={gestor} onEditou={() => setVendasLancadas((v) => v + 1)} />
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <GlassCard className="rounded-2xl p-4 sm:p-6 lg:col-span-2">
+            <h3 className="font-bold text-foreground">Como você está indo</h3>
+            <p className="text-xs text-muted-foreground">Faturamento por dia. Mesmo período do mês passado: {formatarReais(d.faturamentoMesPassado)}.</p>
+            <div className="mt-4">
+              <GraficoDias porDia={d.porDia} mes={mes} hoje={hoje} />
+            </div>
+          </GlassCard>
+          <GlassCard className="rounded-2xl p-4 sm:p-6">
+            <h3 className="font-bold text-foreground">Dicas para você</h3>
+            {(dados.dicas || []).length === 0 ? (
+              <Vazio>Sem dicas por enquanto. Continue vendendo.</Vazio>
+            ) : (
+              <ul className="mt-3 space-y-3">
+                {(dados.dicas || []).map((dica, i) => {
+                  const { icone: Icone, classe } = ICONE_DICA[dica.tom];
+                  return (
+                    <li key={i} className="flex items-start gap-2.5 text-sm text-foreground/90">
+                      <Icone className={cn('w-4 h-4 shrink-0 mt-0.5', classe)} />
+                      <span>{dica.texto}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </GlassCard>
+        </div>
+
+        <GlassCard className="rounded-2xl p-4 sm:p-6">
+          <h3 className="font-bold text-foreground">A loja vai te pagar</h3>
+          {aReceber.length === 0 ? <Vazio>Nenhum pagamento agendado.</Vazio> : aReceber.map((s) => <LinhaCobranca key={s.id} s={s} hoje={hoje} />)}
+        </GlassCard>
+
+        {modaisReais}
+      </div>
+    );
+  }
+
+  // ==================== NOVO VISUAL COMPACTO (PADRÃO — 100% REAL + MINI POP-UPS) ====================
+  const mostraOperacao = secaoNova === 'operacao' || secaoNova === 'tudo';
+  const mostraDesempenho = secaoNova === 'desempenho' || secaoNova === 'tudo';
+  const mostraFinanceiro = secaoNova === 'financeiro' || secaoNova === 'tudo';
+
+  return (
+    <div className="space-y-4">
+      {/* Cabeçalho compacto + privacidade + toggle reversível */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white truncate">
+            Olá, {c.nome.split(' ')[0]}
+          </h2>
+          <p className="text-xs text-slate-400 truncate">
+            Minha Área · {nomeDoMes(mes)}
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setOcultarValores((v) => !v)}
+            className="w-9 h-9 rounded-xl bg-slate-900/75 hover:bg-slate-800 border border-white/10 flex items-center justify-center text-slate-300 cursor-pointer"
+            title={ocultarValores ? 'Mostrar valores' : 'Ocultar valores'}
+            aria-label={ocultarValores ? 'Mostrar valores' : 'Ocultar valores'}
+          >
+            {ocultarValores ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={alternarLayout}
+            className="h-9 px-2.5 rounded-xl bg-slate-900/75 hover:bg-slate-800 border border-white/10 inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+            title="Voltar para o visual clássico"
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Clássico</span>
+          </button>
+        </div>
+      </div>
+
+      {/* HERO COMPACTO: Faturamento + Comissão + A receber + Meta (dados reais!) */}
+      <GlassCard className="rounded-3xl p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+            Você vendeu · {nomeDoMes(mes)}
+          </span>
+          {d.posicao && d.totalVendedores > 1 && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300">
+              <Trophy className="w-3 h-3" /> {d.posicao}º de {d.totalVendedores}
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mt-1.5">
+          <p className="text-[28px] sm:text-[32px] font-black tracking-tight text-white tabular-nums">
+            {valor(d.faturamento)}
+          </p>
+          <span className="px-2.5 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-bold text-emerald-300">
+            {d.quantidade} venda(s) · ticket {valor(d.ticketMedio)}
+          </span>
+        </div>
+
+        {/* Mini resumo em 3 chips compactos */}
+        <div className="grid grid-cols-3 gap-2 mt-3">
+          <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-2">
+            <p className="text-[9.5px] font-bold uppercase text-emerald-300/80">Comissão</p>
+            <p className="text-xs sm:text-sm font-black text-emerald-300 tabular-nums mt-0.5 truncate">
+              {valor(d.comissaoPrevista)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-amber-500/10 border border-amber-500/20 px-2.5 py-2">
+            <p className="text-[9.5px] font-bold uppercase text-amber-300/80">A receber</p>
+            <p className="text-xs sm:text-sm font-black text-amber-300 tabular-nums mt-0.5 truncate">
+              {valor(totalAReceber)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-violet-500/10 border border-violet-500/20 px-2.5 py-2">
+            <p className="text-[9.5px] font-bold uppercase text-violet-300/80">Recebido</p>
+            <p className="text-xs sm:text-sm font-black text-violet-300 tabular-nums mt-0.5 truncate">
+              {valor(recebidoNoMes)}
+            </p>
+          </div>
+        </div>
+
+        {/* Barra de meta mensal + ritmo de hoje */}
+        {d.meta > 0 ? (
+          <div className="mt-3.5 pt-3 border-t border-white/10">
+            <div className="flex items-center justify-between text-[11px] font-bold mb-1.5">
+              <span className="text-slate-300">Meta: {valor(d.meta)}</span>
+              <span className="text-cyan-300 tabular-nums">{Math.round(d.percentualMeta || 0)}%</span>
+            </div>
+            <div className="h-2 rounded-full bg-slate-950/70 overflow-hidden">
+              <div
+                className={cn(
+                  'h-full rounded-full transition-all duration-300',
+                  metaLargura >= 100 ? 'bg-emerald-500' : 'bg-gradient-to-r from-blue-600 via-cyan-500 to-emerald-400'
+                )}
+                style={{ width: `${metaLargura}%` }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5 text-[10.5px] text-slate-400">
+              <span>
+                {d.faltaParaMeta > 0 && d.diasRestantes > 0
+                  ? `Faltam ${valor(d.faltaParaMeta)} (${valor(d.ritmoNecessario)}/dia)`
+                  : 'Meta batida! Daqui para frente é lucro.'}
+              </span>
+              {d.metaDeHoje > 0 && (
+                <span className={cn('font-bold', d.faturamentoHoje >= d.metaDeHoje ? 'text-emerald-400' : 'text-slate-200')}>
+                  Hoje: {valor(d.faturamentoHoje)} / {valor(d.metaDeHoje)}
+                </span>
+              )}
+            </div>
+          </div>
+        ) : (
+          <p className="text-[11px] text-slate-400 mt-3 pt-2.5 border-t border-white/10">
+            Sem meta definida neste mês.{gestor ? ' Toque em "Metas da equipe" abaixo para definir.' : ' Peça ao gestor para definir.'}
+          </p>
+        )}
+      </GlassCard>
+
+      {/* MINI POP-UPS / ATALHOS RÁPIDOS EM PILLS (integra as ações antigas com a nova estrutura!) */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setLancando(true)}
+          className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-xs font-extrabold shadow-md shadow-blue-600/30 border border-blue-400/30 transition-all cursor-pointer"
+        >
+          <ShoppingCart className="w-3.5 h-3.5" /> Lançar venda
+        </button>
+        <button
+          type="button"
+          onClick={() => setNovoPedido(true)}
+          className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl bg-slate-900/75 hover:bg-slate-800 active:scale-95 text-slate-100 text-xs font-bold border border-white/10 transition-all cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5 text-cyan-400" /> Novo pedido
+        </button>
+        {gestor && (
+          <button
+            type="button"
+            onClick={() => setDefinindoMetas(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl bg-slate-900/75 hover:bg-slate-800 active:scale-95 text-slate-100 text-xs font-bold border border-white/10 transition-all cursor-pointer"
+          >
+            <Target className="w-3.5 h-3.5 text-amber-400" /> Metas da equipe
+          </button>
+        )}
+        {acoes}
+      </div>
+
+      {/* Navegação interna enxuta para não poluir no celular */}
+      <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+        {([
+          { id: 'operacao', label: 'Dia a dia', icon: Sparkles },
+          { id: 'desempenho', label: 'Gráfico & Ranking', icon: TrendingUp },
+          { id: 'financeiro', label: 'Pagamentos & Pedidos', icon: Wallet },
+          { id: 'tudo', label: 'Ver tudo', icon: LayoutGrid },
+        ] as const).map((tab) => {
+          const Icon = tab.icon;
+          const ativo = secaoNova === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSecaoNova(tab.id)}
+              className={cn(
+                'shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer',
+                ativo
+                  ? 'bg-blue-600/20 text-blue-300 border-blue-500/40'
+                  : 'bg-slate-900/60 text-slate-400 border-white/10 hover:text-white'
+              )}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ==================== SEÇÃO: DIA A DIA (AcoesRapidas + Vendas Hoje + Notinhas) ==================== */}
+      {mostraOperacao && (
+        <div className="space-y-4">
+          <AcoesRapidas colaboradorId={c.id} gestor={gestor} mes={mes} />
+          <MinhasVendasHoje versao={vendasLancadas} gestor={gestor} onEditou={() => setVendasLancadas((v) => v + 1)} />
+          <NotinhasRecentes versao={vendasLancadas} gestor={gestor} onEditou={() => setVendasLancadas((v) => v + 1)} />
+        </div>
+      )}
+
+      {/* ==================== SEÇÃO: GRÁFICO, RANKING & DICAS ==================== */}
+      {mostraDesempenho && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <GlassCard className="rounded-2xl p-4 sm:p-6 lg:col-span-2">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-foreground">Como você está indo</h3>
+                <p className="text-xs text-muted-foreground">
+                  Faturamento por dia. Mesmo período do mês passado: {valor(d.faturamentoMesPassado)}.
+                </p>
+              </div>
+              {d.posicao && d.totalVendedores > 1 && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400 whitespace-nowrap">
+                  <Trophy className="w-3.5 h-3.5" /> {d.posicao}º de {d.totalVendedores}
+                </span>
+              )}
+            </div>
+            <div className="mt-4">
+              <GraficoDias porDia={d.porDia} mes={mes} hoje={hoje} />
+            </div>
+            {(d.ranking || []).length > 1 && (
+              <div className="mt-4">
+                <p className="text-xs font-semibold text-foreground mb-1.5">Ranking do mês</p>
+                <ol className="space-y-1">
+                  {d.ranking.map((r, i) => (
+                    <li key={r.vendedor} className={cn('flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs', r.eu ? 'bg-cyan-500/10 border border-cyan-500/30' : 'bg-muted/40')}>
+                      <span className={cn('w-5 text-center font-bold tabular-nums', i === 0 ? 'text-amber-500' : 'text-muted-foreground')}>{i + 1}º</span>
+                      <span className="flex-1 min-w-0 truncate font-semibold text-foreground">
+                        {r.vendedor}
+                        {r.eu ? ' (você)' : ''}
+                      </span>
+                      <span className="text-muted-foreground tabular-nums">{r.quantidade} venda(s)</span>
+                      <span className="font-bold tabular-nums text-foreground">{valor(r.faturamento)}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </GlassCard>
+
+          <GlassCard className="rounded-2xl p-4 sm:p-6">
+            <h3 className="font-bold text-foreground">Dicas para você</h3>
+            {(dados.dicas || []).length === 0 ? (
+              <Vazio>Sem dicas por enquanto. Continue vendendo.</Vazio>
+            ) : (
+              <ul className="mt-3 space-y-3">
+                {(dados.dicas || []).map((dica, i) => {
+                  const { icone: Icone, classe } = ICONE_DICA[dica.tom];
+                  return (
+                    <li key={i} className="flex items-start gap-2.5 text-sm text-foreground/90">
+                      <Icone className={cn('w-4 h-4 shrink-0 mt-0.5', classe)} />
+                      <span>{dica.texto}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </GlassCard>
+        </div>
+      )}
+
+      {/* ==================== SEÇÃO: PAGAMENTOS, CONTRATO & PEDIDOS ==================== */}
+      {mostraFinanceiro && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <GlassCard className="rounded-2xl p-4 sm:p-6 lg:col-span-2">
+              <h3 className="font-bold text-foreground">A loja vai te pagar</h3>
+              <p className="text-xs text-muted-foreground">Salário, benefícios, comissão e pedidos já aprovados.</p>
+              {aReceber.length === 0 ? <Vazio>Nenhum pagamento agendado.</Vazio> : aReceber.map((s) => <LinhaCobranca key={s.id} s={s} hoje={hoje} />)}
+            </GlassCard>
+
+            <GlassCard className="rounded-2xl p-4 sm:p-6">
+              <h3 className="font-bold text-foreground flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-cyan-500" /> Seu contrato
+              </h3>
+              <dl className="mt-3 space-y-2 text-sm">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">Salário</dt>
+                  <dd className="font-semibold tabular-nums text-foreground">{salario > 0 ? valor(salario) : 'Não informado'}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">Dia do pagamento</dt>
+                  <dd className="font-semibold text-foreground">Dia {c.dia_pagamento}</dd>
+                </div>
+                {numeroSeguro(c.adiantamento_percentual) > 0 && c.adiantamento_dia && (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">Vale</dt>
+                    <dd className="font-semibold text-foreground">
+                      {numeroSeguro(c.adiantamento_percentual)}% no dia {c.adiantamento_dia}
+                    </dd>
+                  </div>
+                )}
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">Chave Pix</dt>
+                  <dd className="font-semibold text-foreground truncate">{c.chave_pix || 'Não cadastrada'}</dd>
+                </div>
+              </dl>
+              {beneficios.length > 0 && (
+                <div className="mt-4 pt-3 border-t border-border/60 space-y-2">
+                  <p className="text-xs font-semibold text-muted-foreground">Benefícios</p>
+                  {beneficios.map((b) => (
+                    <div key={b.id} className="flex justify-between gap-3 text-sm">
+                      <span className="text-foreground min-w-0">
+                        {b.nome} <span className="text-xs text-muted-foreground">({quandoPaga(b)})</span>
+                      </span>
+                      <span className="font-semibold tabular-nums text-foreground whitespace-nowrap">{valor(numeroSeguro(b.valor))}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {!c.chave_pix && <p className="text-[11px] text-amber-400 mt-3">Peça ao gestor para cadastrar sua chave Pix.</p>}
+            </GlassCard>
+          </div>
+
+          <GlassCard className="rounded-2xl p-4 sm:p-6">
+            <h3 className="font-bold text-foreground">Seus pedidos</h3>
+            <p className="text-xs text-muted-foreground">Reembolso, adiantamento ou qualquer coisa que você precise pedir à loja.</p>
+            {aguardando.length === 0 && historico.length === 0 && <Vazio>Você ainda não fez nenhum pedido.</Vazio>}
+            {aguardando.map((s) => (
+              <LinhaCobranca
+                key={s.id}
+                s={s}
+                hoje={hoje}
+                acoes={
+                  <button className={cn(BOTAO_SECUNDARIO, 'h-9 px-3')} onClick={() => cancelar(s)}>
+                    <X className="w-4 h-4" /> Cancelar
+                  </button>
+                }
+              />
+            ))}
+            {(verTodos ? historico : historico.slice(0, 8)).map((s) => (
+              <LinhaCobranca key={s.id} s={s} hoje={hoje} />
+            ))}
+            {historico.length > 8 && (
+              <button className={cn(BOTAO_SECUNDARIO, 'mt-3 self-start')} onClick={() => setVerTodos(!verTodos)}>
+                {verTodos ? 'Mostrar menos' : `Ver os ${historico.length} do histórico`}
+              </button>
+            )}
+          </GlassCard>
+        </div>
+      )}
+
+      {modaisReais}
     </div>
   );
 }

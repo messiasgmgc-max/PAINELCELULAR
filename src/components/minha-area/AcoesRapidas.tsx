@@ -80,21 +80,21 @@ export function AcoesRapidas({ colaboradorId, gestor, mes }: { colaboradorId: st
           </button>
         )}
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2 sm:gap-2.5">
         {liberadas.map((acao) => {
           const Icone = ICONE[acao];
           return (
             <button
               key={acao}
               onClick={() => setAberto(acao)}
-              className="rounded-2xl border border-border bg-card/60 hover:border-cyan-500/50 hover:bg-cyan-500/5 transition-colors p-3 sm:p-4 flex items-center gap-3 text-left cursor-pointer"
+              className="rounded-2xl border border-white/10 bg-slate-900/60 hover:bg-slate-800/80 hover:border-cyan-500/40 active:scale-[0.98] transition-all p-3 flex items-start gap-2.5 text-left cursor-pointer backdrop-blur-xl"
             >
-              <span className="w-10 h-10 shrink-0 rounded-xl bg-cyan-500/15 text-cyan-500 flex items-center justify-center">
-                <Icone className="w-5 h-5" />
+              <span className="w-9 h-9 shrink-0 rounded-xl bg-cyan-500/15 border border-cyan-500/20 text-cyan-400 flex items-center justify-center">
+                <Icone className="w-4 h-4" />
               </span>
               <span className="min-w-0">
-                <span className="block font-bold text-sm text-foreground">{ROTULO_ACAO[acao]}</span>
-                <span className="block text-xs text-muted-foreground">{DETALHE[acao]}</span>
+                <span className="block font-bold text-[12.5px] sm:text-sm text-foreground leading-tight">{ROTULO_ACAO[acao]}</span>
+                <span className="block text-[10.5px] sm:text-xs text-muted-foreground leading-tight mt-0.5 line-clamp-2">{DETALHE[acao]}</span>
               </span>
             </button>
           );
