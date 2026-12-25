@@ -6,6 +6,7 @@ import { FilaUpgrades } from "./estoque/FilaUpgrades";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { EdicaoMassaModal } from '@/components/estoque/EdicaoMassaModal';
 import { CofresModal } from '@/components/estoque/CofresModal';
+import type { Cofre } from '@/lib/estoque/cofres';
 import { DesfazerLoteModal } from '@/components/estoque/DesfazerLoteModal';
 import { conflitoPodeReentrar } from '@/lib/estoque/remontagem';
 import { validarCadastroManual } from '@/lib/estoque/cadastroManual';
@@ -105,6 +106,33 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showEdicaoMassa, setShowEdicaoMassa] = useState(false);
   const [showCofres, setShowCofres] = useState(false);
+  const [cofres, setCofres] = useState<Cofre[]>([]);
+  const [cofresVersao, setCofresVersao] = useState(0);
+  const lojaIdCofres = usuario?.lojaId || (usuario as any)?.loja_id || null;
+  useEffect(() => {
+    if (!lojaIdCofres) {
+      setCofres([]);
+      return;
+    }
+    let ativo = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('estoque_cofres')
+          .select('id, nome')
+          .eq('loja_id', lojaIdCofres)
+          .order('nome');
+        if (ativo && !error && Array.isArray(data)) {
+          setCofres(data as Cofre[]);
+        }
+      } catch {
+        // Falha silenciosa ao carregar cofres para não interromper o estoque
+      }
+    })();
+    return () => {
+      ativo = false;
+    };
+  }, [lojaIdCofres, cofresVersao]);
   // Conferência de um cofre só: as unidades dele no momento em que o botão foi clicado.
   const [conferenciaCofre, setConferenciaCofre] = useState<{ id: string; nome: string; unidades: any[]; outras: any[] } | null>(null);
   const [aparelhoParaVenda, setAparelhoParaVenda] = useState<Aparelho | null>(null);
@@ -2228,6 +2256,7 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
                   key={grupo.chave}
                   grupo={grupo}
                   ocultarCustos={ocultarCustos}
+                  cofres={cofres}
                   onEdit={handleEdit}
                   onDelete={handleDelete}
                   onPDF={handleGenerateCertificate}
@@ -2246,6 +2275,7 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
                     aparelho={aparelho}
                     density={viewMode}
                     ocultarCustos={ocultarCustos}
+                    cofres={cofres}
                     onEdit={handleEdit}
                     onDelete={handleDelete}
                     onPDF={handleGenerateCertificate}
@@ -3401,7 +3431,10 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
         <CofresModal
           aberto={showCofres && !conferenciaCofre}
           aparelhos={aparelhos}
-          onFechar={() => setShowCofres(false)}
+          onFechar={() => {
+            setShowCofres(false);
+            setCofresVersao((v) => v + 1);
+          }}
           onAtualizado={fetchAparelhos}
           onConferir={(cofre, unidades, outras) => setConferenciaCofre({ ...cofre, unidades, outras })}
         />

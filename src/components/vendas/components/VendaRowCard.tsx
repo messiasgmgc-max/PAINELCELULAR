@@ -321,12 +321,12 @@ export function VendaRowCard({
     return (
       <div
         className={cn(
-          'rounded-xl border px-3 py-2 transition-all flex items-center justify-between gap-2.5',
+          'rounded-2xl border px-3 py-2.5 transition-all flex items-center justify-between gap-2.5 backdrop-blur-xl',
           cancelada
-            ? 'bg-slate-950/60 border-slate-800 opacity-60'
+            ? 'bg-slate-900/50 border-white/10 opacity-60'
             : isPendente
               ? 'bg-amber-500/10 border-amber-500/35 hover:border-amber-400/60'
-              : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+              : 'bg-slate-900/60 border-white/10 hover:border-white/20'
         )}
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -405,19 +405,288 @@ export function VendaRowCard({
     );
   }
 
-  // MODO DETALHADO (card estruturado em 4 zonas — mesmo estilo de Clientes e Estoque Geral)
+  // MODO DETALHADO (compacto mobile-first + 4 zonas no desktop)
   return (
     <div
       className={cn(
-        'rounded-2xl border p-3.5 sm:p-4 transition-all duration-200',
+        'rounded-2xl border p-3 sm:p-4 transition-all duration-200 backdrop-blur-xl',
         cancelada
-          ? 'bg-slate-950/60 border-slate-800 opacity-65'
+          ? 'bg-slate-900/50 border-white/10 opacity-65'
           : isPendente
             ? 'bg-amber-500/10 border-amber-500/40 hover:border-amber-400/60'
-            : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+            : 'bg-slate-900/60 border-white/10 hover:border-white/20'
       )}
     >
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1.35fr)_minmax(0,0.95fr)_auto] gap-3 items-center">
+      {/* Mobile: layout compacto escaneável */}
+      <div className="lg:hidden space-y-2">
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div
+              className={cn(
+                'w-9 h-9 rounded-xl flex items-center justify-center font-bold text-[11px] shrink-0 border',
+                cancelada
+                  ? 'bg-slate-800 text-slate-400 border-white/10'
+                  : isPendente
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                    : isAtacado
+                      ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
+                      : 'bg-blue-600/15 text-blue-300 border-blue-500/30'
+              )}
+            >
+              {obterIniciaisComprador(venda.clienteNome)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h4
+                  className={cn(
+                    'text-sm font-bold truncate',
+                    isPendente ? 'text-amber-200' : 'text-white'
+                  )}
+                >
+                  {venda.clienteNome}
+                </h4>
+                <span className="font-mono text-[10px] font-bold text-cyan-400 shrink-0">
+                  #{idCurto}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-300 truncate mt-0.5">
+                <Smartphone className="w-3 h-3 text-cyan-400 shrink-0" />
+                <span className="truncate font-medium">{apInfo.nomeAparelho}</span>
+                {apInfo.outrosItensCount > 0 && (
+                  <span className="text-[10px] font-semibold px-1 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/25 shrink-0">
+                    +{apInfo.outrosItensCount}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="shrink-0 text-right">
+            <span
+              className={cn(
+                'inline-flex items-center px-2.5 py-1 rounded-xl border text-xs font-extrabold tabular-nums',
+                cancelada
+                  ? 'bg-slate-800/80 border-white/10 text-slate-400 line-through'
+                  : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+              )}
+            >
+              {formatarBRL(venda.valor)}
+            </span>
+            {!ocultarLucro && !cancelada && (
+              <p
+                className={cn(
+                  'text-[10px] font-semibold tabular-nums mt-0.5',
+                  venda.lucro >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                )}
+              >
+                {venda.lucro >= 0 ? '+' : ''}
+                {formatarBRL(venda.lucro)}
+                {margem !== null && Number.isFinite(margem) ? ` (${margem.toFixed(0)}%)` : ''}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Linha inferior compacta: data, vendedor, pagamento, canal, status, anexos */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] text-slate-400">
+          <span className="inline-flex items-center gap-1" title={dataCompletaTitle}>
+            <Calendar className="w-3 h-3 shrink-0" />
+            {dataCurta}
+          </span>
+          {venda.vendedor && (
+            <span className="inline-flex items-center gap-1 truncate max-w-[110px]">
+              <User className="w-3 h-3 shrink-0" />
+              <span className="truncate">{venda.vendedor}</span>
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1 text-slate-300">
+            <CreditCard className="w-3 h-3 shrink-0 text-slate-400" />
+            {metodoLabel(venda.metodo)}
+          </span>
+          <Badge
+            variant="outline"
+            className={cn(
+              'text-[9.5px] font-semibold px-1.5 py-0 border leading-4',
+              isAtacado
+                ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
+                : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+            )}
+          >
+            {isAtacado ? 'Atacado' : 'Varejo'}
+          </Badge>
+          <Badge
+            variant="outline"
+            className={cn('text-[9.5px] font-semibold px-1.5 py-0 border leading-4', statusInfo.className)}
+          >
+            {statusInfo.label}
+          </Badge>
+          {apInfo.imei && (
+            <button
+              type="button"
+              onClick={handleCopiarImei}
+              aria-label={`Copiar IMEI ${apInfo.imei}`}
+              className="inline-flex items-center gap-0.5 font-mono text-[9.5px] font-bold text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 px-1.5 py-0 rounded leading-4 cursor-pointer"
+              title={`Copiar IMEI: ${apInfo.imei}`}
+            >
+              …{apInfo.imei.slice(-6)}
+              <Copy className="w-2.5 h-2.5" />
+            </button>
+          )}
+          {resumoAnexos.temAssinatura && (
+            onVerAnexos ? (
+              <button
+                type="button"
+                onClick={() => onVerAnexos(venda)}
+                className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold px-1.5 py-0 rounded border border-emerald-500/35 bg-emerald-500/15 text-emerald-300 leading-4 cursor-pointer"
+                title="Ver assinatura digital do cliente"
+              >
+                <PenLine className="w-2.5 h-2.5" /> Assinado
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold px-1.5 py-0 rounded border border-emerald-500/35 bg-emerald-500/15 text-emerald-300 leading-4">
+                <PenLine className="w-2.5 h-2.5" /> Assinado
+              </span>
+            )
+          )}
+          {resumoAnexos.total > 0 && onVerAnexos && (
+            <button
+              type="button"
+              onClick={() => onVerAnexos(venda)}
+              className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold px-1.5 py-0 rounded border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 leading-4 cursor-pointer"
+              title="Ver anexos desta venda"
+            >
+              <ImageIcon className="w-2.5 h-2.5" /> {resumoAnexos.total}
+            </button>
+          )}
+        </div>
+
+        {isPendente && diagnostico && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <button
+              type="button"
+              onClick={() => onAbrirEdicaoRapida(venda, true)}
+              className="text-[10px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 px-2 py-0.5 rounded-lg border border-amber-500/40 cursor-pointer inline-flex items-center gap-1"
+            >
+              <Edit className="w-3 h-3" />
+              Completar Notinha
+            </button>
+            {diagnostico.motivosObrigatorios.map((motivo) => (
+              <span
+                key={motivo}
+                className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30"
+              >
+                Falta: {motivo}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Ações mobile compactas */}
+        <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-white/10">
+          <div className="text-[10px] text-slate-400 truncate">
+            {venda.garantia ? (
+              <span className="inline-flex items-center gap-1">
+                <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
+                {venda.garantia}
+              </span>
+            ) : (
+              <span>{cancelada ? 'Venda cancelada' : venda.tipoEntrega || 'Retirada'}</span>
+            )}
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            {onVerAnexos && (
+              <button
+                type="button"
+                onClick={() => onVerAnexos(venda)}
+                aria-label={
+                  resumoAnexos.total > 0
+                    ? `Ver ${resumoAnexos.total} anexo(s)`
+                    : 'Ver ou enviar comprovantes e fotos'
+                }
+                title={
+                  resumoAnexos.total > 0
+                    ? `Ver ${resumoAnexos.total} anexo(s)`
+                    : 'Ver ou enviar comprovantes e fotos'
+                }
+                className={cn(
+                  'relative p-1.5 rounded-xl border transition-colors cursor-pointer',
+                  resumoAnexos.total > 0
+                    ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-400'
+                    : 'bg-slate-800/80 border-white/10 text-slate-400'
+                )}
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+                {resumoAnexos.total > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[15px] h-[15px] px-0.5 rounded-full bg-cyan-500 text-slate-950 text-[8.5px] font-extrabold flex items-center justify-center">
+                    {resumoAnexos.total}
+                  </span>
+                )}
+              </button>
+            )}
+            {!cancelada && (
+              <button
+                type="button"
+                onClick={() => onImprimirA4(venda)}
+                title="Imprimir Recibo A4"
+                aria-label="Imprimir Recibo A4"
+                className="p-1.5 rounded-xl bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer"
+              >
+                <Printer className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {linkWhatsapp && !cancelada && (
+              <a
+                href={linkWhatsapp}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Conversar com cliente no WhatsApp"
+                aria-label="Conversar com cliente no WhatsApp"
+                className="p-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-400"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+              </a>
+            )}
+            {cancelada ? (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Reativar / Descancelar venda"
+                  aria-label="Reativar ou descancelar venda"
+                  onClick={() => onDescancelar(venda)}
+                  className="h-7 w-7 p-0 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Excluir venda cancelada permanentemente"
+                  aria-label="Excluir venda cancelada permanentemente"
+                  onClick={() => onExcluirCancelada(venda)}
+                  className="h-7 w-7 p-0 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-400 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </>
+            ) : (
+              <button
+                type="button"
+                title="Desfazer venda e devolver ao estoque"
+                aria-label="Desfazer venda e devolver ao estoque"
+                onClick={() => onDesfazer(venda)}
+                className="p-1.5 rounded-xl bg-slate-800/80 border border-white/10 text-amber-400 cursor-pointer"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {renderMenuAcoes()}
+          </div>
+        </div>
+      </div>
+
+      {/* Desktop: layout estruturado em 4 zonas (100% preservado) */}
+      <div className="hidden lg:grid lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1.35fr)_minmax(0,0.95fr)_auto] gap-3 items-center">
         {/* Zona 1: Cliente, Canal, Data & Pendências */}
         <div className="flex items-start gap-3 min-w-0">
           <div

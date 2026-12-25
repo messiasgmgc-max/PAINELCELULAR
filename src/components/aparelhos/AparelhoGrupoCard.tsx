@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import type { Aparelho } from "@/lib/db/types";
+import type { Cofre } from "@/lib/estoque/cofres";
 import type { GrupoModeloEstoque } from "@/lib/estoque/resumoEstoque";
 import { AparelhoCard } from "./AparelhoCard";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +11,7 @@ import { ChevronDown, ChevronUp, Smartphone, AlertCircle, Wrench } from "lucide-
 interface AparelhoGrupoCardProps {
   grupo: GrupoModeloEstoque;
   ocultarCustos?: boolean;
+  cofres?: Cofre[];
   onEdit: (aparelho: Aparelho) => void;
   onDelete: (id: string) => void;
   onPDF: (aparelho: Aparelho) => void;
@@ -29,6 +31,7 @@ function formatarBRL(valor: number): string {
 export function AparelhoGrupoCard({
   grupo,
   ocultarCustos = false,
+  cofres,
   onEdit,
   onDelete,
   onPDF,
@@ -47,7 +50,7 @@ export function AparelhoGrupoCard({
       : null;
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-950/60 overflow-hidden transition-all">
+    <div className="rounded-2xl border border-white/10 bg-slate-900/60 backdrop-blur-xl overflow-hidden transition-all">
       <button
         type="button"
         onClick={() => setAberto((prev) => !prev)}
@@ -122,6 +125,7 @@ export function AparelhoGrupoCard({
               aparelho={aparelho}
               density="detailed"
               ocultarCustos={ocultarCustos}
+              cofres={cofres}
               onEdit={onEdit}
               onDelete={onDelete}
               onPDF={onPDF}

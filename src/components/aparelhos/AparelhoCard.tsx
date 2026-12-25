@@ -35,6 +35,7 @@ import {
   Headphones,
   Package,
   Sparkles,
+  Vault,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -46,11 +47,13 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { custoEhEspelhoDoAtacado } from "@/lib/estoque/precificacao";
+import { cofreDaUnidade, nomeDoCofre, SEM_COFRE, type Cofre } from "@/lib/estoque/cofres";
 
 interface AparelhoCardProps {
   aparelho: Aparelho;
   density?: "compact" | "detailed";
   ocultarCustos?: boolean;
+  cofres?: Cofre[];
   onEdit: (aparelho: Aparelho) => void;
   onDelete: (id: string) => void;
   onPDF: (aparelho: Aparelho) => void;
@@ -111,6 +114,7 @@ export function AparelhoCard({
   aparelho,
   density = "detailed",
   ocultarCustos = false,
+  cofres,
   onEdit,
   onDelete,
   onPDF,
@@ -139,6 +143,12 @@ export function AparelhoCard({
 
   const dadosManut = extrairDadosManutencao(aparelho);
   const estaEmManutencao = dadosManut.emManutencao;
+
+  const usaCofres = Boolean(cofres && cofres.length > 0);
+  const cofreId = usaCofres && cofres ? cofreDaUnidade(aparelho, cofres) : SEM_COFRE;
+  const temCofre = usaCofres && cofreId !== SEM_COFRE;
+  const cofreNome = temCofre && cofres ? nomeDoCofre(cofres, cofreId) : null;
+  const semCofre = usaCofres && !temCofre && (!aparelho.categoria || aparelho.categoria === "aparelho");
 
   const codigoCurto = getAparelhoCodigo(aparelho);
   const identificador = aparelho.imei || aparelho.numeroSerie || codigoCurto;
@@ -180,10 +190,10 @@ export function AparelhoCard({
       <div
         onClick={() => setExpanded(true)}
         className={cn(
-          "w-full min-h-[54px] px-3 py-2 rounded-xl border transition-all cursor-pointer select-none flex items-center justify-between gap-2.5 group",
+          "w-full min-h-[54px] px-3 py-2 rounded-2xl border transition-all cursor-pointer select-none flex items-center justify-between gap-2.5 group backdrop-blur-xl",
           estaEmManutencao
             ? "bg-amber-500/10 border-amber-500/40 hover:border-amber-400/60"
-            : "bg-slate-950/60 hover:bg-slate-900/80 border-slate-800 hover:border-cyan-500/40"
+            : "bg-slate-900/60 hover:bg-slate-800/80 border-white/10 hover:border-cyan-500/40"
         )}
       >
         <div
@@ -219,6 +229,18 @@ export function AparelhoCard({
               <span className={cn("inline-flex items-center gap-0.5 font-semibold shrink-0", corBateriaTexto(nivelBat))}>
                 <Battery className="w-3 h-3" />
                 {saudeBat}
+              </span>
+            )}
+            {cofreNome && (
+              <span className="inline-flex items-center gap-0.5 font-semibold text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 px-1.5 py-0 rounded shrink-0 text-[9.5px]">
+                <Vault className="w-2.5 h-2.5" />
+                {cofreNome}
+              </span>
+            )}
+            {semCofre && (
+              <span className="inline-flex items-center gap-0.5 font-semibold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0 rounded shrink-0 text-[9.5px]">
+                <AlertCircle className="w-2.5 h-2.5" />
+                Sem cofre
               </span>
             )}
             <span className="font-mono text-[10px] text-slate-400 truncate hidden sm:inline">
@@ -280,17 +302,275 @@ export function AparelhoCard({
     );
   }
 
-  // MODO DETALHADO (ou Compacto expandido): card estruturado em 3 zonas
+  // MODO DETALHADO (compacto mobile-first + 3 zonas no desktop)
   return (
     <div
       className={cn(
-        "rounded-2xl border p-3.5 sm:p-4 transition-all duration-200",
+        "rounded-2xl border p-3 sm:p-4 transition-all duration-200 backdrop-blur-xl",
         estaEmManutencao
           ? "bg-amber-500/10 border-amber-500/40 hover:border-amber-400/60"
-          : "bg-slate-950/60 border-slate-800 hover:border-slate-700"
+          : "bg-slate-900/60 border-white/10 hover:border-white/20"
       )}
     >
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.05fr)_auto] gap-3 items-center">
+      {/* Mobile: card compacto escaneável */}
+      <div className="lg:hidden space-y-2">
+        <div
+          className="flex items-start justify-between gap-2.5 cursor-pointer select-none"
+          onClick={() => setExpanded(!expanded)}
+        >
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div
+              className={cn(
+                "w-9 h-9 rounded-xl border flex items-center justify-center shrink-0",
+                estaEmManutencao
+                  ? "bg-amber-500/15 border-amber-500/35 text-amber-300"
+                  : "bg-slate-800/80 border-white/10 text-cyan-400"
+              )}
+            >
+              {estaEmManutencao ? <Wrench className="w-4 h-4" /> : renderIconeCategoria(aparelho.categoria)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                <h4 className="font-bold text-sm text-white truncate">
+                  {aparelho.modelo || "Sem Modelo"}
+                </h4>
+                {aparelho.capacidade && (
+                  <span className="text-[10px] font-semibold text-cyan-300 px-1.5 py-0 rounded bg-cyan-500/15 border border-cyan-500/25 shrink-0">
+                    {aparelho.capacidade}
+                  </span>
+                )}
+                {quantidadeNum > 1 && (
+                  <span className="text-[10px] font-semibold text-slate-200 px-1.5 py-0 rounded bg-slate-800 border border-white/10 shrink-0 tabular-nums">
+                    ×{quantidadeNum}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-400 flex-wrap mt-0.5">
+                {aparelho.cor && <span className="truncate text-slate-300">{aparelho.cor}</span>}
+                <Badge
+                  variant="outline"
+                  className={cn("text-[9.5px] font-semibold px-1.5 py-0 border leading-4", condicaoInfo.className)}
+                >
+                  {condicaoInfo.label}
+                </Badge>
+                {estaEmManutencao && (
+                  <span className="text-[10px] font-semibold text-amber-300">
+                    Com técnico{dadosManut.tecnicoNome ? `: ${dadosManut.tecnicoNome}` : ""}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="shrink-0 text-right">
+            {semPreco ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit(aparelho);
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-xl border border-amber-500/35 bg-amber-500/15 text-amber-300 text-[11px] font-bold cursor-pointer"
+              >
+                <AlertCircle className="w-3 h-3" />
+                Sem preço
+              </button>
+            ) : (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-300 text-xs font-extrabold tabular-nums">
+                {formatarBRL(precoNum)}
+              </span>
+            )}
+            {precoAtacadoNum > 0 && (
+              <p className="text-[10px] font-semibold text-blue-300 tabular-nums mt-0.5">
+                Atac. {formatarBRL(precoAtacadoNum)}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Linha de metadados: cofre, bateria, tempo, ID/IMEI */}
+        <div className="flex items-center gap-1.5 flex-wrap text-[10.5px]">
+          {cofreNome && (
+            <span className="inline-flex items-center gap-1 font-semibold px-1.5 py-0.5 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
+              <Vault className="w-3 h-3" />
+              {cofreNome}
+            </span>
+          )}
+          {semCofre && (
+            <span className="inline-flex items-center gap-1 font-semibold px-1.5 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-300">
+              <AlertCircle className="w-3 h-3" />
+              Sem cofre
+            </span>
+          )}
+          {saudeBat && (
+            <span
+              className={cn(
+                "inline-flex items-center gap-0.5 font-semibold px-1.5 py-0.5 rounded-lg bg-slate-950/60 border border-white/10 tabular-nums",
+                corBateriaTexto(nivelBat)
+              )}
+            >
+              <Battery className="w-3 h-3" />
+              {saudeBat}
+            </span>
+          )}
+          {diasEstoque !== null && (
+            <span
+              className={cn(
+                "inline-flex items-center gap-0.5",
+                paradoLongo ? "text-amber-400 font-semibold" : "text-slate-400"
+              )}
+            >
+              <Clock className="w-3 h-3" />
+              {diasEstoque === 0 ? "Hoje" : `há ${diasEstoque}d`}
+            </span>
+          )}
+          <span className="font-mono font-semibold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-1.5 py-0.5 rounded-lg">
+            #{codigoCurto}
+          </span>
+          {identificador && identificador !== codigoCurto && (
+            <button
+              type="button"
+              onClick={handleCopiarImei}
+              aria-label={`Copiar IMEI ${identificador}`}
+              className="inline-flex items-center gap-1 font-mono text-slate-400 hover:text-cyan-300 cursor-pointer"
+              title={`Copiar IMEI: ${identificador}`}
+            >
+              <span>…{String(identificador).slice(-6)}</span>
+              <Copy className="w-2.5 h-2.5" />
+            </button>
+          )}
+          {!ocultarCustos && custoNum > 0 && lucroEstimado !== null && (
+            <span
+              className={cn(
+                "font-semibold tabular-nums ml-auto",
+                lucroEstimado >= 0 ? "text-emerald-400" : "text-rose-400"
+              )}
+            >
+              {lucroEstimado >= 0 ? "+" : ""}
+              {formatarBRL(lucroEstimado)}
+            </span>
+          )}
+        </div>
+
+        {/* Barra de ações compacta no mobile */}
+        <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-white/10">
+          {estaEmManutencao ? (
+            <Button
+              size="sm"
+              onClick={() => onRetornoManutencao(aparelho)}
+              className="h-8 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold shadow-sm cursor-pointer"
+            >
+              <Check className="h-3.5 w-3.5 mr-1" />
+              Receber
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              onClick={() => onVender(aparelho)}
+              className="h-8 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-sm cursor-pointer"
+            >
+              <ShoppingBag className="h-3.5 w-3.5 mr-1.5" />
+              Vender
+            </Button>
+          )}
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleCopiarOferta}
+              title="Copiar oferta pronta p/ WhatsApp"
+              aria-label="Copiar oferta pronta para WhatsApp"
+              className="p-1.5 rounded-xl bg-slate-800/80 border border-white/10 text-slate-300 hover:text-emerald-400 cursor-pointer"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+            </button>
+            {onServico && !ocultarCustos && (
+              <button
+                type="button"
+                onClick={() => onServico(aparelho)}
+                title="Adicionar serviço feito (soma no custo)"
+                aria-label="Adicionar serviço feito"
+                className="p-1.5 rounded-xl bg-slate-800/80 border border-white/10 text-slate-300 hover:text-amber-400 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onEdit(aparelho)}
+              title="Editar aparelho"
+              aria-label="Editar aparelho"
+              className="p-1.5 rounded-xl bg-slate-800/80 border border-white/10 text-slate-300 hover:text-blue-400 cursor-pointer"
+            >
+              <Edit2 className="h-3.5 w-3.5" />
+            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  title="Mais opções"
+                  aria-label="Mais opções"
+                  className="p-1.5 rounded-xl bg-slate-800/80 border border-white/10 text-slate-300 hover:text-white cursor-pointer"
+                >
+                  <MoreVertical className="h-3.5 w-3.5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                className="w-52 bg-slate-900 border border-slate-800 text-slate-200 rounded-xl shadow-xl z-[9999]"
+              >
+                {!estaEmManutencao && (
+                  <DropdownMenuItem
+                    onClick={() => onManutencao(aparelho)}
+                    className="cursor-pointer hover:bg-slate-800 rounded-lg"
+                  >
+                    <Wrench className="mr-2 h-4 w-4 text-amber-400" />
+                    Enviar p/ Técnico
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem
+                  onClick={() => onPDF(aparelho)}
+                  className="cursor-pointer hover:bg-slate-800 rounded-lg"
+                >
+                  <FileText className="mr-2 h-4 w-4 text-blue-400" />
+                  PDF Garantia / Certificado
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => onEdit(aparelho)}
+                  className="cursor-pointer hover:bg-slate-800 rounded-lg"
+                >
+                  <Edit2 className="mr-2 h-4 w-4 text-cyan-400" />
+                  Editar detalhes
+                </DropdownMenuItem>
+                <DropdownMenuSeparator className="bg-slate-800" />
+                <DropdownMenuItem
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setExpanded(true);
+                    setShowDeleteConfirm(true);
+                  }}
+                  className="cursor-pointer hover:bg-rose-950/50 text-rose-400 focus:bg-rose-950/50 focus:text-rose-400 rounded-lg"
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Deletar do estoque
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <button
+              type="button"
+              onClick={() => setExpanded(!expanded)}
+              title={expanded ? "Recolher detalhes" : "Ver mais detalhes"}
+              aria-label={expanded ? "Recolher detalhes" : "Ver mais detalhes"}
+              className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 cursor-pointer"
+            >
+              {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Desktop: card estruturado em 3 zonas (preservado) */}
+      <div className="hidden lg:grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.05fr)_auto] gap-3 items-center">
         {/* Zona 1: Identidade, Specs, Bateria e IMEI */}
         <div
           className="flex items-start gap-3 min-w-0 cursor-pointer select-none"
@@ -348,6 +628,20 @@ export function AparelhoCard({
                 >
                   <Battery className="w-3.5 h-3.5" />
                   {saudeBat}
+                </span>
+              )}
+
+              {cofreNome && (
+                <span className="inline-flex items-center gap-1 font-semibold px-1.5 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[11px]">
+                  <Vault className="w-3 h-3" />
+                  {cofreNome}
+                </span>
+              )}
+
+              {semCofre && (
+                <span className="inline-flex items-center gap-1 font-semibold px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[11px]">
+                  <AlertCircle className="w-3 h-3" />
+                  Sem cofre
                 </span>
               )}
 

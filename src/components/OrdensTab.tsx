@@ -18,17 +18,17 @@ import type { OrdemServico, PecaUtilizada } from '@/lib/db/types';
 import { toast } from 'sonner';
 
 const STATUS_MAP: Record<string, { label: string; emoji: string; color: string }> = {
-  aguardando_pecas: { label: 'Aguardando Peças', emoji: '📦', color: 'bg-yellow-100 text-yellow-800' },
-  em_andamento: { label: 'Em Andamento', emoji: '⚙️', color: 'bg-blue-100 text-blue-800' },
-  concluido: { label: 'Concluído', emoji: '✅', color: 'bg-green-100 text-green-800' },
-  aguardando_retirada: { label: 'Aguardando Retirada', emoji: '📍', color: 'bg-orange-100 text-orange-800' },
-  entregue: { label: 'Entregue', emoji: '🎉', color: 'bg-purple-100 text-purple-800' }
+  aguardando_pecas: { label: 'Aguardando Peças', emoji: '📦', color: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+  em_andamento: { label: 'Em Andamento', emoji: '⚙️', color: 'bg-blue-500/15 text-blue-300 border-blue-500/30' },
+  concluido: { label: 'Concluído', emoji: '✅', color: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+  aguardando_retirada: { label: 'Aguardando Retirada', emoji: '📍', color: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' },
+  entregue: { label: 'Entregue', emoji: '🎉', color: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' }
 };
 
 const PRIORIDADE_MAP: Record<string, { label: string; color: string }> = {
-  normal: { label: 'Normal', color: 'bg-gray-100 text-gray-800' },
-  urgente: { label: 'Urgente', color: 'bg-red-100 text-red-800' },
-  express: { label: 'Express', color: 'bg-pink-100 text-pink-800' }
+  normal: { label: 'Normal', color: 'bg-slate-800/80 text-slate-300 border border-white/10' },
+  urgente: { label: 'Urgente', color: 'bg-rose-500/15 text-rose-300 border border-rose-500/30' },
+  express: { label: 'Express', color: 'bg-amber-500/15 text-amber-300 border border-amber-500/30' }
 };
 
 interface FormData {
@@ -805,23 +805,34 @@ export function OrdensTab() {
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row gap-4 mb-4">
-        <div className="w-full sm:flex-1 relative">
-          <Search className="absolute left-3 top-3 w-5 h-5 text-gray-400" />
+      <div className="rounded-2xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-2.5 sm:p-3 flex items-center gap-2">
+        <div className="flex-1 min-w-0 relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
           <input
             type="text"
             placeholder="Buscar por #OS, cliente, aparelho ou defeito..."
-            className="input-glass pl-10"
+            className="input-glass pl-9 pr-8 h-10 w-full text-xs sm:text-sm"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              aria-label="Limpar busca"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-0.5 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
-        <div className="scroll-row w-full pb-1">
-          <Button onClick={() => { setShowForm(!showForm); setEditingId(null); setFormData(INITIAL_FORM); setSelectedPecas([]); }} className="shrink-0 whitespace-nowrap">
-            <Plus className="w-4 h-4 mr-2" />
-            Nova OS
-          </Button>
-        </div>
+        <Button
+          onClick={() => { setShowForm(!showForm); setEditingId(null); setFormData(INITIAL_FORM); setSelectedPecas([]); }}
+          className="shrink-0 whitespace-nowrap h-10 px-3 sm:px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold shadow-sm cursor-pointer"
+        >
+          <Plus className="w-4 h-4 mr-1.5" />
+          Nova OS
+        </Button>
       </div>
 
       {/* Formulário */}
@@ -1338,7 +1349,7 @@ export function OrdensTab() {
 
 {/* Visualização Kanban com Drag & Drop */}
       <DragDropContext onDragEnd={handleDragEnd}>
-        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
           {Object.entries(ordensPorStatus).map(([statusKey, ordensStatus]) => {
             const statusInfo = STATUS_MAP[statusKey as keyof typeof STATUS_MAP];
             return (
@@ -1347,90 +1358,120 @@ export function OrdensTab() {
                   <div
                     ref={provided.innerRef}
                     {...provided.droppableProps}
-                    className={`bg-white/10 dark:bg-slate-900/50 backdrop-blur-md rounded-[2rem] p-4 border-2 transition-all min-h-96 overflow-visible ${
-                      snapshot.isDraggingOver ? 'border-blue-400 bg-blue-50/20 dark:bg-blue-900/20' : 'border-white/10'
+                    className={`bg-slate-900/60 backdrop-blur-xl rounded-2xl p-3 sm:p-3.5 border transition-all min-h-[160px] lg:min-h-96 overflow-visible ${
+                      snapshot.isDraggingOver ? 'border-blue-500/70 bg-blue-500/10' : 'border-white/10'
                     }`}
                   >
-                    <div className="flex items-center gap-2 mb-4 pb-3 border-b-2 border-gray-200">
-                      <span className="text-2xl">{statusInfo.emoji}</span>
-                      <div className="flex-1">
-                        <p className="font-semibold text-sm">{statusInfo.label}</p>
-                        <p className="text-xs text-gray-500">{ordensStatus.length} OS</p>
+                    <div className="flex items-center gap-2 mb-3 pb-2.5 border-b border-white/10">
+                      <span className="text-lg leading-none">{statusInfo.emoji}</span>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-bold text-sm text-white truncate">{statusInfo.label}</p>
                       </div>
+                      <Badge variant="outline" className={`text-[10.5px] font-bold px-2 py-0 border tabular-nums ${statusInfo.color}`}>
+                        {ordensStatus.length}
+                      </Badge>
                     </div>
 
-                    <div className="space-y-3">
-                      {ordensStatus.map((ordem, index) => (
+                    <div className="space-y-2.5">
+                      {ordensStatus.map((ordem, index) => {
+                        const custoPecas = Number.isFinite(Number(ordem.custoPecas)) ? Number(ordem.custoPecas) : 0;
+                        const maoDeObra = Number.isFinite(Number(ordem.maoDeObra)) ? Number(ordem.maoDeObra) : 0;
+                        const lucroOS = Number.isFinite(Number(ordem.lucro)) ? Number(ordem.lucro) : 0;
+                        const precoVenda = Number.isFinite(Number(ordem.precoVenda)) ? Number(ordem.precoVenda) : 0;
+                        const valorTotalOS = precoVenda > 0 ? precoVenda : custoPecas + maoDeObra;
+                        const pecasCount = Array.isArray(ordem.pecasUtilizadas) ? ordem.pecasUtilizadas.length : 0;
+                        const prioridadeInfo = PRIORIDADE_MAP[ordem.prioridade] || PRIORIDADE_MAP.normal;
+                        const aparelhoLabel = [ordem.aparelhoMarca, ordem.aparelhoModelo].filter(Boolean).join(' ');
+                        return (
                         <Draggable key={ordem.id} draggableId={`ordem-${ordem.id}`} index={index}>
                           {(provided, snapshot) => (
                             <div
                               ref={provided.innerRef}
                               {...provided.draggableProps}
                               style={provided.draggableProps.style}
-                              className={`relative z-0 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm rounded-2xl p-3 border transition-all overflow-visible transform-gpu ${
+                              className={`relative z-0 bg-slate-950/70 backdrop-blur-sm rounded-2xl p-3 border transition-all overflow-visible transform-gpu ${
                                 snapshot.isDragging
-                                  ? 'border-blue-500 shadow-lg ring-2 ring-blue-300 scale-[1.01]'
-                                  : 'border-white/20'
+                                  ? 'border-blue-500 shadow-lg ring-2 ring-blue-500/40 scale-[1.01]'
+                                  : 'border-white/10 hover:border-white/20'
                               } cursor-move`}
                             >
                               <div className="flex gap-2 items-start">
-                                <div {...provided.dragHandleProps} className="flex-shrink-0 pt-1">
-                                  <GripVertical className="w-4 h-4 text-gray-400 group-hover:text-blue-500" />
+                                <div {...provided.dragHandleProps} className="flex-shrink-0 pt-0.5 text-slate-500 hover:text-blue-400">
+                                  <GripVertical className="w-4 h-4" />
                                 </div>
 
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex justify-between items-start mb-2 gap-1">
-                                    <div className="flex-1">
-                                      <p className="font-bold text-sm text-blue-600">#{ordem.numeroOS}</p>
-                                      <p className="text-xs text-gray-600 truncate">{ordem.clienteNome}</p>
-                                      {ordem.tecnicoNome && <p className="text-xs text-blue-600">👨‍🔧 {ordem.tecnicoNome}</p>}
+                                <div className="flex-1 min-w-0 space-y-2">
+                                  {/* Linha superior: Cliente + #ID + Valor em pílula */}
+                                  <div className="flex justify-between items-start gap-2">
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="font-mono text-[10px] font-bold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-1.5 py-0.5 rounded-md shrink-0">
+                                          #{ordem.numeroOS}
+                                        </span>
+                                        <p className="text-xs sm:text-sm font-bold text-white truncate">{ordem.clienteNome}</p>
+                                      </div>
+                                      <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                                        {aparelhoLabel && (
+                                          <span className="text-[11px] font-medium text-slate-300 truncate max-w-full">
+                                            {aparelhoLabel}
+                                          </span>
+                                        )}
+                                        <Badge className={`text-[9.5px] px-1.5 py-0 leading-4 ${prioridadeInfo.color}`} variant="secondary">
+                                          {prioridadeInfo.label}
+                                        </Badge>
+                                        {ordem.tecnicoNome && (
+                                          <span className="text-[10px] font-medium text-blue-300 bg-blue-500/10 border border-blue-500/25 px-1.5 py-0 rounded-md truncate max-w-[120px]">
+                                            {ordem.tecnicoNome}
+                                          </span>
+                                        )}
+                                      </div>
                                     </div>
-                                    <Badge className={PRIORIDADE_MAP[ordem.prioridade].color} variant="secondary">
-                                      {PRIORIDADE_MAP[ordem.prioridade].label}
-                                    </Badge>
+                                    <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-300 text-xs font-extrabold tabular-nums">
+                                      R$ {valorTotalOS.toFixed(0)}
+                                    </span>
                                   </div>
 
-                                  <p className="text-xs text-gray-700 line-clamp-2 mb-2">{ordem.defeito}</p>
+                                  {ordem.defeito && (
+                                    <p className="text-[11.5px] text-slate-300 line-clamp-2 leading-snug">{ordem.defeito}</p>
+                                  )}
 
-                                  <div className="bg-gray-50 dark:bg-slate-900 p-2 rounded text-xs space-y-1 mb-3">
-                                    <div className="flex justify-between">
-                                      <span className="text-gray-600">Peças:</span>
-                                      <span className="font-medium">R$ {ordem.custoPecas.toFixed(2)}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                      <span className="text-gray-600">Mão de obra:</span>
-                                      <span className="font-medium">R$ {ordem.maoDeObra.toFixed(2)}</span>
-                                    </div>
-                                    <div className="flex justify-between text-blue-600 font-semibold">
-                                      <span>Lucro:</span>
-                                      <span>R$ {ordem.lucro.toFixed(2)}</span>
-                                    </div>
+                                  {/* Resumo financeiro compacto em 1 linha */}
+                                  <div className="flex items-center justify-between gap-2 bg-slate-900/70 border border-white/10 px-2.5 py-1.5 rounded-xl text-[10.5px] tabular-nums">
+                                    <span className="text-slate-400">
+                                      Peç <b className="text-slate-200">{custoPecas.toFixed(0)}</b>
+                                    </span>
+                                    <span className="text-slate-400">
+                                      MO <b className="text-slate-200">{maoDeObra.toFixed(0)}</b>
+                                    </span>
+                                    <span className={lucroOS >= 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                                      Lucro R$ {lucroOS.toFixed(0)}
+                                    </span>
                                   </div>
 
-                                  {ordem.pecasUtilizadas.length > 0 && (
-                                    <div className="text-xs mb-2 p-2 bg-blue-50 dark:bg-blue-900/20 rounded">
-                                      <p className="font-medium text-blue-900">{ordem.pecasUtilizadas.length} peça(s)</p>
+                                  {pecasCount > 0 && (
+                                    <div className="text-[10px] px-2 py-1 bg-blue-500/10 border border-blue-500/25 rounded-lg text-blue-300 font-semibold">
+                                      {pecasCount} peça(s) vinculada(s)
                                     </div>
                                   )}
 
-                                  <div className="flex gap-1 opacity-100 transition-opacity">
-                                    <Button size="sm" variant="outline" className="flex-1 text-green-600" onClick={() => openWhatsApp(ordem.clienteNome, ordem.numeroOS.toString())}>
-                                      <MessageCircle className="w-3 h-3" />
+                                  <div className="flex gap-1 pt-1 border-t border-white/10">
+                                    <Button size="sm" variant="outline" className="flex-1 h-8 p-0 rounded-xl bg-emerald-500/10 border-emerald-500/25 text-emerald-400 hover:bg-emerald-500/20" onClick={() => openWhatsApp(ordem.clienteNome, ordem.numeroOS.toString())} title="WhatsApp" aria-label="Enviar mensagem no WhatsApp">
+                                      <MessageCircle className="w-3.5 h-3.5" />
                                     </Button>
-                                    <Button size="sm" variant="outline" className="flex-1 text-slate-600" onClick={() => handleGerarOSTermica(ordem)} title="Imprimir OS (Térmica)">
-                                      <Printer className="w-3 h-3" />
+                                    <Button size="sm" variant="outline" className="flex-1 h-8 p-0 rounded-xl bg-slate-800/80 border-white/10 text-slate-300 hover:text-white" onClick={() => handleGerarOSTermica(ordem)} title="Imprimir OS (Térmica)" aria-label="Imprimir OS Térmica">
+                                      <Printer className="w-3.5 h-3.5" />
                                     </Button>
-                                    <Button size="sm" variant="outline" className="flex-1 text-blue-600" onClick={() => handleGerarOSA4(ordem)} title="Imprimir OS (A4)">
-                                      <FileText className="w-3 h-3" />
+                                    <Button size="sm" variant="outline" className="flex-1 h-8 p-0 rounded-xl bg-slate-800/80 border-white/10 text-blue-400 hover:text-blue-300" onClick={() => handleGerarOSA4(ordem)} title="Imprimir OS (A4)" aria-label="Imprimir OS A4">
+                                      <FileText className="w-3.5 h-3.5" />
                                     </Button>
-                                    <Button size="sm" variant="outline" className="flex-1 text-amber-600" onClick={() => handleGerarTermoRetirada(ordem)} title="Termo de Retirada">
-                                      <FileCheck className="w-3 h-3" />
+                                    <Button size="sm" variant="outline" className="flex-1 h-8 p-0 rounded-xl bg-slate-800/80 border-white/10 text-amber-400 hover:text-amber-300" onClick={() => handleGerarTermoRetirada(ordem)} title="Termo de Retirada" aria-label="Gerar Termo de Retirada">
+                                      <FileCheck className="w-3.5 h-3.5" />
                                     </Button>
-                                    <Button size="sm" variant="outline" className="flex-1" onClick={() => handleEdit(ordem)}>
-                                      <Edit2 className="w-3 h-3" />
+                                    <Button size="sm" variant="outline" className="flex-1 h-8 p-0 rounded-xl bg-slate-800/80 border-white/10 text-slate-300 hover:text-white" onClick={() => handleEdit(ordem)} title="Editar OS" aria-label="Editar OS">
+                                      <Edit2 className="w-3.5 h-3.5" />
                                     </Button>
-                                    <Button size="sm" variant="outline" className="flex-1 text-red-600" onClick={() => handleDelete(ordem.id)}>
-                                      <Trash2 className="w-3 h-3" />
+                                    <Button size="sm" variant="outline" className="flex-1 h-8 p-0 rounded-xl bg-rose-500/10 border-rose-500/25 text-rose-400 hover:bg-rose-500/20" onClick={() => handleDelete(ordem.id)} title="Excluir OS" aria-label="Excluir OS">
+                                      <Trash2 className="w-3.5 h-3.5" />
                                     </Button>
                                   </div>
                                 </div>
@@ -1438,7 +1479,8 @@ export function OrdensTab() {
                             </div>
                           )}
                         </Draggable>
-                      ))}
+                        );
+                      })}
                       {provided.placeholder}
                     </div>
                   </div>
@@ -1449,13 +1491,14 @@ export function OrdensTab() {
         </div>
 
         {/* Lista de Entregues (Abaixo do Kanban) */}
-        <div className="mt-8">
-          <h3 className="text-lg font-semibold mb-4 flex items-center gap-2 text-purple-800">
-            <span className="text-2xl">🎉</span> Entregues / Finalizados
-            <Badge variant="secondary" className="bg-purple-100 text-purple-800 ml-2">
+        <div className="mt-6">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="text-lg">🎉</span>
+            <h3 className="text-sm sm:text-base font-bold text-white">Entregues / Finalizados</h3>
+            <Badge variant="outline" className="bg-emerald-500/15 text-emerald-300 border-emerald-500/30 text-[10.5px] font-bold px-2 py-0 tabular-nums">
               {ordensEntregues.length}
             </Badge>
-          </h3>
+          </div>
           
           <StrictModeDroppable 
            droppableId="entregue" 
@@ -1469,75 +1512,84 @@ export function OrdensTab() {
               <div
                 ref={provided.innerRef}
                 {...provided.droppableProps}
-                className={`bg-white/10 dark:bg-slate-900/50 backdrop-blur-md rounded-[2rem] p-4 border-2 transition-all min-h-[100px] overflow-visible ${
-                  snapshot.isDraggingOver ? 'border-purple-400 bg-purple-50/20 dark:bg-purple-900/20' : 'border-white/10'
+                className={`bg-slate-900/60 backdrop-blur-xl rounded-2xl p-3 sm:p-4 border transition-all min-h-[90px] overflow-visible ${
+                  snapshot.isDraggingOver ? 'border-emerald-500/70 bg-emerald-500/10' : 'border-white/10'
                 }`}
               >
                 <div className="space-y-2">
-                  {ordensEntregues.map((ordem, index) => (
+                  {ordensEntregues.map((ordem, index) => {
+                    const lucroEntregue = Number.isFinite(Number(ordem.lucro)) ? Number(ordem.lucro) : 0;
+                    const dataObj = ordem.dataEntrada ? new Date(ordem.dataEntrada) : null;
+                    const dataFormatada = dataObj && !Number.isNaN(dataObj.getTime()) ? dataObj.toLocaleDateString('pt-BR') : '—';
+                    return (
                     <Draggable key={ordem.id} draggableId={`ordem-${ordem.id}`} index={index}>
                       {(provided, snapshot) => (
                         <div
                           ref={provided.innerRef}
                           {...provided.draggableProps}
                           style={provided.draggableProps.style}
-                          className={`relative z-0 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm rounded-2xl p-3 border transition-all flex flex-col sm:flex-row sm:items-center gap-4 overflow-visible transform-gpu ${
+                          className={`relative z-0 bg-slate-950/70 backdrop-blur-sm rounded-2xl p-3 border transition-all flex flex-col sm:flex-row sm:items-center gap-3 overflow-visible transform-gpu ${
                             snapshot.isDragging
-                              ? 'border-purple-500 shadow-lg ring-2 ring-purple-300 scale-[1.01]'
-                              : 'border-white/20'
+                              ? 'border-emerald-500 shadow-lg ring-2 ring-emerald-500/40 scale-[1.01]'
+                              : 'border-white/10 hover:border-white/20'
                           }`}
                         >
-                          <div {...provided.dragHandleProps} className="flex-shrink-0 text-gray-400 cursor-move">
-                            <GripVertical className="w-5 h-5" />
+                          <div className="flex items-start sm:items-center gap-2.5 flex-1 min-w-0">
+                            <div {...provided.dragHandleProps} className="flex-shrink-0 text-slate-500 cursor-move pt-0.5 sm:pt-0">
+                              <GripVertical className="w-4 h-4" />
+                            </div>
+
+                            <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-4 gap-2 sm:gap-3 items-center">
+                              <div className="flex items-center justify-between sm:block gap-2">
+                                <span className="font-mono text-[11px] font-bold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-1.5 py-0.5 rounded-md">
+                                  #{ordem.numeroOS}
+                                </span>
+                                <p className="text-[11px] text-slate-400 sm:mt-0.5">{dataFormatada}</p>
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-bold text-xs sm:text-sm text-white truncate">{ordem.clienteNome}</p>
+                                <p className="text-[11px] text-slate-400 truncate">{ordem.aparelhoMarca} {ordem.aparelhoModelo}</p>
+                              </div>
+                              <div className="text-xs text-slate-300 line-clamp-1">
+                                {ordem.defeito}
+                              </div>
+                              <div className="flex sm:justify-start justify-between items-center gap-2">
+                                <Badge variant="outline" className="bg-emerald-500/15 text-emerald-300 border-emerald-500/30 text-[10.5px] font-bold tabular-nums">
+                                  Lucro: R$ {lucroEntregue.toFixed(2)}
+                                </Badge>
+                              </div>
+                            </div>
                           </div>
 
-                          <div className="flex-1 grid grid-cols-1 sm:grid-cols-4 gap-4 items-center">
-                            <div>
-                              <p className="font-bold text-sm text-blue-600">#{ordem.numeroOS}</p>
-                              <p className="text-xs text-gray-500">{new Date(ordem.dataEntrada).toLocaleDateString('pt-BR')}</p>
-                            </div>
-                            <div>
-                              <p className="font-medium text-sm">{ordem.clienteNome}</p>
-                              <p className="text-xs text-gray-500">{ordem.aparelhoMarca} {ordem.aparelhoModelo}</p>
-                            </div>
-                            <div className="text-sm text-gray-600 line-clamp-1">
-                              {ordem.defeito}
-                            </div>
-                            <div className="text-right sm:text-left">
-                              <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
-                                Lucro: R$ {ordem.lucro.toFixed(2)}
-                              </Badge>
-                            </div>
-                          </div>
-
-                          <div className="flex gap-2 justify-end sm:justify-start opacity-100">
-                            <Button size="sm" variant="outline" className="text-green-600" onClick={() => openWhatsApp(ordem.clienteNome, ordem.numeroOS.toString())}>
-                              <MessageCircle className="w-4 h-4" />
+                          <div className="flex gap-1.5 justify-end pt-2 sm:pt-0 border-t sm:border-t-0 border-white/10 shrink-0">
+                            <Button size="sm" variant="outline" className="h-8 w-8 p-0 rounded-xl bg-emerald-500/10 border-emerald-500/25 text-emerald-400 hover:bg-emerald-500/20" onClick={() => openWhatsApp(ordem.clienteNome, ordem.numeroOS.toString())} title="WhatsApp" aria-label="Enviar mensagem no WhatsApp">
+                              <MessageCircle className="w-3.5 h-3.5" />
                             </Button>
-                            <Button size="sm" variant="outline" className="text-slate-600" onClick={() => handleGerarOSTermica(ordem)} title="Imprimir OS (Térmica)">
-                              <Printer className="w-4 h-4" />
+                            <Button size="sm" variant="outline" className="h-8 w-8 p-0 rounded-xl bg-slate-800/80 border-white/10 text-slate-300 hover:text-white" onClick={() => handleGerarOSTermica(ordem)} title="Imprimir OS (Térmica)" aria-label="Imprimir OS Térmica">
+                              <Printer className="w-3.5 h-3.5" />
                             </Button>
-                            <Button size="sm" variant="outline" className="text-blue-600" onClick={() => handleGerarOSA4(ordem)} title="Imprimir OS (A4)">
-                              <FileText className="w-4 h-4" />
+                            <Button size="sm" variant="outline" className="h-8 w-8 p-0 rounded-xl bg-slate-800/80 border-white/10 text-blue-400 hover:text-blue-300" onClick={() => handleGerarOSA4(ordem)} title="Imprimir OS (A4)" aria-label="Imprimir OS A4">
+                              <FileText className="w-3.5 h-3.5" />
                             </Button>
-                            <Button size="sm" variant="outline" className="text-amber-600" onClick={() => handleGerarTermoRetirada(ordem)} title="Termo de Retirada">
-                              <FileCheck className="w-4 h-4" />
+                            <Button size="sm" variant="outline" className="h-8 w-8 p-0 rounded-xl bg-slate-800/80 border-white/10 text-amber-400 hover:text-amber-300" onClick={() => handleGerarTermoRetirada(ordem)} title="Termo de Retirada" aria-label="Gerar Termo de Retirada">
+                              <FileCheck className="w-3.5 h-3.5" />
                             </Button>
-                            <Button size="sm" variant="outline" onClick={() => handleEdit(ordem)}>
-                              <Edit2 className="w-4 h-4" />
+                            <Button size="sm" variant="outline" className="h-8 w-8 p-0 rounded-xl bg-slate-800/80 border-white/10 text-slate-300 hover:text-white" onClick={() => handleEdit(ordem)} title="Editar OS" aria-label="Editar OS">
+                              <Edit2 className="w-3.5 h-3.5" />
                             </Button>
-                            <Button size="sm" variant="outline" className="text-red-600" onClick={() => handleDelete(ordem.id)}>
-                              <Trash2 className="w-4 h-4" />
+                            <Button size="sm" variant="outline" className="h-8 w-8 p-0 rounded-xl bg-rose-500/10 border-rose-500/25 text-rose-400 hover:bg-rose-500/20" onClick={() => handleDelete(ordem.id)} title="Excluir OS" aria-label="Excluir OS">
+                              <Trash2 className="w-3.5 h-3.5" />
                             </Button>
                           </div>
                         </div>
                       )}
                     </Draggable>
-                  ))}
+                    );
+                  })}
                   {provided.placeholder}
                 </div>
                 {ordensEntregues.length === 0 && (
-                  <p className="text-center text-gray-400 text-sm py-4">Arraste OS finalizadas para cá</p>
+                  <p className="text-center text-slate-400 text-xs sm:text-sm py-4">Arraste OS finalizadas para cá</p>
                 )}
               </div>
             )}

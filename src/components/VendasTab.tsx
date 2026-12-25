@@ -4824,7 +4824,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
               <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
                 <select
                   aria-label="Filtrar por status"
-                  className="bg-slate-900 border border-slate-800 rounded-xl px-3 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 outline-none cursor-pointer h-10"
+                  className="bg-slate-900/60 border border-white/10 rounded-xl px-3 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 outline-none cursor-pointer h-10"
                   value={filtroStatus}
                   onChange={(e) => setFiltroStatus(e.target.value)}
                 >
@@ -4837,7 +4837,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
 
                 <select
                   aria-label="Filtrar por método de pagamento"
-                  className="bg-slate-900 border border-slate-800 rounded-xl px-3 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 outline-none cursor-pointer h-10"
+                  className="bg-slate-900/60 border border-white/10 rounded-xl px-3 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 outline-none cursor-pointer h-10"
                   value={filtroMetodo}
                   onChange={(e) => setFiltroMetodo(e.target.value)}
                 >
@@ -4857,8 +4857,8 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                   className={cn(
                     'col-span-2 sm:col-span-1 h-10 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap',
                     mostrarFiltrosAvancados
-                      ? 'bg-cyan-500/20 text-cyan-600 dark:text-cyan-300 border-cyan-500/40'
-                      : 'bg-slate-900/80 hover:bg-slate-800 text-slate-300 border-slate-800'
+                      ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
+                      : 'bg-slate-900/60 hover:bg-slate-800 text-slate-300 border-white/10'
                   )}
                 >
                   <Filter className="w-3.5 h-3.5" />
