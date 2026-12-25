@@ -15,6 +15,7 @@ import { MobileNav } from '@/components/MobileNav';
 import { UserAccountMenu } from '@/components/UserAccountMenu';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { SupportFloatingButton } from '@/components/suporte/SupportFloatingButton';
+import { PhoneCenterLiveButton } from '@/components/ai/PhoneCenterLiveButton';
 import { useColorTheme } from '@/components/ThemeProvider';
 import { 
   Shield,
@@ -420,6 +421,7 @@ export default function Home() {
           onSelectTab={handleSelectTabFromPalette}
         />
       )}
+      <PhoneCenterLiveButton />
       <SupportFloatingButton />
     </div>
   );
