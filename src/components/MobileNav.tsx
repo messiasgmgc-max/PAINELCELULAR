@@ -297,245 +297,210 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
         )}
       </aside>
 
-      {/* Dock Mobile: Estritamente 5 botões fixos, SEM scroll horizontal, toque mínimo 44px */}
+      {/* Dock Mobile Oficial: 6 slots consistentes (Início, Vendas, OS, Estoque, Taxas, Mais) + barra contextual discreta */}
       {!hasModalOpen && (
-        <div className="md:hidden fixed inset-x-0 bottom-0 z-[998] px-2 pb-[calc(env(safe-area-inset-bottom)+8px)] pointer-events-none mobile-nav-dock">
-          <div className="pointer-events-auto border shadow-2xl rounded-2xl p-1.5 bg-slate-950/95 border-slate-800 backdrop-blur-xl">
-            {/* 1. SE ESTIVER NA ABA DE APARELHOS (ESTOQUE) */}
-            {currentTab === 'aparelhos' ? (
-              <div className="grid grid-cols-5 gap-1 w-full overflow-hidden items-center">
-                {/* 1. Menu Geral */}
-                <button
-                  type="button"
-                  onClick={openDrawer}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer select-none"
-                >
-                  <Menu className="w-4 h-4" />
-                  <span className="truncate">Menu</span>
-                </button>
+        <div className="md:hidden fixed inset-x-0 bottom-0 z-[998] px-2 pb-[calc(env(safe-area-inset-bottom)+8px)] pointer-events-none mobile-nav-dock flex flex-col items-center gap-1.5">
+          {/* Atalhos contextuais discretos acima do dock (mantém 100% das ações rápidas de Estoque, Vendas e Taxas) */}
+          {currentTab === 'aparelhos' && (
+            <div className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-900/90 backdrop-blur-xl border border-white/10 shadow-xl shadow-black/50">
+              <button
+                type="button"
+                onClick={() => triggerPhoneCenterAction('scanner')}
+                className="inline-flex items-center gap-1 px-2.5 h-8 rounded-xl text-[10.5px] font-bold text-slate-200 hover:bg-white/10 cursor-pointer"
+              >
+                <QrCode className="w-3.5 h-3.5 text-cyan-400" /> Scanner
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerPhoneCenterAction('novo-aparelho')}
+                className="inline-flex items-center gap-1 px-3 h-8 rounded-xl text-[10.5px] font-extrabold bg-blue-600 text-white shadow-md shadow-blue-600/30 active:scale-95 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.6]" /> Novo
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerPhoneCenterAction('conferir-estoque')}
+                className="inline-flex items-center gap-1 px-2.5 h-8 rounded-xl text-[10.5px] font-bold text-slate-200 hover:bg-white/10 cursor-pointer"
+              >
+                <CheckSquare className="w-3.5 h-3.5 text-blue-400" /> Conferir
+              </button>
+            </div>
+          )}
 
-                {/* 2. Scanner */}
-                <button
-                  type="button"
-                  onClick={() => triggerPhoneCenterAction('scanner')}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-400 hover:text-blue-400 hover:bg-white/10 transition-colors cursor-pointer select-none"
-                >
-                  <QrCode className="w-4 h-4" />
-                  <span className="truncate">Scanner</span>
-                </button>
+          {currentTab === 'vendas' && (
+            <div className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-900/90 backdrop-blur-xl border border-white/10 shadow-xl shadow-black/50">
+              <button
+                type="button"
+                onClick={() => triggerPhoneCenterAction('importar-pedido')}
+                className="inline-flex items-center gap-1 px-2.5 h-8 rounded-xl text-[10.5px] font-bold text-cyan-300 bg-cyan-950/50 border border-cyan-500/25 cursor-pointer"
+                title="Importar Pedido do WhatsApp c/ IA"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-cyan-400" /> Importar
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerPhoneCenterAction('nova-venda')}
+                className="inline-flex items-center gap-1 px-3 h-8 rounded-xl text-[10.5px] font-extrabold bg-gradient-to-r from-emerald-600 to-teal-500 text-white shadow-md shadow-emerald-600/30 active:scale-95 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.6]" /> Venda
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerPhoneCenterAction('vincular-vendido')}
+                className="inline-flex items-center gap-1 px-2.5 h-8 rounded-xl text-[10.5px] font-bold text-slate-200 hover:bg-white/10 cursor-pointer"
+                title="Vincular Aparelho Já Vendido"
+              >
+                <Repeat className="w-3.5 h-3.5 text-blue-400" /> Vincular
+              </button>
+            </div>
+          )}
 
-                {/* 3. + Novo Aparelho (Central FAB) */}
-                <button
-                  type="button"
-                  onClick={() => triggerPhoneCenterAction('novo-aparelho')}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/30 transition-all active:scale-95 cursor-pointer select-none"
-                >
-                  <Plus className="w-5 h-5 stroke-[2.5]" />
-                  <span className="truncate">+ Novo</span>
-                </button>
+          {currentTab === 'taxas-maquininha' && (
+            <div className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-900/90 backdrop-blur-xl border border-white/10 shadow-xl shadow-black/50">
+              <button
+                type="button"
+                onClick={() => triggerPhoneCenterAction('toggle-modo')}
+                className="inline-flex items-center gap-1 px-2.5 h-8 rounded-xl text-[10.5px] font-bold text-amber-300 bg-amber-950/40 border border-amber-500/25 cursor-pointer"
+              >
+                <Eye className="w-3.5 h-3.5 text-amber-400" /> Margens
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerPhoneCenterAction('copiar-whatsapp')}
+                className="inline-flex items-center gap-1 px-3 h-8 rounded-xl text-[10.5px] font-extrabold bg-gradient-to-r from-emerald-600 to-teal-500 text-white shadow-md shadow-emerald-600/30 active:scale-95 cursor-pointer"
+              >
+                <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerPhoneCenterAction('baixar-png')}
+                className="inline-flex items-center gap-1 px-2.5 h-8 rounded-xl text-[10.5px] font-bold text-cyan-300 bg-cyan-950/40 border border-cyan-500/25 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-cyan-400" /> PNG
+              </button>
+            </div>
+          )}
 
-                {/* 4. Conferir Estoque */}
+          {/* Dock flutuante Glassmorphism (6 slots consistentes em todas as abas) */}
+          <nav className="pointer-events-auto w-full max-w-md h-[64px] rounded-2xl bg-slate-900/90 backdrop-blur-2xl border border-white/10 shadow-2xl shadow-black/75 px-1 flex items-center justify-around gap-0.5">
+            {([
+              { id: 'minha-area', label: 'Início', icon: Home },
+              { id: 'vendas', label: 'Vendas', icon: DollarSign },
+              { id: 'orders', label: 'OS', icon: Wrench },
+              { id: 'aparelhos', label: 'Estoque', icon: Package },
+              { id: 'taxas-maquininha', label: 'Taxas', icon: Percent },
+            ] as const).map((item) => {
+              const Icon = item.icon;
+              const isActive = currentTab === item.id && !isOpen;
+              return (
                 <button
+                  key={item.id}
                   type="button"
-                  onClick={() => triggerPhoneCenterAction('conferir-estoque')}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-400 hover:text-blue-400 hover:bg-white/10 transition-colors cursor-pointer select-none"
+                  onClick={() => {
+                    setIsOpen(false);
+                    onTabChange(item.id);
+                  }}
+                  className={cn(
+                    'flex flex-col items-center justify-center gap-0.5 flex-1 min-w-0 h-12 min-h-[44px] rounded-xl transition-all active:scale-95 cursor-pointer select-none',
+                    isActive
+                      ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/35 border border-blue-400/40 font-extrabold'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/60 font-semibold'
+                  )}
                 >
-                  <CheckSquare className="w-4 h-4 text-blue-400" />
-                  <span className="truncate">Conferir</span>
+                  <Icon className="w-[17px] h-[17px]" />
+                  <span className="text-[9.5px] tracking-tight whitespace-nowrap truncate max-w-full px-0.5">
+                    {item.label}
+                  </span>
                 </button>
+              );
+            })}
 
-                {/* 5. Minha Área */}
-                {botaoMinhaArea}
-              </div>
-            ) : currentTab === 'vendas' ? (
-              /* 2. SE ESTIVER NA ABA DE VENDAS */
-              <div className="grid grid-cols-5 gap-1 w-full overflow-hidden items-center">
-                {/* 1. Menu Geral */}
-                <button
-                  type="button"
-                  onClick={openDrawer}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer select-none"
-                >
-                  <Menu className="w-4 h-4" />
-                  <span className="truncate">Menu</span>
-                </button>
-
-                {/* 2. Importar Pedido c/ IA */}
-                <button
-                  type="button"
-                  onClick={() => triggerPhoneCenterAction('importar-pedido')}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold text-cyan-300 hover:text-cyan-200 bg-cyan-950/40 border border-cyan-500/30 transition-all active:scale-95 cursor-pointer select-none"
-                  title="Importar Pedido do WhatsApp c/ IA"
-                >
-                  <Sparkles className="w-4 h-4 text-cyan-400 animate-pulse" />
-                  <span className="truncate">Importar</span>
-                </button>
-
-                {/* 3. + Nova Venda (Central FAB) */}
-                <button
-                  type="button"
-                  onClick={() => triggerPhoneCenterAction('nova-venda')}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/30 transition-all active:scale-95 cursor-pointer select-none"
-                >
-                  <Plus className="w-5 h-5 stroke-[2.5]" />
-                  <span className="truncate">+ Venda</span>
-                </button>
-
-                {/* 4. Vincular Já Vendido */}
-                <button
-                  type="button"
-                  onClick={() => triggerPhoneCenterAction('vincular-vendido')}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-400 hover:text-blue-400 hover:bg-white/10 transition-colors cursor-pointer select-none"
-                  title="Vincular Aparelho Já Vendido"
-                >
-                  <Repeat className="w-4 h-4 text-blue-400" />
-                  <span className="truncate">Vincular</span>
-                </button>
-
-                {/* 5. Minha Área */}
-                {botaoMinhaArea}
-              </div>
-            ) : currentTab === 'taxas-maquininha' ? (
-              /* 3. SE ESTIVER NA ABA DE TAXAS DE MAQUININHA */
-              <div className="grid grid-cols-5 gap-1 w-full overflow-hidden items-center">
-                {/* 1. Menu Geral */}
-                <button
-                  type="button"
-                  onClick={openDrawer}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer select-none"
-                >
-                  <Menu className="w-4 h-4" />
-                  <span className="truncate">Menu</span>
-                </button>
-
-                {/* 2. Alternar Modo Cliente / Lojista */}
-                <button
-                  type="button"
-                  onClick={() => triggerPhoneCenterAction('toggle-modo')}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold text-amber-300 hover:text-amber-200 bg-amber-950/40 border border-amber-500/30 transition-all active:scale-95 cursor-pointer select-none"
-                  title="Alternar Modo Cliente / Lojista"
-                >
-                  <Eye className="w-4 h-4 text-amber-400" />
-                  <span className="truncate">Margens</span>
-                </button>
-
-                {/* 3. Copiar WhatsApp (Central FAB) */}
-                <button
-                  type="button"
-                  onClick={() => triggerPhoneCenterAction('copiar-whatsapp')}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/30 transition-all active:scale-95 cursor-pointer select-none"
-                  title="Copiar Simulação Formatada para WhatsApp"
-                >
-                  <MessageCircle className="w-5 h-5 stroke-[2.2]" />
-                  <span className="truncate">WhatsApp</span>
-                </button>
-
-                {/* 4. Baixar Imagem PNG */}
-                <button
-                  type="button"
-                  onClick={() => triggerPhoneCenterAction('baixar-png')}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold text-cyan-300 hover:text-cyan-200 bg-cyan-950/40 border border-cyan-500/30 transition-all active:scale-95 cursor-pointer select-none"
-                  title="Baixar Tabela de Parcelamento em Imagem PNG"
-                >
-                  <Download className="w-4 h-4 text-cyan-400" />
-                  <span className="truncate">Baixar PNG</span>
-                </button>
-
-                {/* 5. Minha Área */}
-                {botaoMinhaArea}
-              </div>
-            ) : (
-              /* 4. DEMAIS ABAS: DOCK PADRÃO */
-              <div className="grid grid-cols-5 gap-1 w-full overflow-hidden">
-                <button
-                  type="button"
-                  onClick={openDrawer}
-                  className="h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer select-none"
-                >
-                  <Menu className="w-4 h-4" />
-                  <span className="truncate">Menu</span>
-                </button>
-
-                {dockSlots.map((tab) => {
-                  const isActive = currentTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => onTabChange(tab.id)}
-                      className={cn(
-                        "h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold transition-all cursor-pointer select-none",
-                        isActive
-                          ? "bg-blue-600 text-white shadow-md shadow-blue-900/40 font-bold"
-                          : "text-slate-400 hover:text-white hover:bg-white/10"
-                      )}
-                    >
-                      {tab.icon}
-                      <span className="truncate">{tab.shortLabel || tab.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+            <button
+              type="button"
+              onClick={openDrawer}
+              className={cn(
+                'flex flex-col items-center justify-center gap-0.5 flex-1 min-w-0 h-12 min-h-[44px] rounded-xl transition-all active:scale-95 cursor-pointer select-none',
+                isOpen
+                  ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/35 border border-blue-400/40 font-extrabold'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60 font-semibold'
+              )}
+              aria-label="Abrir mais módulos"
+            >
+              <Menu className="w-[17px] h-[17px]" />
+              <span className="text-[9.5px] tracking-tight">Mais</span>
+            </button>
+          </nav>
         </div>
       )}
 
-      {/* Menu Lateral (Drawer) */}
+      {/* Bottom Sheet "Mais" (Mobile) */}
       {isOpen && (
-        <div className="fixed inset-0 z-[1000] flex justify-start">
-          <div 
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-300"
+        <div className="fixed inset-0 z-[1000] flex items-end justify-center md:justify-start">
+          <div
+            className="fixed inset-0 bg-slate-950/75 backdrop-blur-md transition-opacity animate-in fade-in duration-200"
             onClick={() => setIsOpen(false)}
           />
 
-          <div className="nav-surface relative w-[86%] max-w-[340px] h-full shadow-2xl flex flex-col animate-in slide-in-from-left duration-300 border-r border-slate-800 bg-slate-950 text-white">
-            
-            <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-              <div>
-                <h2 className="font-bold text-base text-white">Menu Completo</h2>
-                <p className="text-[11px] text-slate-400">Navegação e Ferramentas</p>
+          <div className="nav-surface relative w-full md:w-[86%] md:max-w-[340px] max-h-[85dvh] md:max-h-none md:h-full rounded-t-3xl md:rounded-t-none shadow-2xl flex flex-col animate-in slide-in-from-bottom md:slide-in-from-left duration-300 border-t md:border-t-0 md:border-r border-white/15 bg-slate-900/95 backdrop-blur-2xl text-white overflow-hidden">
+            {/* Reflexo de vidro + drag handle mobile */}
+            <div className="md:hidden absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-white/50 to-transparent opacity-50 pointer-events-none" />
+            <div className="md:hidden flex justify-center pt-3 pb-1">
+              <div className="w-10 h-1 rounded-full bg-slate-600/80" />
+            </div>
+
+            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center text-white font-black text-xs shadow-md shadow-blue-600/30 shrink-0">
+                  PC
+                </div>
+                <div>
+                  <h2 className="font-extrabold text-base text-white leading-tight">Todos os Módulos</h2>
+                  <p className="text-[11px] text-slate-400">Navegação e Ferramentas</p>
+                </div>
               </div>
-              <button 
+              <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="p-2 hover:bg-white/10 rounded-full transition-colors text-slate-400 hover:text-white cursor-pointer"
+                className="w-9 h-9 bg-slate-800/80 hover:bg-slate-700 border border-white/10 rounded-xl transition-colors text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
+                aria-label="Fechar menu"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto py-2 px-2 pb-4 scrollbar-soft">
+            <div className="flex-1 overflow-y-auto py-3 px-3 pb-4 scrollbar-soft">
               {gruposDoMenu.map((grupo) => (
-                <div key={grupo.id} className={isModoLite ? "mb-0.5" : "mb-3"}>
+                <div key={grupo.id} className={isModoLite ? "mb-1.5" : "mb-3.5"}>
                   {!isModoLite && (
-                    <p className="px-3.5 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 select-none">{grupo.rotulo}</p>
+                    <p className="px-1.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 select-none">
+                      {grupo.rotulo}
+                    </p>
                   )}
-                  <div className="space-y-0.5">
-              {grupo.abas.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    onTabChange(tab.id);
-                    setIsOpen(false);
-                  }}
-                  className={cn(
-                    "w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-left transition-all cursor-pointer",
-                    currentTab === tab.id
-                      ? "bg-cyan-600 text-white font-bold shadow-md shadow-cyan-900/30"
-                      : "text-slate-400 hover:bg-white/5 hover:text-white"
-                  )}
-                >
-                  <span className={cn(
-                    currentTab === tab.id ? "text-white" : "text-slate-400"
-                  )}>
-                    {tab.icon}
-                  </span>
-                  <span className="flex-1 text-sm">{tab.label}</span>
-                  {currentTab === tab.id && <ChevronRight className="w-4 h-4 opacity-70" />}
-                </button>
-              ))}
+                  <div className="grid grid-cols-2 md:grid-cols-1 gap-2 md:gap-0.5">
+                    {grupo.abas.map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          onTabChange(tab.id);
+                          setIsOpen(false);
+                        }}
+                        className={cn(
+                          "w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl md:rounded-xl text-left transition-all cursor-pointer border",
+                          currentTab === tab.id
+                            ? "bg-blue-600 text-white font-bold shadow-md shadow-blue-900/35 border-blue-400/40"
+                            : "bg-slate-800/50 md:bg-transparent border-white/10 md:border-transparent text-slate-200 md:text-slate-400 hover:bg-slate-800/90 hover:text-white"
+                        )}
+                      >
+                        <span className={cn("shrink-0", currentTab === tab.id ? "text-white" : "text-blue-400")}>
+                          {tab.icon}
+                        </span>
+                        <span className="flex-1 text-xs md:text-sm font-bold md:font-medium leading-tight truncate">
+                          {tab.shortLabel || tab.label}
+                        </span>
+                        {currentTab === tab.id && <ChevronRight className="hidden md:block w-4 h-4 opacity-70" />}
+                      </button>
+                    ))}
                   </div>
                 </div>
               ))}
@@ -545,7 +510,7 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
                 onClick={toggleModoLite}
                 className={cn(
                   "mt-2 w-full flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-left text-xs font-bold border transition-colors cursor-pointer",
-                  isModoLite ? "bg-cyan-950/40 border-cyan-500/30 text-cyan-300" : "bg-slate-900 border-slate-800 text-slate-300"
+                  isModoLite ? "bg-cyan-950/40 border-cyan-500/30 text-cyan-300" : "bg-slate-900 border-white/10 text-slate-300"
                 )}
               >
                 {isModoLite ? <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" /> : <SlidersHorizontal className="w-4 h-4 text-slate-400 shrink-0" />}
