@@ -6,7 +6,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { useStoreConfig } from '@/hooks/useStoreConfig';
 import { supabase } from '@/lib/supabaseClient';
 import { Button } from '@/components/ui/button';
-import { AlertCircle, Smartphone, Eye, EyeOff, UserCheck, KeyRound, CheckCircle2, ArrowLeft } from 'lucide-react';
+import Link from 'next/link';
+import { AlertCircle, Bike, Smartphone, Eye, EyeOff, UserCheck, KeyRound, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import RodapeInstitucional from '@/components/RodapeInstitucional';
 
@@ -452,6 +453,13 @@ export default function LoginPage() {
                     <UserCheck className="w-4 h-4 text-indigo-400" />
                     Fui registrado por outro: Primeiro acesso (Criar Senha)
                   </button>
+                  <Link
+                    href="/motoboy/login"
+                    className="w-full mt-2 py-2.5 px-4 rounded-full bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-200 text-xs font-bold transition-all flex items-center justify-center gap-2"
+                  >
+                    <Bike className="w-4 h-4 text-cyan-400" />
+                    Sou motoboy — Acessar minhas entregas
+                  </Link>
                 </div>
 
                 <div className="flex flex-col items-center gap-3 pt-4 mt-4 border-t border-white/10 relative self-stretch w-full">

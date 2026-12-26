@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bike, Loader2, LogOut, MapPin, ChevronRight } from 'lucide-react';
+import { Bike, Loader2, LogOut, MapPin, ChevronRight, Store } from 'lucide-react';
 
 const ROTULO_STATUS: Record<string, { label: string; cls: string }> = {
   aguardando_retirada: { label: 'Aguardando', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
@@ -23,6 +23,7 @@ export default function MotoboyPainelPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [dados, setDados] = useState<any>(null);
+  const [lojaFiltro, setLojaFiltro] = useState<string>('todas');
 
   const carregar = useCallback(async () => {
     try {
@@ -47,6 +48,26 @@ export default function MotoboyPainelPage() {
     router.replace('/motoboy/login');
   };
 
+  const entregasFiltradas = useMemo(() => {
+    const todas: any[] = dados?.entregas || [];
+    if (lojaFiltro === 'todas') return todas;
+    return todas.filter((e) => e.loja_id === lojaFiltro);
+  }, [dados, lojaFiltro]);
+
+  const resumoFiltrado = useMemo(() => {
+    let aReceber = 0;
+    let recebido = 0;
+    let total = 0;
+    for (const e of entregasFiltradas) {
+      if (e.status === 'cancelada') continue;
+      total += 1;
+      const v = Number(e.valor_corrida) || 0;
+      if (e.status_pagamento_corrida === 'pago') recebido += v;
+      else aReceber += v;
+    }
+    return { total, aReceber, recebido };
+  }, [entregasFiltradas]);
+
   if (loading || !dados) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-300">
@@ -55,7 +76,7 @@ export default function MotoboyPainelPage() {
     );
   }
 
-  const { motoboy, loja, resumo, entregas } = dados;
+  const { motoboy, lojas = [] } = dados;
 
   return (
     <div
@@ -73,7 +94,9 @@ export default function MotoboyPainelPage() {
               <Bike className="w-5 h-5 text-white" />
             </div>
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase text-cyan-400 truncate">{loja?.nome || 'Phone Center'}</p>
+              <p className="text-[10px] font-bold uppercase text-cyan-400 truncate">
+                {lojas.length > 1 ? `${lojas.length} lojas vinculadas` : lojas[0]?.nome || 'Phone Center'}
+              </p>
               <h1 className="text-base font-extrabold text-white truncate">{motoboy?.nome}</h1>
             </div>
           </div>
@@ -86,26 +109,57 @@ export default function MotoboyPainelPage() {
           </button>
         </div>
 
+        {/* Filtro por loja quando o motoboy atende mais de 1 loja */}
+        {lojas.length > 1 && (
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <button
+              type="button"
+              onClick={() => setLojaFiltro('todas')}
+              className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                lojaFiltro === 'todas'
+                  ? 'bg-blue-600 text-white border-blue-400/50'
+                  : 'bg-slate-900/70 text-slate-400 border-white/10'
+              }`}
+            >
+              Todas ({dados.entregas.length})
+            </button>
+            {lojas.map((l: { id: string; nome: string }) => (
+              <button
+                key={l.id}
+                type="button"
+                onClick={() => setLojaFiltro(l.id)}
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  lojaFiltro === l.id
+                    ? 'bg-blue-600 text-white border-blue-400/50'
+                    : 'bg-slate-900/70 text-slate-400 border-white/10'
+                }`}
+              >
+                {l.nome}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-2xl bg-slate-900/70 border border-white/10 p-3">
             <p className="text-[10px] font-bold uppercase text-slate-400">Entregas</p>
-            <p className="text-xl font-black text-white mt-0.5">{resumo.total}</p>
+            <p className="text-xl font-black text-white mt-0.5">{resumoFiltrado.total}</p>
           </div>
           <div className="rounded-2xl bg-amber-500/10 border border-amber-500/25 p-3">
             <p className="text-[10px] font-bold uppercase text-amber-300">A receber</p>
-            <p className="text-xs sm:text-sm font-black text-amber-300 mt-1 tabular-nums">{fmtBRL(resumo.aReceber)}</p>
+            <p className="text-xs sm:text-sm font-black text-amber-300 mt-1 tabular-nums">{fmtBRL(resumoFiltrado.aReceber)}</p>
           </div>
           <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/25 p-3">
             <p className="text-[10px] font-bold uppercase text-emerald-300">Recebido</p>
-            <p className="text-xs sm:text-sm font-black text-emerald-300 mt-1 tabular-nums">{fmtBRL(resumo.recebido)}</p>
+            <p className="text-xs sm:text-sm font-black text-emerald-300 mt-1 tabular-nums">{fmtBRL(resumoFiltrado.recebido)}</p>
           </div>
         </div>
 
         <div className="space-y-2.5">
-          {entregas.length === 0 ? (
+          {entregasFiltradas.length === 0 ? (
             <p className="text-center text-sm text-slate-400 py-10">Nenhuma entrega vinculada ainda.</p>
           ) : (
-            entregas.map((e: any) => {
+            entregasFiltradas.map((e: any) => {
               const badge = ROTULO_STATUS[e.status] || ROTULO_STATUS.aguardando_retirada;
               return (
                 <Link
@@ -121,6 +175,9 @@ export default function MotoboyPainelPage() {
                       {fmtBRL(e.valor_corrida)}
                     </span>
                   </div>
+                  <p className="text-[10.5px] font-semibold text-cyan-400 inline-flex items-center gap-1">
+                    <Store className="w-3 h-3 shrink-0" /> {e.loja_nome}
+                  </p>
                   <p className="text-[11px] text-slate-400 flex items-center gap-1 truncate">
                     <MapPin className="w-3 h-3 shrink-0" /> {e.endereco_entrega}
                   </p>
