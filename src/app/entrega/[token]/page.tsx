@@ -1,8 +1,10 @@
 'use client';
 
 import React, { use, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { toast } from 'sonner';
 import {
+  ArrowLeft,
   Bike,
   Camera,
   CheckCircle2,
@@ -12,7 +14,10 @@ import {
   MapPin,
   MessageCircle,
   Navigation,
+  RefreshCw,
   Repeat,
+  Save,
+  Smartphone,
   Store,
 } from 'lucide-react';
 import { reduzirImagemParaEnvio } from '@/lib/imagens/reduzirImagem';
@@ -20,15 +25,27 @@ import { reduzirImagemParaEnvio } from '@/lib/imagens/reduzirImagem';
 const ROTULO_STATUS: Record<string, { label: string; cls: string }> = {
   aguardando_retirada: { label: 'Aguardando retirada', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
   retirado_fornecedor: { label: 'Retirado no fornecedor', cls: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' },
-  em_rota: { label: 'Em rota', cls: 'bg-blue-500/15 text-blue-300 border-blue-500/30' },
+  em_rota: { label: 'Em rota de entrega', cls: 'bg-blue-500/20 text-blue-200 border-blue-400/50' },
   entregue: { label: 'Entregue', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
   cancelada: { label: 'Cancelada', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
 };
+
+type FotoEntrega = { tipo: string; caminho: string; em: string; url?: string | null };
 
 function fmtBRL(v: unknown): string {
   const n = Number(v) || 0;
   const [i, d] = n.toFixed(2).split('.');
   return `R$ ${i.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${d}`;
+}
+
+function fmtHora(iso?: string | null): string {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+  return new Intl.DateTimeFormat('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(dt);
 }
 
 function mapsUrl(endereco: string): string {
@@ -54,6 +71,29 @@ async function comprimirFoto(file: File): Promise<File> {
   }
 }
 
+function GaleriaFotos({ fotos }: { fotos: FotoEntrega[] }) {
+  if (fotos.length === 0) return null;
+  return (
+    <div className="grid grid-cols-3 gap-2 pt-1">
+      {fotos.map((f, i) => (
+        <div
+          key={`${f.caminho}-${i}`}
+          className="aspect-square rounded-xl overflow-hidden bg-slate-950/70 border border-white/10 flex items-center justify-center"
+        >
+          {f.url ? (
+            <a href={f.url} target="_blank" rel="noopener noreferrer" className="w-full h-full block">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={f.url} alt={`Foto ${f.tipo}`} className="w-full h-full object-cover" />
+            </a>
+          ) : (
+            <span className="text-[10px] text-slate-400 text-center px-1">Foto salva</span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function EntregaMotoboyPage({
   params,
 }: {
@@ -72,6 +112,12 @@ export default function EntregaMotoboyPage({
   const [upImei, setUpImei] = useState('');
   const [upBateria, setUpBateria] = useState('');
   const [upEstado, setUpEstado] = useState('');
+
+  const mesclarFotos = (antigas: FotoEntrega[] = [], novas: FotoEntrega[] = []): FotoEntrega[] => {
+    const mapaUrl = new Map<string, string>();
+    for (const f of antigas) if (f.caminho && f.url) mapaUrl.set(f.caminho, f.url);
+    return novas.map((f) => ({ ...f, url: f.url || mapaUrl.get(f.caminho) || null }));
+  };
 
   const carregar = useCallback(async () => {
     try {
@@ -111,10 +157,14 @@ export default function EntregaMotoboyPage({
       });
       const json = await res.json();
       if (!res.ok || !json?.ok) throw new Error(json?.error || 'Erro ao salvar.');
-      setEntrega((prev: any) => ({ ...prev, ...json.entrega }));
+      setEntrega((prev: any) => ({
+        ...prev,
+        ...json.entrega,
+        fotos: mesclarFotos(prev?.fotos, json.entrega?.fotos || prev?.fotos),
+      }));
       toast.success(msgOk);
       if (json?.avisoCliente?.enviado) {
-        toast.success('Cliente avisado no WhatsApp que saiu para entrega!');
+        toast.success('Cliente avisado no WhatsApp que você está em rota de entrega!');
       }
     } catch (e: any) {
       toast.error(e?.message || 'Falha na ação.');
@@ -125,6 +175,7 @@ export default function EntregaMotoboyPage({
 
   const subirFoto = async (tipo: 'retirada' | 'upgrade' | 'comprovante', arquivo: File | undefined) => {
     if (!arquivo) return;
+    const previewLocal = URL.createObjectURL(arquivo);
     setOcupado(true);
     try {
       const form = new FormData();
@@ -136,9 +187,20 @@ export default function EntregaMotoboyPage({
       });
       const json = await res.json();
       if (!res.ok || !json?.ok) throw new Error(json?.error || 'Erro ao enviar foto.');
-      setEntrega((prev: any) => ({ ...prev, ...json.entrega }));
+      setEntrega((prev: any) => {
+        const novas: FotoEntrega[] = (json.entrega?.fotos || []).map((f: FotoEntrega) => ({
+          ...f,
+          url: f.url || (f.caminho === json.foto?.caminho ? previewLocal : null),
+        }));
+        return {
+          ...prev,
+          ...json.entrega,
+          fotos: mesclarFotos(prev?.fotos, novas),
+        };
+      });
       toast.success('Foto enviada!');
     } catch (e: any) {
+      URL.revokeObjectURL(previewLocal);
       toast.error(e?.message || 'Falha no envio da foto.');
     } finally {
       setOcupado(false);
@@ -156,18 +218,28 @@ export default function EntregaMotoboyPage({
   if (erro || !entrega) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-950 text-white p-6">
-        <div className="max-w-sm w-full rounded-3xl bg-slate-900/80 border border-white/10 p-6 text-center space-y-2">
+        <div className="max-w-sm w-full rounded-3xl bg-slate-900/80 border border-white/10 p-6 text-center space-y-3">
           <p className="text-lg font-extrabold">Link inválido</p>
           <p className="text-xs text-slate-400">{erro || 'Esta entrega não foi encontrada.'}</p>
+          <Link
+            href="/motoboy/painel"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 text-xs font-bold text-white"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Ir para minhas rotas
+          </Link>
         </div>
       </div>
     );
   }
 
   const badge = ROTULO_STATUS[entrega.status] || ROTULO_STATUS.aguardando_retirada;
-  const fotos: Array<{ tipo: string; caminho: string; em: string }> = Array.isArray(entrega.fotos) ? entrega.fotos : [];
+  const fotos: FotoEntrega[] = Array.isArray(entrega.fotos) ? entrega.fotos : [];
+  const fotosRetirada = fotos.filter((f) => f.tipo === 'retirada');
+  const fotosUpgrade = fotos.filter((f) => f.tipo === 'upgrade');
+  const fotosComprovante = fotos.filter((f) => f.tipo === 'comprovante');
   const eventos: Array<{ acao: string; autor: string; em: string }> = Array.isArray(entrega.eventos) ? entrega.eventos : [];
   const numeroVenda = String(entrega.venda_id || '').slice(-4);
+  const emRota = entrega.status === 'em_rota';
 
   return (
     <div
@@ -178,7 +250,25 @@ export default function EntregaMotoboyPage({
           'radial-gradient(at 0% 0%, rgba(51,65,85,0.45) 0px, transparent 50%), radial-gradient(at 100% 0%, rgba(30,27,75,0.7) 0px, transparent 50%)',
       }}
     >
-      <div className="max-w-md mx-auto space-y-4">
+      <div className="max-w-md mx-auto space-y-3.5">
+        {/* Navegação topo: Voltar + Atualizar */}
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            href="/motoboy/painel"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/75 border border-white/10 text-xs font-bold text-slate-200 hover:text-white"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Minhas rotas
+          </Link>
+          <button
+            type="button"
+            onClick={() => void carregar()}
+            aria-label="Atualizar entrega"
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-900/75 border border-white/10 text-xs font-bold text-slate-300 hover:text-white cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Atualizar
+          </button>
+        </div>
+
         {/* Header */}
         <div className="rounded-3xl bg-slate-900/75 backdrop-blur-xl border border-white/10 p-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -191,12 +281,33 @@ export default function EntregaMotoboyPage({
             </div>
           </div>
           <div className="text-right shrink-0">
-            <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border ${badge.cls}`}>
+            <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${badge.cls}`}>
+              {emRota && <span className="w-1.5 h-1.5 rounded-full bg-blue-300 animate-pulse" />}
               {badge.label}
             </span>
             <p className="text-sm font-black text-emerald-400 mt-0.5">{fmtBRL(entrega.valor_corrida)}</p>
           </div>
         </div>
+
+        {/* BANNER EM ROTA DE ENTREGA */}
+        {emRota && (
+          <div className="rounded-3xl bg-gradient-to-r from-blue-600/30 to-cyan-600/20 border border-blue-400/50 p-4 space-y-2 shadow-lg shadow-blue-900/30">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-blue-300 animate-pulse shrink-0" />
+              <p className="text-xs font-extrabold uppercase tracking-wider text-blue-100">
+                Em rota de entrega
+              </p>
+              {entrega.em_rota_em && (
+                <span className="ml-auto text-[10px] font-semibold text-blue-200/80">
+                  Saída às {fmtHora(entrega.em_rota_em)}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-blue-100/90">
+              Siga para o endereço do cliente abaixo e finalize assim que entregar o aparelho.
+            </p>
+          </div>
+        )}
 
         {/* PARADA 1: FORNECEDOR */}
         {entrega.origem_aparelho === 'fornecedor' && (
@@ -248,7 +359,7 @@ export default function EntregaMotoboyPage({
               />
               <label className="flex items-center justify-center gap-1.5 h-10 rounded-xl bg-slate-950/70 border border-dashed border-amber-400/50 text-xs font-bold text-amber-200 cursor-pointer">
                 <Camera className="w-4 h-4" />
-                {fotos.some((f) => f.tipo === 'retirada') ? 'Adicionar outra foto da retirada' : 'Foto do aparelho/etiqueta'}
+                {fotosRetirada.length > 0 ? `Adicionar outra foto (${fotosRetirada.length})` : 'Foto do aparelho retirado'}
                 <input
                   type="file"
                   accept="image/*"
@@ -257,7 +368,8 @@ export default function EntregaMotoboyPage({
                   onChange={(e) => void subirFoto('retirada', e.target.files?.[0])}
                 />
               </label>
-              {entrega.status === 'aguardando_retirada' && (
+              <GaleriaFotos fotos={fotosRetirada} />
+              {entrega.status === 'aguardando_retirada' ? (
                 <button
                   type="button"
                   disabled={ocupado}
@@ -266,34 +378,75 @@ export default function EntregaMotoboyPage({
                 >
                   Confirmar retirada no fornecedor
                 </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={ocupado}
+                  onClick={() => void executar({ acao: 'atualizar_imei_retirada', imei: imeiRetirada }, 'IMEI atualizado!')}
+                  className="w-full h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 hover:bg-amber-500/30 disabled:opacity-50 text-amber-200 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" /> Salvar IMEI
+                </button>
               )}
             </div>
           </div>
         )}
 
-        {/* APARELHO DO ESTOQUE */}
+        {/* APARELHO DO ESTOQUE (agora também permite foto e confirmar IMEI!) */}
         {entrega.origem_aparelho === 'estoque' && (
-          <div className="rounded-3xl bg-cyan-500/10 border border-cyan-500/30 p-4 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase text-cyan-300">Aparelho do estoque</p>
-              <p className="text-sm font-bold text-white truncate">{entrega.aparelho_descricao}</p>
+          <div className="rounded-3xl bg-cyan-500/10 border border-cyan-500/30 p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase text-cyan-300 flex items-center gap-1">
+                  <Smartphone className="w-3.5 h-3.5" /> Aparelho do estoque
+                </p>
+                <p className="text-sm font-bold text-white truncate">{entrega.aparelho_descricao}</p>
+              </div>
               {entrega.imei_venda_confirmado && (
-                <p className="text-xs font-mono text-cyan-200 mt-0.5">IMEI: {entrega.imei_venda_confirmado}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(entrega.imei_venda_confirmado).catch(() => {});
+                    toast.success('IMEI copiado!');
+                  }}
+                  className="p-2.5 rounded-xl bg-cyan-500/20 text-cyan-200 cursor-pointer shrink-0"
+                  aria-label="Copiar IMEI"
+                >
+                  <Copy className="w-4 h-4" />
+                </button>
               )}
             </div>
-            {entrega.imei_venda_confirmado && (
+
+            <div className="flex gap-2">
+              <input
+                value={imeiRetirada}
+                onChange={(e) => setImeiRetirada(e.target.value)}
+                placeholder="IMEI do aparelho retirado"
+                inputMode="numeric"
+                className="flex-1 h-10 px-3 rounded-xl bg-slate-950/70 border border-cyan-500/30 text-xs font-mono text-white"
+              />
               <button
                 type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(entrega.imei_venda_confirmado).catch(() => {});
-                  toast.success('IMEI copiado!');
-                }}
-                className="p-2.5 rounded-xl bg-cyan-500/20 text-cyan-200 cursor-pointer shrink-0"
-                aria-label="Copiar IMEI"
+                disabled={ocupado}
+                onClick={() => void executar({ acao: 'atualizar_imei_retirada', imei: imeiRetirada }, 'IMEI salvo!')}
+                className="px-3 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-xs font-bold text-cyan-200 cursor-pointer shrink-0"
               >
-                <Copy className="w-4 h-4" />
+                Salvar
               </button>
-            )}
+            </div>
+
+            <label className="flex items-center justify-center gap-1.5 h-10 rounded-xl bg-slate-950/70 border border-dashed border-cyan-400/45 text-xs font-bold text-cyan-200 cursor-pointer">
+              <Camera className="w-4 h-4" />
+              {fotosRetirada.length > 0 ? `Adicionar outra foto (${fotosRetirada.length})` : 'Foto do telefone retirado'}
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => void subirFoto('retirada', e.target.files?.[0])}
+              />
+            </label>
+            <GaleriaFotos fotos={fotosRetirada} />
           </div>
         )}
 
@@ -352,7 +505,8 @@ export default function EntregaMotoboyPage({
             <input value={upImei} onChange={(e) => setUpImei(e.target.value)} placeholder="IMEI do aparelho de troca" inputMode="numeric" className="w-full h-10 px-3 rounded-xl bg-slate-950/70 border border-white/10 text-xs font-mono text-white" />
             <input value={upEstado} onChange={(e) => setUpEstado(e.target.value)} placeholder="Estado físico / observações" className="w-full h-10 px-3 rounded-xl bg-slate-950/70 border border-white/10 text-xs text-white" />
             <label className="flex items-center justify-center gap-1.5 h-10 rounded-xl bg-slate-950/70 border border-dashed border-violet-400/50 text-xs font-bold text-violet-200 cursor-pointer">
-              <Camera className="w-4 h-4" /> Adicionar foto do upgrade
+              <Camera className="w-4 h-4" />
+              {fotosUpgrade.length > 0 ? `Adicionar outra foto do upgrade (${fotosUpgrade.length})` : 'Adicionar foto do upgrade'}
               <input
                 type="file"
                 accept="image/*"
@@ -361,6 +515,7 @@ export default function EntregaMotoboyPage({
                 onChange={(e) => void subirFoto('upgrade', e.target.files?.[0])}
               />
             </label>
+            <GaleriaFotos fotos={fotosUpgrade} />
             <button
               type="button"
               disabled={ocupado}
@@ -380,18 +535,19 @@ export default function EntregaMotoboyPage({
         {/* BOTÕES DE PROGRESSO */}
         {entrega.status !== 'entregue' && entrega.status !== 'cancelada' && (
           <div className="space-y-2.5">
-            {entrega.status !== 'em_rota' && (
+            {!emRota && (
               <button
                 type="button"
                 disabled={ocupado}
-                onClick={() => void executar({ acao: 'iniciar_rota' }, 'Status: Em rota!')}
-                className="w-full h-12 rounded-2xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-sm font-extrabold text-white shadow-lg shadow-blue-600/30 cursor-pointer"
+                onClick={() => void executar({ acao: 'iniciar_rota' }, 'Você está em rota de entrega!')}
+                className="w-full h-12 rounded-2xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-sm font-extrabold text-white shadow-lg shadow-blue-600/30 inline-flex items-center justify-center gap-2 cursor-pointer"
               >
-                Iniciar entrega (Em rota + avisar cliente)
+                <Navigation className="w-4 h-4" /> Iniciar rota de entrega (+ avisar cliente)
               </button>
             )}
             <label className="flex items-center justify-center gap-1.5 h-10 rounded-xl bg-slate-900/70 border border-dashed border-emerald-400/40 text-xs font-bold text-emerald-300 cursor-pointer">
-              <Camera className="w-4 h-4" /> Foto do comprovante / termo (opcional)
+              <Camera className="w-4 h-4" />
+              {fotosComprovante.length > 0 ? `Adicionar outro comprovante (${fotosComprovante.length})` : 'Foto do comprovante / termo (opcional)'}
               <input
                 type="file"
                 accept="image/*"
@@ -400,6 +556,7 @@ export default function EntregaMotoboyPage({
                 onChange={(e) => void subirFoto('comprovante', e.target.files?.[0])}
               />
             </label>
+            <GaleriaFotos fotos={fotosComprovante} />
             <button
               type="button"
               disabled={ocupado}

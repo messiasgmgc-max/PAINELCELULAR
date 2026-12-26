@@ -60,7 +60,7 @@ export async function GET() {
     supabaseAdmin
       .from('entregas_motoboy')
       .select(
-        'id, token, loja_id, venda_id, origem_aparelho, cliente_nome, endereco_entrega, aparelho_descricao, valor_corrida, status_pagamento_corrida, status, tem_upgrade, created_at, entregue_em',
+        'id, token, loja_id, venda_id, origem_aparelho, fornecedor_nome, cliente_nome, endereco_entrega, aparelho_descricao, valor_corrida, status_pagamento_corrida, status, tem_upgrade, fotos, em_rota_em, created_at, entregue_em',
       )
       .in('motoboy_id', motoboyIds)
       .order('created_at', { ascending: false })

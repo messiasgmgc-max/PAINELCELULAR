@@ -54,9 +54,23 @@ export async function GET(
       lojaNome = loja?.nome || 'Phone Center';
     }
 
+    const fotosComUrl = await Promise.all(
+      (Array.isArray(entrega.fotos) ? entrega.fotos : []).map(async (f: any) => {
+        if (!f?.caminho) return f;
+        try {
+          const { data: signed } = await supabaseAdmin.storage
+            .from('vendas-anexos')
+            .createSignedUrl(f.caminho, 3600);
+          return { ...f, url: signed?.signedUrl || null };
+        } catch {
+          return f;
+        }
+      }),
+    );
+
     return NextResponse.json({
       ok: true,
-      entrega: { ...entrega, motoboy_nome: motoboyNome, loja_nome: lojaNome },
+      entrega: { ...entrega, fotos: fotosComUrl, motoboy_nome: motoboyNome, loja_nome: lojaNome },
     });
   } catch (err: any) {
     return NextResponse.json(
@@ -126,8 +140,12 @@ export async function POST(
         });
       if (errUp) throw errUp;
 
-      const novaFoto = { tipo, caminho, enviado_por: motoboyNome, em: agoraIso };
-      const novasFotos = [...fotosAtuais, novaFoto];
+      const { data: signed } = await supabaseAdmin.storage
+        .from('vendas-anexos')
+        .createSignedUrl(caminho, 3600)
+        .catch(() => ({ data: null }));
+      const novaFoto = { tipo, caminho, enviado_por: motoboyNome, em: agoraIso, url: signed?.signedUrl || null };
+      const novasFotos = [...fotosAtuais, { tipo, caminho, enviado_por: motoboyNome, em: agoraIso }];
       eventosAtuais.push({
         acao: `Foto anexada (${tipo})`,
         autor: motoboyNome,
@@ -142,11 +160,39 @@ export async function POST(
         .single();
       if (errPatch) throw errPatch;
 
-      return NextResponse.json({ ok: true, foto: novaFoto, entrega: atualizada });
+      return NextResponse.json({
+        ok: true,
+        foto: novaFoto,
+        entrega: { ...atualizada, fotos: [...fotosAtuais, novaFoto] },
+      });
     }
 
     const body = await request.json();
     const acao = String(body.acao || '').trim();
+
+    if (acao === 'atualizar_imei_retirada') {
+      const imei = validarImeiBasico(body.imei);
+      if (!imei) {
+        return NextResponse.json({ ok: false, error: 'Informe um IMEI válido (8 a 20 dígitos).' }, { status: 400 });
+      }
+      eventosAtuais.push({
+        acao: `IMEI confirmado na retirada (${imei})`,
+        autor: motoboyNome,
+        em: agoraIso,
+      });
+      const { data, error } = await supabaseAdmin
+        .from('entregas_motoboy')
+        .update({
+          imei_venda_confirmado: imei,
+          eventos: eventosAtuais,
+          updated_at: agoraIso,
+        })
+        .eq('id', entrega.id)
+        .select('*')
+        .single();
+      if (error) throw error;
+      return NextResponse.json({ ok: true, entrega: data });
+    }
 
     if (acao === 'registrar_retirada_fornecedor') {
       const imei = validarImeiBasico(body.imei);
