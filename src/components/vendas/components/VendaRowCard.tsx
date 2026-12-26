@@ -147,11 +147,62 @@ export function VendaRowCard({
   const clienteEncontrado = clientes.find(
     (cl) => (venda.clienteId && cl.id === venda.clienteId) || cl.nome === venda.clienteNome
   );
+  const anexosLista = Array.isArray(venda.anexos)
+    ? (venda.anexos as Array<{ tipo?: unknown; telefone_sugerido?: string | null }>)
+    : [];
+  const marcadorAguardando = anexosLista.find((a) => a?.tipo === 'aguardando_ativacao');
+  const precisaFollowUp =
+    !cancelada && !resumoAnexos.temAssinatura && (isPendente || Boolean(marcadorAguardando));
+
   const telefoneDigitos = String(clienteEncontrado?.telefone || '').replace(/\D/g, '');
   const linkWhatsapp =
     telefoneDigitos.length >= 10
       ? `https://wa.me/${telefoneDigitos.length <= 11 ? `55${telefoneDigitos}` : telefoneDigitos}`
       : null;
+
+  const handleFollowUp = () => {
+    const bruto =
+      telefoneDigitos.length >= 10
+        ? telefoneDigitos
+        : String(marcadorAguardando?.telefone_sugerido || '').replace(/\D/g, '');
+    let digitos = bruto;
+    if (digitos.length < 10) {
+      const informado = window.prompt(
+        'WhatsApp do cliente com DDD para enviar o follow-up:',
+        clienteEncontrado?.telefone || marcadorAguardando?.telefone_sugerido || ''
+      );
+      if (!informado) return;
+      digitos = informado.replace(/\D/g, '');
+    }
+    if (digitos.length < 10) return;
+
+    const numero = digitos.length <= 11 ? `55${digitos}` : digitos;
+    const linkRecibo = `${window.location.origin}/recibo/${venda.id}`;
+    const nomePrimeiro = (venda.clienteNome || '').trim().split(/\s+/)[0];
+    const saudacao =
+      nomePrimeiro && !/^(cliente|consumidor|balc[aã]o|pendente)$/i.test(nomePrimeiro)
+        ? `Olá, ${nomePrimeiro}!`
+        : 'Olá!';
+
+    const mensagem = [
+      `${saudacao} Tudo bem? 😊`,
+      '',
+      `Notamos que os dados da sua notinha / ativação da garantia (pedido #${idCurto}) ainda não foram concluídos.`,
+      '',
+      'É muito importante finalizar esse preenchimento para deixar tudo registrado corretamente no seu nome e CPF. Só assim a sua garantia começa a valer de verdade a partir da data da compra, após a confirmação dos dados.',
+      '',
+      'Você pode concluir rapidinho pelo link abaixo:',
+      linkRecibo,
+      '',
+      'Qualquer dúvida, estamos à disposição! 💙',
+    ].join('\n');
+
+    window.open(
+      `https://wa.me/${numero}?text=${encodeURIComponent(mensagem)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
+  };
 
   const handleCopiarImei = () => {
     if (!apInfo.imei) return;
@@ -357,6 +408,18 @@ export function VendaRowCard({
                   Completar
                 </button>
               )}
+              {precisaFollowUp && (
+                <button
+                  type="button"
+                  onClick={handleFollowUp}
+                  aria-label={`Enviar follow-up da notinha para ${venda.clienteNome} no WhatsApp`}
+                  title="Enviar follow-up no WhatsApp para concluir os dados da notinha e ativar a garantia"
+                  className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-300 bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0 rounded shrink-0 cursor-pointer hover:bg-emerald-500/25 transition-colors"
+                >
+                  <MessageCircle className="w-2.5 h-2.5" />
+                  Follow-up
+                </button>
+              )}
             </div>
             <div className="flex items-center gap-2 text-[11px] text-slate-400 truncate mt-0.5">
               <span className="truncate font-medium text-slate-300">{apInfo.nomeAparelho}</span>
@@ -560,24 +623,40 @@ export function VendaRowCard({
           )}
         </div>
 
-        {isPendente && diagnostico && (
+        {(isPendente && diagnostico || precisaFollowUp) && (
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            <button
-              type="button"
-              onClick={() => onAbrirEdicaoRapida(venda, true)}
-              className="text-[10px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 px-2 py-0.5 rounded-lg border border-amber-500/40 cursor-pointer inline-flex items-center gap-1"
-            >
-              <Edit className="w-3 h-3" />
-              Completar Notinha
-            </button>
-            {diagnostico.motivosObrigatorios.map((motivo) => (
-              <span
-                key={motivo}
-                className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30"
+            {isPendente && diagnostico && (
+              <button
+                type="button"
+                onClick={() => onAbrirEdicaoRapida(venda, true)}
+                className="text-[10px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 px-2 py-0.5 rounded-lg border border-amber-500/40 cursor-pointer inline-flex items-center gap-1"
               >
-                Falta: {motivo}
-              </span>
-            ))}
+                <Edit className="w-3 h-3" />
+                Completar Notinha
+              </button>
+            )}
+            {precisaFollowUp && (
+              <button
+                type="button"
+                onClick={handleFollowUp}
+                aria-label={`Enviar follow-up da notinha para ${venda.clienteNome} no WhatsApp`}
+                title="Enviar follow-up no WhatsApp para concluir os dados da notinha e ativar a garantia"
+                className="text-[10px] font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 px-2 py-0.5 rounded-lg border border-emerald-500/40 cursor-pointer inline-flex items-center gap-1 transition-colors"
+              >
+                <MessageCircle className="w-3 h-3" />
+                Follow-up
+              </button>
+            )}
+            {isPendente &&
+              diagnostico &&
+              diagnostico.motivosObrigatorios.map((motivo) => (
+                <span
+                  key={motivo}
+                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                >
+                  Falta: {motivo}
+                </span>
+              ))}
           </div>
         )}
 
@@ -776,33 +855,51 @@ export function VendaRowCard({
               )}
             </div>
 
-            {isPendente && diagnostico && (
+            {(isPendente && diagnostico || precisaFollowUp) && (
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => onAbrirEdicaoRapida(venda, true)}
-                  className="text-[10px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-600 dark:text-amber-200 px-2 py-0.5 rounded-md border border-amber-500/40 cursor-pointer inline-flex items-center gap-1 transition-colors"
-                  title={`Completar dados faltantes: ${diagnostico.motivosObrigatorios.join(', ')}`}
-                >
-                  <Edit className="w-3 h-3" />
-                  Completar Notinha
-                </button>
-                {diagnostico.motivosObrigatorios.map((motivo) => (
-                  <span
-                    key={motivo}
-                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30"
+                {isPendente && diagnostico && (
+                  <button
+                    type="button"
+                    onClick={() => onAbrirEdicaoRapida(venda, true)}
+                    className="text-[10px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-600 dark:text-amber-200 px-2 py-0.5 rounded-md border border-amber-500/40 cursor-pointer inline-flex items-center gap-1 transition-colors"
+                    title={`Completar dados faltantes: ${diagnostico.motivosObrigatorios.join(', ')}`}
                   >
-                    Falta: {motivo}
-                  </span>
-                ))}
-                {complementaresCliente.map((campo) => (
-                  <span
-                    key={campo}
-                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-medium bg-slate-800 text-slate-400 border border-slate-800"
+                    <Edit className="w-3 h-3" />
+                    Completar Notinha
+                  </button>
+                )}
+                {precisaFollowUp && (
+                  <button
+                    type="button"
+                    onClick={handleFollowUp}
+                    aria-label={`Enviar follow-up da notinha para ${venda.clienteNome} no WhatsApp`}
+                    title="Enviar follow-up no WhatsApp para concluir os dados da notinha e ativar a garantia"
+                    className="text-[10px] font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 px-2 py-0.5 rounded-md border border-emerald-500/40 cursor-pointer inline-flex items-center gap-1 transition-colors"
                   >
-                    Sem {campo}
-                  </span>
-                ))}
+                    <MessageCircle className="w-3 h-3" />
+                    Follow-up
+                  </button>
+                )}
+                {isPendente &&
+                  diagnostico &&
+                  diagnostico.motivosObrigatorios.map((motivo) => (
+                    <span
+                      key={motivo}
+                      className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30"
+                    >
+                      Falta: {motivo}
+                    </span>
+                  ))}
+                {isPendente &&
+                  diagnostico &&
+                  complementaresCliente.map((campo) => (
+                    <span
+                      key={campo}
+                      className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-medium bg-slate-800 text-slate-400 border border-slate-800"
+                    >
+                      Sem {campo}
+                    </span>
+                  ))}
               </div>
             )}
           </div>

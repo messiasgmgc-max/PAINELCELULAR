@@ -138,6 +138,7 @@ export function AparelhoCard({
   const saudeBat = formatarSaudeBateria(aparelho);
   const batPct = obterPercentualBateria(aparelho);
   const nivelBat = classificarBateria(batPct);
+  const bateriaBaixa = batPct !== null && batPct < 80;
   const diasEstoque = calcularDiasEmEstoque(aparelho);
   const paradoLongo = diasEstoque !== null && diasEstoque >= 30;
 
@@ -184,119 +185,136 @@ export function AparelhoCard({
     toast.success("Observação copiada!");
   };
 
-  // MODO COMPACTO (linha densa de ~54px quando recolhido)
+  // MODO COMPACTO (limpo, alta legibilidade do modelo, sem poluição de badges)
   if (density === "compact" && !expanded) {
+    const metaCompacto: React.ReactNode[] = [];
+    if (aparelho.cor) {
+      metaCompacto.push(
+        <span key="cor" className="text-slate-300">
+          {aparelho.cor}
+        </span>
+      );
+    }
+    if (saudeBat) {
+      metaCompacto.push(
+        <span
+          key="bat"
+          className={cn(
+            "tabular-nums",
+            bateriaBaixa ? "text-rose-400 font-semibold" : "text-slate-400"
+          )}
+        >
+          {saudeBat}
+        </span>
+      );
+    }
+    metaCompacto.push(
+      <span key="cond" className="text-slate-400">
+        {condicaoInfo.label}
+      </span>
+    );
+    metaCompacto.push(
+      <span key="cod" className="font-mono text-slate-500">
+        #{codigoCurto.slice(-4)}
+      </span>
+    );
+    if (cofreNome) {
+      metaCompacto.push(
+        <span key="cofre" className="text-slate-300">
+          {cofreNome}
+        </span>
+      );
+    }
+    if (semCofre) {
+      metaCompacto.push(
+        <span key="sem-cofre" className="inline-flex items-center gap-0.5 text-amber-400 font-medium">
+          <AlertCircle className="w-3 h-3 shrink-0" />
+          Sem cofre
+        </span>
+      );
+    }
+    if (estaEmManutencao) {
+      metaCompacto.push(
+        <span key="manut" className="text-amber-400 font-medium">
+          Com técnico
+        </span>
+      );
+    }
+    if (identificador && identificador !== codigoCurto) {
+      metaCompacto.push(
+        <span key="id" className="hidden sm:inline font-mono text-slate-500">
+          {identificador}
+        </span>
+      );
+    }
+
     return (
       <div
         onClick={() => setExpanded(true)}
         className={cn(
-          "w-full min-h-[54px] px-3 py-2 rounded-2xl border transition-all cursor-pointer select-none flex items-center justify-between gap-2.5 group backdrop-blur-xl",
+          "w-full min-h-[54px] px-3 py-2.5 rounded-2xl border transition-all cursor-pointer select-none flex items-center justify-between gap-2.5 group backdrop-blur-xl",
           estaEmManutencao
-            ? "bg-amber-500/10 border-amber-500/40 hover:border-amber-400/60"
-            : "bg-slate-900/60 hover:bg-slate-800/80 border-white/10 hover:border-cyan-500/40"
+            ? "bg-amber-500/10 border-amber-500/35 hover:border-amber-400/60"
+            : "bg-slate-900/60 hover:bg-slate-800/80 border-white/10 hover:border-cyan-500/30"
         )}
       >
-        <div
-          className={cn(
-            "w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 font-mono text-[10px] font-bold",
-            estaEmManutencao
-              ? "bg-amber-500/15 border-amber-500/35 text-amber-500 dark:text-amber-300"
-              : "bg-slate-800 border-slate-800 text-cyan-500 dark:text-cyan-300"
-          )}
-        >
-          {codigoCurto.slice(-4)}
-        </div>
-
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="font-semibold text-xs sm:text-sm text-white truncate">
-              {aparelho.modelo || "Sem Modelo"}
-            </span>
-            {aparelho.capacidade && (
-              <span className="text-[10px] font-semibold text-cyan-600 dark:text-cyan-300 px-1.5 py-0.5 bg-cyan-500/15 rounded border border-cyan-500/25 shrink-0">
-                {aparelho.capacidade}
-              </span>
-            )}
-            {quantidadeNum > 1 && (
-              <span className="text-[10px] font-semibold text-slate-300 px-1.5 py-0.5 bg-slate-800 rounded shrink-0">
-                ×{quantidadeNum}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-2 text-[11px] text-slate-400 truncate mt-0.5">
-            {aparelho.cor && <span className="truncate">{aparelho.cor}</span>}
-            {saudeBat && (
-              <span className={cn("inline-flex items-center gap-0.5 font-semibold shrink-0", corBateriaTexto(nivelBat))}>
-                <Battery className="w-3 h-3" />
-                {saudeBat}
-              </span>
-            )}
-            {cofreNome && (
-              <span className="inline-flex items-center gap-0.5 font-semibold text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 px-1.5 py-0 rounded shrink-0 text-[9.5px]">
-                <Vault className="w-2.5 h-2.5" />
-                {cofreNome}
-              </span>
-            )}
-            {semCofre && (
-              <span className="inline-flex items-center gap-0.5 font-semibold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0 rounded shrink-0 text-[9.5px]">
-                <AlertCircle className="w-2.5 h-2.5" />
-                Sem cofre
-              </span>
-            )}
-            <span className="font-mono text-[10px] text-slate-400 truncate hidden sm:inline">
-              {identificador}
-            </span>
-            {estaEmManutencao && (
-              <span className="text-amber-500 dark:text-amber-400 font-semibold shrink-0">
-                • Com técnico
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="text-right">
-            {semPreco ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-lg">
-                Sem preço
-              </span>
-            ) : (
-              <div className="font-bold text-xs sm:text-sm text-emerald-600 dark:text-emerald-400 tabular-nums">
-                {formatarBRL(precoNum)}
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="text-[13.5px] sm:text-sm font-semibold text-white leading-snug break-words">
+                {aparelho.modelo || "Sem Modelo"}
+                {aparelho.capacidade && (
+                  <span className="text-slate-300 font-medium"> · {aparelho.capacidade}</span>
+                )}
+                {quantidadeNum > 1 && (
+                  <span className="text-slate-400 font-medium tabular-nums"> ×{quantidadeNum}</span>
+                )}
               </div>
-            )}
-            <span
-              className={cn(
-                "text-[9px] px-1.5 py-0 font-semibold rounded border inline-block mt-0.5",
-                condicaoInfo.className
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] text-slate-400 mt-0.5 leading-tight">
+                {metaCompacto.map((item, idx) => (
+                  <React.Fragment key={idx}>
+                    {idx > 0 && <span className="text-slate-600 select-none">·</span>}
+                    {item}
+                  </React.Fragment>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+              {semPreco ? (
+                <span className="text-[11px] font-semibold text-amber-400 whitespace-nowrap">
+                  Sem preço
+                </span>
+              ) : (
+                <span className="font-semibold text-[13.5px] sm:text-sm text-emerald-400 tabular-nums whitespace-nowrap">
+                  {formatarBRL(precoNum)}
+                </span>
               )}
-            >
-              {condicaoInfo.label}
-            </span>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (estaEmManutencao) onRetornoManutencao(aparelho);
+                  else onVender(aparelho);
+                }}
+                title={estaEmManutencao ? "Receber da manutenção" : "Vender aparelho"}
+                className="hidden sm:inline-flex items-center gap-1 h-8 px-2.5 ml-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition-colors cursor-pointer"
+              >
+                {estaEmManutencao ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" /> Receber
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag className="w-3.5 h-3.5" /> Vender
+                  </>
+                )}
+              </button>
+
+              <ChevronDown className="w-4 h-4 text-slate-500 group-hover:text-slate-300 transition-colors shrink-0" />
+            </div>
           </div>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (estaEmManutencao) onRetornoManutencao(aparelho);
-              else onVender(aparelho);
-            }}
-            title={estaEmManutencao ? "Receber da manutenção" : "Vender aparelho"}
-            className="hidden sm:inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition-colors cursor-pointer"
-          >
-            {estaEmManutencao ? (
-              <>
-                <Check className="w-3.5 h-3.5" /> Receber
-              </>
-            ) : (
-              <>
-                <ShoppingBag className="w-3.5 h-3.5" /> Vender
-              </>
-            )}
-          </button>
-
-          <ChevronDown className="w-4 h-4 text-slate-400 group-hover:text-cyan-400 transition-colors" />
         </div>
       </div>
     );
@@ -312,57 +330,91 @@ export function AparelhoCard({
           : "bg-slate-900/60 border-white/10 hover:border-white/20"
       )}
     >
-      {/* Mobile: card compacto escaneável */}
+      {/* Mobile: card limpo e legível */}
       <div className="lg:hidden space-y-2">
         <div
           className="flex items-start justify-between gap-2.5 cursor-pointer select-none"
           onClick={() => setExpanded(!expanded)}
         >
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div
-              className={cn(
-                "w-9 h-9 rounded-xl border flex items-center justify-center shrink-0",
-                estaEmManutencao
-                  ? "bg-amber-500/15 border-amber-500/35 text-amber-300"
-                  : "bg-slate-800/80 border-white/10 text-cyan-400"
+          <div className="min-w-0 flex-1">
+            <h4 className="font-semibold text-[14.5px] text-white leading-snug break-words">
+              {aparelho.modelo || "Sem Modelo"}
+              {aparelho.capacidade && (
+                <span className="text-slate-300 font-medium"> · {aparelho.capacidade}</span>
               )}
-            >
-              {estaEmManutencao ? <Wrench className="w-4 h-4" /> : renderIconeCategoria(aparelho.categoria)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                <h4 className="font-bold text-sm text-white truncate">
-                  {aparelho.modelo || "Sem Modelo"}
-                </h4>
-                {aparelho.capacidade && (
-                  <span className="text-[10px] font-semibold text-cyan-300 px-1.5 py-0 rounded bg-cyan-500/15 border border-cyan-500/25 shrink-0">
-                    {aparelho.capacidade}
+              {quantidadeNum > 1 && (
+                <span className="text-slate-400 font-medium tabular-nums"> ×{quantidadeNum}</span>
+              )}
+            </h4>
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] text-slate-400 mt-1 leading-tight">
+              {aparelho.cor && <span className="text-slate-300">{aparelho.cor}</span>}
+              {saudeBat && (
+                <>
+                  {aparelho.cor && <span className="text-slate-600">·</span>}
+                  <span
+                    className={cn(
+                      "tabular-nums",
+                      bateriaBaixa ? "text-rose-400 font-semibold" : "text-slate-400"
+                    )}
+                  >
+                    {saudeBat}
                   </span>
-                )}
-                {quantidadeNum > 1 && (
-                  <span className="text-[10px] font-semibold text-slate-200 px-1.5 py-0 rounded bg-slate-800 border border-white/10 shrink-0 tabular-nums">
-                    ×{quantidadeNum}
+                </>
+              )}
+              <span className="text-slate-600">·</span>
+              <span>{condicaoInfo.label}</span>
+              <span className="text-slate-600">·</span>
+              <span className="font-mono text-slate-500">#{codigoCurto}</span>
+              {cofreNome && (
+                <>
+                  <span className="text-slate-600">·</span>
+                  <span className="text-slate-300">{cofreNome}</span>
+                </>
+              )}
+              {semCofre && (
+                <>
+                  <span className="text-slate-600">·</span>
+                  <span className="inline-flex items-center gap-0.5 text-amber-400 font-medium">
+                    <AlertCircle className="w-3 h-3 shrink-0" />
+                    Sem cofre
                   </span>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-400 flex-wrap mt-0.5">
-                {aparelho.cor && <span className="truncate text-slate-300">{aparelho.cor}</span>}
-                <Badge
-                  variant="outline"
-                  className={cn("text-[9.5px] font-semibold px-1.5 py-0 border leading-4", condicaoInfo.className)}
-                >
-                  {condicaoInfo.label}
-                </Badge>
-                {estaEmManutencao && (
-                  <span className="text-[10px] font-semibold text-amber-300">
+                </>
+              )}
+              {estaEmManutencao && (
+                <>
+                  <span className="text-slate-600">·</span>
+                  <span className="text-amber-400 font-medium">
                     Com técnico{dadosManut.tecnicoNome ? `: ${dadosManut.tecnicoNome}` : ""}
                   </span>
-                )}
-              </div>
+                </>
+              )}
+              {diasEstoque !== null && (
+                <>
+                  <span className="text-slate-600">·</span>
+                  <span className={paradoLongo ? "text-amber-400 font-medium" : "text-slate-500"}>
+                    {diasEstoque === 0 ? "Hoje" : `${diasEstoque}d`}
+                  </span>
+                </>
+              )}
+              {identificador && identificador !== codigoCurto && (
+                <>
+                  <span className="text-slate-600">·</span>
+                  <button
+                    type="button"
+                    onClick={handleCopiarImei}
+                    aria-label={`Copiar IMEI ${identificador}`}
+                    className="inline-flex items-center gap-1 font-mono text-slate-400 hover:text-slate-200 cursor-pointer"
+                    title={`Copiar IMEI: ${identificador}`}
+                  >
+                    <span>…{String(identificador).slice(-6)}</span>
+                    <Copy className="w-2.5 h-2.5" />
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
-          <div className="shrink-0 text-right">
+          <div className="shrink-0 text-right pt-0.5">
             {semPreco ? (
               <button
                 type="button"
@@ -370,86 +422,33 @@ export function AparelhoCard({
                   e.stopPropagation();
                   onEdit(aparelho);
                 }}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-xl border border-amber-500/35 bg-amber-500/15 text-amber-300 text-[11px] font-bold cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-amber-400 cursor-pointer whitespace-nowrap"
               >
                 <AlertCircle className="w-3 h-3" />
                 Sem preço
               </button>
             ) : (
-              <span className="inline-flex items-center px-2.5 py-1 rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-300 text-xs font-extrabold tabular-nums">
+              <span className="text-[14.5px] font-bold text-emerald-400 tabular-nums whitespace-nowrap">
                 {formatarBRL(precoNum)}
               </span>
             )}
             {precoAtacadoNum > 0 && (
-              <p className="text-[10px] font-semibold text-blue-300 tabular-nums mt-0.5">
+              <p className="text-[10.5px] text-slate-400 tabular-nums mt-0.5 whitespace-nowrap">
                 Atac. {formatarBRL(precoAtacadoNum)}
               </p>
             )}
+            {!ocultarCustos && custoNum > 0 && lucroEstimado !== null && (
+              <p
+                className={cn(
+                  "text-[10.5px] font-medium tabular-nums mt-0.5 whitespace-nowrap",
+                  lucroEstimado >= 0 ? "text-emerald-400/90" : "text-rose-400"
+                )}
+              >
+                {lucroEstimado >= 0 ? "+" : ""}
+                {formatarBRL(lucroEstimado)}
+              </p>
+            )}
           </div>
-        </div>
-
-        {/* Linha de metadados: cofre, bateria, tempo, ID/IMEI */}
-        <div className="flex items-center gap-1.5 flex-wrap text-[10.5px]">
-          {cofreNome && (
-            <span className="inline-flex items-center gap-1 font-semibold px-1.5 py-0.5 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
-              <Vault className="w-3 h-3" />
-              {cofreNome}
-            </span>
-          )}
-          {semCofre && (
-            <span className="inline-flex items-center gap-1 font-semibold px-1.5 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-300">
-              <AlertCircle className="w-3 h-3" />
-              Sem cofre
-            </span>
-          )}
-          {saudeBat && (
-            <span
-              className={cn(
-                "inline-flex items-center gap-0.5 font-semibold px-1.5 py-0.5 rounded-lg bg-slate-950/60 border border-white/10 tabular-nums",
-                corBateriaTexto(nivelBat)
-              )}
-            >
-              <Battery className="w-3 h-3" />
-              {saudeBat}
-            </span>
-          )}
-          {diasEstoque !== null && (
-            <span
-              className={cn(
-                "inline-flex items-center gap-0.5",
-                paradoLongo ? "text-amber-400 font-semibold" : "text-slate-400"
-              )}
-            >
-              <Clock className="w-3 h-3" />
-              {diasEstoque === 0 ? "Hoje" : `há ${diasEstoque}d`}
-            </span>
-          )}
-          <span className="font-mono font-semibold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-1.5 py-0.5 rounded-lg">
-            #{codigoCurto}
-          </span>
-          {identificador && identificador !== codigoCurto && (
-            <button
-              type="button"
-              onClick={handleCopiarImei}
-              aria-label={`Copiar IMEI ${identificador}`}
-              className="inline-flex items-center gap-1 font-mono text-slate-400 hover:text-cyan-300 cursor-pointer"
-              title={`Copiar IMEI: ${identificador}`}
-            >
-              <span>…{String(identificador).slice(-6)}</span>
-              <Copy className="w-2.5 h-2.5" />
-            </button>
-          )}
-          {!ocultarCustos && custoNum > 0 && lucroEstimado !== null && (
-            <span
-              className={cn(
-                "font-semibold tabular-nums ml-auto",
-                lucroEstimado >= 0 ? "text-emerald-400" : "text-rose-400"
-              )}
-            >
-              {lucroEstimado >= 0 ? "+" : ""}
-              {formatarBRL(lucroEstimado)}
-            </span>
-          )}
         </div>
 
         {/* Barra de ações compacta no mobile */}

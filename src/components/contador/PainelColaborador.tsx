@@ -59,12 +59,12 @@ function GraficoDias({ porDia, mes, hoje }: { porDia: Array<{ dia: string; fatur
   const maximo = Math.max(1, ...dias.map((d) => d.valor));
 
   return (
-    <div className="flex items-end gap-[3px] h-24" role="img" aria-label="Faturamento por dia no mês">
+    <div className="flex items-end gap-[2px] sm:gap-[3px] h-24 w-full min-w-0 overflow-hidden" role="img" aria-label="Faturamento por dia no mês">
       {dias.map((d) => (
         <div
           key={d.dia}
           title={`${dataBr(d.dia)}: ${formatarReais(d.valor)}`}
-          className={cn('flex-1 min-w-[3px] rounded-t-sm', d.valor > 0 ? 'bg-cyan-500' : 'bg-muted-foreground/20')}
+          className={cn('flex-1 min-w-0 rounded-t-sm', d.valor > 0 ? 'bg-cyan-500' : 'bg-muted-foreground/20')}
           style={{ height: d.valor > 0 ? `${Math.max(8, (d.valor / maximo) * 100)}%` : '4%' }}
         />
       ))}
@@ -148,13 +148,13 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
   // ==================== MODO CLÁSSICO (REVERSÍVEL 1 CLIQUE) ====================
   if (modoLayout === 'classico') {
     return (
-      <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-foreground">Olá, {c.nome.split(' ')[0]}</h2>
+      <div className="space-y-4 w-full max-w-full overflow-x-hidden min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0">
+          <div className="min-w-0">
+            <h2 className="text-xl sm:text-2xl font-bold text-foreground truncate">Olá, {c.nome.split(' ')[0]}</h2>
             <p className="text-sm text-muted-foreground">Suas vendas, sua comissão e o que a loja tem a te pagar — {nomeDoMes(mes)}.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <button className={BOTAO_SECUNDARIO} onClick={alternarLayout} title="Voltar para o novo layout compacto">
               <Sparkles className="w-4 h-4 text-blue-400" /> Novo visual
             </button>
@@ -233,9 +233,9 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
   const mostraFinanceiro = secaoNova === 'financeiro' || secaoNova === 'tudo';
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 w-full max-w-full overflow-x-hidden min-w-0">
       {/* Cabeçalho compacto + privacidade + toggle reversível */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 min-w-0">
         <div className="min-w-0">
           <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white truncate">
             Olá, {c.nome.split(' ')[0]}
@@ -267,44 +267,44 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
       </div>
 
       {/* HERO COMPACTO: Faturamento + Comissão + A receber + Meta (dados reais!) */}
-      <GlassCard className="rounded-3xl p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+      <GlassCard className="rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 w-full min-w-0">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <span className="text-[10.5px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-400 truncate">
             Você vendeu · {nomeDoMes(mes)}
           </span>
           {d.posicao && d.totalVendedores > 1 && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300">
-              <Trophy className="w-3 h-3" /> {d.posicao}º de {d.totalVendedores}
+            <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300">
+              <Trophy className="w-3 h-3 shrink-0" /> {d.posicao}º de {d.totalVendedores}
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-baseline justify-between gap-2 mt-1.5">
-          <p className="text-[28px] sm:text-[32px] font-black tracking-tight text-white tabular-nums">
+        <div className="flex flex-wrap items-baseline justify-between gap-1.5 sm:gap-2 mt-1.5 min-w-0">
+          <p className="text-2xl sm:text-[32px] font-black tracking-tight text-white tabular-nums leading-tight">
             {valor(d.faturamento)}
           </p>
-          <span className="px-2.5 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-bold text-emerald-300">
+          <span className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[10.5px] sm:text-[11px] font-bold text-emerald-300 tabular-nums">
             {d.quantidade} venda(s) · ticket {valor(d.ticketMedio)}
           </span>
         </div>
 
         {/* Mini resumo em 3 chips compactos */}
-        <div className="grid grid-cols-3 gap-2 mt-3">
-          <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-2">
-            <p className="text-[9.5px] font-bold uppercase text-emerald-300/80">Comissão</p>
-            <p className="text-xs sm:text-sm font-black text-emerald-300 tabular-nums mt-0.5 truncate">
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mt-3 min-w-0">
+          <div className="min-w-0 rounded-xl sm:rounded-2xl bg-emerald-500/10 border border-emerald-500/20 px-2 sm:px-2.5 py-1.5 sm:py-2">
+            <p className="text-[9px] sm:text-[9.5px] font-bold uppercase text-emerald-300/80 truncate">Comissão</p>
+            <p className="text-[11px] sm:text-sm font-black text-emerald-300 tabular-nums mt-0.5 truncate">
               {valor(d.comissaoPrevista)}
             </p>
           </div>
-          <div className="rounded-2xl bg-amber-500/10 border border-amber-500/20 px-2.5 py-2">
-            <p className="text-[9.5px] font-bold uppercase text-amber-300/80">A receber</p>
-            <p className="text-xs sm:text-sm font-black text-amber-300 tabular-nums mt-0.5 truncate">
+          <div className="min-w-0 rounded-xl sm:rounded-2xl bg-amber-500/10 border border-amber-500/20 px-2 sm:px-2.5 py-1.5 sm:py-2">
+            <p className="text-[9px] sm:text-[9.5px] font-bold uppercase text-amber-300/80 truncate">A receber</p>
+            <p className="text-[11px] sm:text-sm font-black text-amber-300 tabular-nums mt-0.5 truncate">
               {valor(totalAReceber)}
             </p>
           </div>
-          <div className="rounded-2xl bg-violet-500/10 border border-violet-500/20 px-2.5 py-2">
-            <p className="text-[9.5px] font-bold uppercase text-violet-300/80">Recebido</p>
-            <p className="text-xs sm:text-sm font-black text-violet-300 tabular-nums mt-0.5 truncate">
+          <div className="min-w-0 rounded-xl sm:rounded-2xl bg-violet-500/10 border border-violet-500/20 px-2 sm:px-2.5 py-1.5 sm:py-2">
+            <p className="text-[9px] sm:text-[9.5px] font-bold uppercase text-violet-300/80 truncate">Recebido</p>
+            <p className="text-[11px] sm:text-sm font-black text-violet-300 tabular-nums mt-0.5 truncate">
               {valor(recebidoNoMes)}
             </p>
           </div>
@@ -312,10 +312,10 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
 
         {/* Barra de meta mensal + ritmo de hoje */}
         {d.meta > 0 ? (
-          <div className="mt-3.5 pt-3 border-t border-white/10">
-            <div className="flex items-center justify-between text-[11px] font-bold mb-1.5">
-              <span className="text-slate-300">Meta: {valor(d.meta)}</span>
-              <span className="text-cyan-300 tabular-nums">{Math.round(d.percentualMeta || 0)}%</span>
+          <div className="mt-3.5 pt-3 border-t border-white/10 min-w-0">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-bold mb-1.5">
+              <span className="text-slate-300 truncate">Meta: {valor(d.meta)}</span>
+              <span className="text-cyan-300 tabular-nums shrink-0">{Math.round(d.percentualMeta || 0)}%</span>
             </div>
             <div className="h-2 rounded-full bg-slate-950/70 overflow-hidden">
               <div
@@ -326,14 +326,14 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
                 style={{ width: `${metaLargura}%` }}
               />
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5 text-[10.5px] text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mt-1.5 text-[10.5px] text-slate-400">
               <span>
                 {d.faltaParaMeta > 0 && d.diasRestantes > 0
                   ? `Faltam ${valor(d.faltaParaMeta)} (${valor(d.ritmoNecessario)}/dia)`
                   : 'Meta batida! Daqui para frente é lucro.'}
               </span>
               {d.metaDeHoje > 0 && (
-                <span className={cn('font-bold', d.faturamentoHoje >= d.metaDeHoje ? 'text-emerald-400' : 'text-slate-200')}>
+                <span className={cn('font-bold tabular-nums', d.faturamentoHoje >= d.metaDeHoje ? 'text-emerald-400' : 'text-slate-200')}>
                   Hoje: {valor(d.faturamentoHoje)} / {valor(d.metaDeHoje)}
                 </span>
               )}
@@ -347,35 +347,35 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
       </GlassCard>
 
       {/* MINI POP-UPS / ATALHOS RÁPIDOS EM PILLS (integra as ações antigas com a nova estrutura!) */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full min-w-0">
         <button
           type="button"
           onClick={() => setLancando(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-xs font-extrabold shadow-md shadow-blue-600/30 border border-blue-400/30 transition-all cursor-pointer"
+          className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 h-9 sm:h-10 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-[11px] sm:text-xs font-extrabold shadow-md shadow-blue-600/30 border border-blue-400/30 transition-all cursor-pointer shrink-0 whitespace-nowrap"
         >
-          <ShoppingCart className="w-3.5 h-3.5" /> Lançar venda
+          <ShoppingCart className="w-3.5 h-3.5 shrink-0" /> Lançar venda
         </button>
         <button
           type="button"
           onClick={() => setNovoPedido(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl bg-slate-900/75 hover:bg-slate-800 active:scale-95 text-slate-100 text-xs font-bold border border-white/10 transition-all cursor-pointer"
+          className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 h-9 sm:h-10 rounded-xl bg-slate-900/75 hover:bg-slate-800 active:scale-95 text-slate-100 text-[11px] sm:text-xs font-bold border border-white/10 transition-all cursor-pointer shrink-0 whitespace-nowrap"
         >
-          <Plus className="w-3.5 h-3.5 text-cyan-400" /> Novo pedido
+          <Plus className="w-3.5 h-3.5 text-cyan-400 shrink-0" /> Novo pedido
         </button>
         {gestor && (
           <button
             type="button"
             onClick={() => setDefinindoMetas(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl bg-slate-900/75 hover:bg-slate-800 active:scale-95 text-slate-100 text-xs font-bold border border-white/10 transition-all cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 h-9 sm:h-10 rounded-xl bg-slate-900/75 hover:bg-slate-800 active:scale-95 text-slate-100 text-[11px] sm:text-xs font-bold border border-white/10 transition-all cursor-pointer shrink-0 whitespace-nowrap"
           >
-            <Target className="w-3.5 h-3.5 text-amber-400" /> Metas da equipe
+            <Target className="w-3.5 h-3.5 text-amber-400 shrink-0" /> Metas da equipe
           </button>
         )}
         {acoes}
       </div>
 
-      {/* Navegação interna enxuta para não poluir no celular */}
-      <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+      {/* Navegação interna enxuta: grade 2x2 no celular (zero scrollbar) e inline no desktop */}
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 w-full min-w-0">
         {([
           { id: 'operacao', label: 'Dia a dia', icon: Sparkles },
           { id: 'desempenho', label: 'Gráfico & Ranking', icon: TrendingUp },
@@ -390,14 +390,14 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
               type="button"
               onClick={() => setSecaoNova(tab.id)}
               className={cn(
-                'shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer',
+                'w-full sm:w-auto min-w-0 inline-flex items-center justify-center sm:justify-start gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-bold border transition-all cursor-pointer',
                 ativo
                   ? 'bg-blue-600/20 text-blue-300 border-blue-500/40'
                   : 'bg-slate-900/60 text-slate-400 border-white/10 hover:text-white'
               )}
             >
-              <Icon className="w-3.5 h-3.5" />
-              {tab.label}
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{tab.label}</span>
             </button>
           );
         })}
@@ -414,37 +414,37 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
 
       {/* ==================== SEÇÃO: GRÁFICO, RANKING & DICAS ==================== */}
       {mostraDesempenho && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <GlassCard className="rounded-2xl p-4 sm:p-6 lg:col-span-2">
-            <div className="flex items-start justify-between gap-3">
-              <div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 w-full min-w-0">
+          <GlassCard className="rounded-2xl p-3.5 sm:p-6 lg:col-span-2 w-full min-w-0 overflow-hidden">
+            <div className="flex items-start justify-between gap-2 sm:gap-3 min-w-0">
+              <div className="min-w-0">
                 <h3 className="font-bold text-foreground">Como você está indo</h3>
                 <p className="text-xs text-muted-foreground">
                   Faturamento por dia. Mesmo período do mês passado: {valor(d.faturamentoMesPassado)}.
                 </p>
               </div>
               {d.posicao && d.totalVendedores > 1 && (
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400 whitespace-nowrap">
-                  <Trophy className="w-3.5 h-3.5" /> {d.posicao}º de {d.totalVendedores}
+                <span className="shrink-0 inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-bold px-2 sm:px-2.5 py-1 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400 whitespace-nowrap">
+                  <Trophy className="w-3.5 h-3.5 shrink-0" /> {d.posicao}º de {d.totalVendedores}
                 </span>
               )}
             </div>
-            <div className="mt-4">
+            <div className="mt-4 w-full min-w-0 overflow-hidden">
               <GraficoDias porDia={d.porDia} mes={mes} hoje={hoje} />
             </div>
             {(d.ranking || []).length > 1 && (
-              <div className="mt-4">
+              <div className="mt-4 min-w-0">
                 <p className="text-xs font-semibold text-foreground mb-1.5">Ranking do mês</p>
-                <ol className="space-y-1">
+                <ol className="space-y-1 min-w-0">
                   {d.ranking.map((r, i) => (
-                    <li key={r.vendedor} className={cn('flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs', r.eu ? 'bg-cyan-500/10 border border-cyan-500/30' : 'bg-muted/40')}>
-                      <span className={cn('w-5 text-center font-bold tabular-nums', i === 0 ? 'text-amber-500' : 'text-muted-foreground')}>{i + 1}º</span>
+                    <li key={r.vendedor} className={cn('flex items-center gap-1.5 sm:gap-2 rounded-lg px-2 py-1.5 text-[11px] sm:text-xs min-w-0', r.eu ? 'bg-cyan-500/10 border border-cyan-500/30' : 'bg-muted/40')}>
+                      <span className={cn('w-5 shrink-0 text-center font-bold tabular-nums', i === 0 ? 'text-amber-500' : 'text-muted-foreground')}>{i + 1}º</span>
                       <span className="flex-1 min-w-0 truncate font-semibold text-foreground">
                         {r.vendedor}
                         {r.eu ? ' (você)' : ''}
                       </span>
-                      <span className="text-muted-foreground tabular-nums">{r.quantidade} venda(s)</span>
-                      <span className="font-bold tabular-nums text-foreground">{valor(r.faturamento)}</span>
+                      <span className="shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">{r.quantidade} venda(s)</span>
+                      <span className="shrink-0 whitespace-nowrap font-bold tabular-nums text-foreground">{valor(r.faturamento)}</span>
                     </li>
                   ))}
                 </ol>
@@ -452,7 +452,7 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
             )}
           </GlassCard>
 
-          <GlassCard className="rounded-2xl p-4 sm:p-6">
+          <GlassCard className="rounded-2xl p-3.5 sm:p-6 w-full min-w-0">
             <h3 className="font-bold text-foreground">Dicas para você</h3>
             {(dados.dicas || []).length === 0 ? (
               <Vazio>Sem dicas por enquanto. Continue vendendo.</Vazio>
