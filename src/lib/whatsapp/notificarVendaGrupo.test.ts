@@ -149,12 +149,14 @@ describe('formatarMensagemVendaGrupo', () => {
       }
     );
 
-    assert.match(msg, /🛒 \*VENDA LANÇADA NO SITE — #ABCDEF\* · LUCAS IMPORTS/);
-    assert.match(msg, /👤 \*Cliente:\* João Silva \(\(11\) 99999-8888\)/);
+    assert.match(msg, /🛒 \*VENDA #ABCDEF\* · LUCAS IMPORTS/);
+    assert.match(msg, /👤 \*Cliente:\* João Silva/);
+    assert.match(msg, /📞 \(11\) 99999-8888/);
     assert.match(msg, /🧑‍💼 \*Vendedor:\* Edgard/);
-    assert.match(msg, /1\. iPhone 15 Pro 256GB Titânio · IMEI 351234567890123 — R\$ 5\.800,00/);
-    assert.match(msg, /🔄 \*Upgrade \/ Troca:\* iPhone 13 128GB Preto · IMEI 359876543210987 · Bat 87% \(R\$ 2\.300,00\)/);
-    assert.match(msg, /💰 \*Total:\* R\$ 5\.800,00/);
+    assert.match(msg, /• iPhone 15 Pro 256GB Titânio · IMEI 351234567890123 — \*R\$ 5\.800,00\*/);
+    assert.match(msg, /🔄 \*UPGRADE \/ TROCA\*/);
+    assert.match(msg, /• iPhone 13 128GB Preto · IMEI 359876543210987 · Bat 87% — \*R\$ 2\.300,00\*/);
+    assert.match(msg, /💰 \*TOTAL: R\$ 5\.800,00\*/);
     assert.match(msg, /Upgrade \/ Troca \(R\$ 2\.300,00\) \+ PIX \(R\$ 2\.000,00\) \+ Cartão Crédito 6x \(R\$ 1\.500,00\)/);
     assert.match(msg, /📍 Origem: Instagram/);
     assert.ok(msg.includes(MARCADOR_VENDA_SITE_GRUPO));
@@ -197,11 +199,11 @@ describe('formatarMensagemVendaGrupo', () => {
       }
     );
 
-    assert.match(msg, /📦 \*VENDA ATACADO LANÇADA NO SITE — #345678\* · LUCAS IMPORTS/);
+    assert.match(msg, /📦 \*VENDA ATACADO #345678\* · LUCAS IMPORTS/);
     assert.match(msg, /👤 \*Lojista:\* CL Celulares/);
-    assert.match(msg, /1\. 2x iPhone 14 128GB Meia-noite — R\$ 5\.400,00/);
-    assert.match(msg, /2\. iPhone 15 128GB Azul · IMEI 350000111222333 — R\$ 4\.000,00/);
-    assert.match(msg, /💰 \*Total:\* R\$ 9\.400,00/);
+    assert.match(msg, /• 2x iPhone 14 128GB Meia-noite — \*R\$ 5\.400,00\*/);
+    assert.match(msg, /• iPhone 15 128GB Azul · IMEI 350000111222333 — \*R\$ 4\.000,00\*/);
+    assert.match(msg, /💰 \*TOTAL: R\$ 9\.400,00\*/);
     assert.match(msg, /💳 \*Pagamento:\* Fiado \/ A Prazo/);
     assert.match(msg, /⚠️ \*Saldo em aberto:\* R\$ 9\.400,00 \(venc\. 22\/12\/2026\)/);
     assert.ok(msg.includes(MARCADOR_VENDA_SITE_GRUPO));
@@ -265,13 +267,70 @@ it('mostra cada entrada do PDV mesmo quando o pagamento só tem o valor agregado
       imei: '123456789012345', saude_bateria: '89%', custo: 2000 } },
     { estado: 'aprovado', dados: { modelo: 'Galaxy S21', condicao: 'novo', custo: 1000 } },
   ] });
-  assert.match(msg, /iPhone 13 128GB Azul\* · Seminovo\nIMEI 123456789012345 · Bateria 89%\nAvaliação R\$ 2\.000,00 · Aguardando conferência/);
-  assert.match(msg, /Galaxy S21\* · Novo lacrado\nIMEI a conferir\nAvaliação R\$ 1\.000,00 · Entrada autorizada/);
+  assert.match(msg, /iPhone 13 128GB Azul\* · Seminovo\n  IMEI 123456789012345 · Bat 89%\n  Avaliação R\$ 2\.000,00 · Aguardando conferência/);
+  assert.match(msg, /Galaxy S21\* · Novo lacrado\n  IMEI a conferir\n  Avaliação R\$ 1\.000,00 · Entrada autorizada/);
   assert.doesNotMatch(msg, /Aparelho na troca/);
 });
 
 it('recupera o upgrade da descrição do PDV quando faltar a ficha e o pagamento detalhado', () => {
   const msg = formatarMensagemVendaGrupo({ id: 'v2', itens: [{modelo:'iPhone 16'}],
     descricao: 'Venda lançada pelo vendedor - 1 item | Upgrade: iPhone 12 Azul (IMEI: 12345)' });
-  assert.match(msg, /Upgrade \/ Troca:\* iPhone 12 Azul \(IMEI: 12345\)/);
+  assert.match(msg, /🔄 \*UPGRADE \/ TROCA\*\n• iPhone 12 Azul \(IMEI: 12345\)/);
+});
+
+it('mostra entrega por motoboy com origem fornecedor, telefone, endereço e corrida', () => {
+  const msg = formatarMensagemVendaGrupo(
+    {
+      id: 'v3',
+      clienteNome: 'Maria Oliveira',
+      valor: 4900,
+      itens: [{ descricao: 'iPhone 15 128GB Preto', total: 4900 }],
+      metodo: 'pix',
+    },
+    {
+      tipo: 'varejo',
+      nomeLoja: 'Lucas Imports',
+      entrega: {
+        origem_aparelho: 'fornecedor',
+        fornecedor_nome: 'Mega Distribuidora',
+        fornecedor_telefone: '(31) 98888-7777',
+        fornecedor_endereco: 'Rua Tupis, 450 - Centro',
+        endereco_entrega: 'Av. Afonso Pena, 2000 - Savassi',
+        referencia_entrega: 'Prédio comercial, 4º andar',
+        motoboy_nome: 'Carlos Moto',
+        valor_corrida: 25,
+      },
+    }
+  );
+  assert.match(msg, /🛵 \*ENTREGA — MOTOBOY\*/);
+  assert.match(msg, /\*Motoboy:\* Carlos Moto · Corrida \*R\$ 25,00\*/);
+  assert.match(msg, /\*Origem:\* Fornecedor — \*Mega Distribuidora\*/);
+  assert.match(msg, /Tel\. forn\.: \(31\) 98888-7777/);
+  assert.match(msg, /Retirada: Rua Tupis, 450 - Centro/);
+  assert.match(msg, /\*Endereço:\* Av\. Afonso Pena, 2000 - Savassi/);
+  assert.match(msg, /Ref\.: Prédio comercial, 4º andar/);
+});
+
+it('mostra entrega por motoboy com origem estoque da loja', () => {
+  const msg = formatarMensagemVendaGrupo(
+    {
+      id: 'v4',
+      clienteNome: 'Pedro Santos',
+      valor: 3200,
+      itens: [{ descricao: 'iPhone 13 128GB Azul', total: 3200 }],
+      metodo: 'pix',
+    },
+    {
+      tipo: 'varejo',
+      entrega: {
+        origem_aparelho: 'estoque',
+        endereco_entrega: 'Rua da Bahia, 100 - Lourdes',
+        motoboy_nome: 'João Express',
+        valor_corrida: 18,
+      },
+    }
+  );
+  assert.match(msg, /\*Origem:\* Estoque da loja/);
+  assert.match(msg, /\*Endereço:\* Rua da Bahia, 100 - Lourdes/);
+  assert.match(msg, /\*Motoboy:\* João Express · Corrida \*R\$ 18,00\*/);
 });

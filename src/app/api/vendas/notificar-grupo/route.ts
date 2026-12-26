@@ -4,6 +4,7 @@ import { lojaEfetiva } from '@/lib/auth/acesso';
 import { exigirAcesso } from '@/lib/auth/servidor';
 import {
   notificarVendaNoGrupoWhatsApp,
+  type EntregaVendaGrupo,
   type VendaParaNotificacaoGrupo,
 } from '@/lib/whatsapp/notificarVendaGrupo';
 
@@ -16,10 +17,12 @@ export async function POST(request: Request) {
       vendaId,
       lojaId,
       origem,
+      entrega,
     }: {
       vendaId?: string | null;
       lojaId?: string | null;
       origem?: string | null;
+      entrega?: EntregaVendaGrupo | null;
     } = body || {};
 
     const acesso = await exigirAcesso(request, { lojaId: lojaId || null });
@@ -54,6 +57,7 @@ export async function POST(request: Request) {
       lojaId: lojaAlvo || (venda.loja_id as string | null) || null,
       venda: venda as VendaParaNotificacaoGrupo,
       origem: origem || null,
+      entrega: entrega || null,
     });
 
     return NextResponse.json({

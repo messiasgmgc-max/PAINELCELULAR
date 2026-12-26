@@ -533,6 +533,8 @@ export function LancarVenda({
       const temFotosParaSubir = Boolean(
         fotos.comprovante || fotos.termo || gruposFotos.some(g => g.arquivos.length)
       );
+      const temEntregaParaCriar = Boolean(entregaAtiva && entregaEndereco.trim());
+      const aguardarNotificacaoGrupo = temFotosParaSubir || temEntregaParaCriar;
       const { venda, aparelhoIds, tradeIn } = montarVendaSimples(entrada);
       const r = await registrarVendaAtomica(supabase, {
         venda,
@@ -542,9 +544,9 @@ export function LancarVenda({
         usuarioId: usuario?.id || null,
         usuarioNome: usuario?.nome || null,
         observacao: usandoLinkCliente ? 'Venda lançada pelo vendedor (PDV Facilitado)' : 'Venda lançada pelo vendedor',
-        // Quando há fotos anexadas, aguardamos o upload terminar antes de notificar o grupo
-        // para que o resumo da venda e os comprovantes/fotos cheguem juntos no WhatsApp.
-        silenciarGrupoWhatsApp: temFotosParaSubir,
+        // Quando há fotos anexadas ou entrega por motoboy, aguardamos terminar antes de notificar
+        // o grupo para que o resumo da venda chegue completo (com endereço, fornecedor, motoboy e anexos).
+        silenciarGrupoWhatsApp: aguardarNotificacaoGrupo,
       });
       const salva = r.venda as { id: string; valor?: number; lucro?: number; clienteId?: string | null; clienteNome?: string | null; dataPagamento?: string | null };
       // A venda já está gravada: a tela de sucesso aparece na hora e o resto segue por trás.
@@ -610,7 +612,72 @@ export function LancarVenda({
             }
           }
         } finally {
-          if (temFotosParaSubir) {
+          let entregaResumoFallback: {
+            origem_aparelho: 'estoque' | 'fornecedor';
+            fornecedor_nome: string | null;
+            fornecedor_endereco: string | null;
+            fornecedor_telefone: string | null;
+            endereco_entrega: string;
+            referencia_entrega: string | null;
+            motoboy_nome: string | null;
+            valor_corrida: number;
+          } | null = null;
+
+          if (temEntregaParaCriar) {
+            const motoboySelecionado = motoboys.find((m) => m.id === entregaMotoboyId);
+            const valorCorridaNum = lerValorDigitado(entregaValorCorrida) || 0;
+            entregaResumoFallback = {
+              origem_aparelho: entregaOrigem,
+              fornecedor_nome: entregaOrigem === 'fornecedor' ? entregaFornecedorNome.trim() || null : null,
+              fornecedor_endereco: entregaOrigem === 'fornecedor' ? entregaFornecedorEndereco.trim() || null : null,
+              fornecedor_telefone: entregaOrigem === 'fornecedor' ? entregaFornecedorTel.trim() || null : null,
+              endereco_entrega: entregaEndereco.trim(),
+              referencia_entrega: entregaReferencia.trim() || null,
+              motoboy_nome: motoboySelecionado?.nome || null,
+              valor_corrida: valorCorridaNum,
+            };
+            try {
+              const headers = await cabecalhosAutenticados();
+              const firstAparelho = itens.find((i) => i.categoria === 'aparelho') || itens[0];
+              const resEnt = await fetch('/api/motoboy/entregas', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json', ...headers },
+                body: JSON.stringify({
+                  vendaId: salva.id,
+                  numeroVenda: salva.id.slice(-4),
+                  motoboyId: entregaMotoboyId || null,
+                  origemAparelho: entregaOrigem,
+                  fornecedorNome: entregaFornecedorNome,
+                  fornecedorEndereco: entregaFornecedorEndereco,
+                  fornecedorTelefone: entregaFornecedorTel,
+                  clienteNome: cliente?.nome || nomeClienteLink.trim() || 'Cliente',
+                  clienteTelefone: telefoneClienteLink || (clientes.find((c) => c.id === cliente?.id)?.telefone ?? ''),
+                  enderecoEntrega: entregaEndereco.trim(),
+                  referenciaEntrega: entregaReferencia.trim(),
+                  aparelhoDescricao: firstAparelho?.descricao || 'Produto',
+                  imeiVenda: firstAparelho?.imei || '',
+                  valorCorrida: valorCorridaNum,
+                  temUpgrade,
+                  upgradeModelo: temUpgrade ? upgrade.modelo : '',
+                }),
+              });
+              const jsonEnt = await resEnt.json().catch(() => null);
+              if (!resEnt.ok || !jsonEnt?.ok) {
+                setResultadoEntrega({ linkUnico: '', whatsappEnviado: false, erro: jsonEnt?.error || 'Não foi possível criar a entrega.' });
+                avisar(jsonEnt?.error || 'Entrega do motoboy não foi criada.');
+              } else {
+                setResultadoEntrega({
+                  linkUnico: jsonEnt.linkUnico,
+                  whatsappEnviado: Boolean(jsonEnt?.whatsappMotoboy?.enviado),
+                });
+              }
+            } catch {
+              setResultadoEntrega({ linkUnico: '', whatsappEnviado: false, erro: 'Falha de rede ao criar entrega.' });
+            }
+          }
+
+          if (aguardarNotificacaoGrupo) {
             try {
               const headers = await cabecalhosAutenticados();
               await fetch('/api/vendas/notificar-grupo', {
@@ -621,6 +688,7 @@ export function LancarVenda({
                   vendaId: salva.id,
                   lojaId,
                   origem: 'venda',
+                  ...(entregaResumoFallback ? { entrega: entregaResumoFallback } : {}),
                 }),
               });
             } catch {
@@ -643,50 +711,6 @@ export function LancarVenda({
           .then(({ error }) => {
             if (error) avisar('A garantia não foi criada sozinha; emita na aba Garantias.');
           });
-      }
-
-      if (entregaAtiva && entregaEndereco.trim()) {
-        void (async () => {
-          try {
-            const headers = await cabecalhosAutenticados();
-            const firstAparelho = itens.find((i) => i.categoria === 'aparelho') || itens[0];
-            const resEnt = await fetch('/api/motoboy/entregas', {
-              method: 'POST',
-              credentials: 'include',
-              headers: { 'Content-Type': 'application/json', ...headers },
-              body: JSON.stringify({
-                vendaId: salva.id,
-                numeroVenda: salva.id.slice(-4),
-                motoboyId: entregaMotoboyId || null,
-                origemAparelho: entregaOrigem,
-                fornecedorNome: entregaFornecedorNome,
-                fornecedorEndereco: entregaFornecedorEndereco,
-                fornecedorTelefone: entregaFornecedorTel,
-                clienteNome: cliente?.nome || nomeClienteLink.trim() || 'Cliente',
-                clienteTelefone: telefoneClienteLink || (clientes.find((c) => c.id === cliente?.id)?.telefone ?? ''),
-                enderecoEntrega: entregaEndereco.trim(),
-                referenciaEntrega: entregaReferencia.trim(),
-                aparelhoDescricao: firstAparelho?.descricao || 'Produto',
-                imeiVenda: firstAparelho?.imei || '',
-                valorCorrida: lerValorDigitado(entregaValorCorrida) || 0,
-                temUpgrade,
-                upgradeModelo: temUpgrade ? upgrade.modelo : '',
-              }),
-            });
-            const jsonEnt = await resEnt.json().catch(() => null);
-            if (!resEnt.ok || !jsonEnt?.ok) {
-              setResultadoEntrega({ linkUnico: '', whatsappEnviado: false, erro: jsonEnt?.error || 'Não foi possível criar a entrega.' });
-              avisar(jsonEnt?.error || 'Entrega do motoboy não foi criada.');
-              return;
-            }
-            setResultadoEntrega({
-              linkUnico: jsonEnt.linkUnico,
-              whatsappEnviado: Boolean(jsonEnt?.whatsappMotoboy?.enviado),
-            });
-          } catch {
-            setResultadoEntrega({ linkUnico: '', whatsappEnviado: false, erro: 'Falha de rede ao criar entrega.' });
-          }
-        })();
       }
       onLancada?.();
     } catch (err) {

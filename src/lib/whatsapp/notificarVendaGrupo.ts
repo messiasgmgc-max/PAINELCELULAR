@@ -47,7 +47,7 @@ export interface PagamentoVendaNotificacao {
   observacao?: string | null;
 }
 
-interface UpgradeDaVenda {
+export interface UpgradeDaVenda {
   estado: string;
   dados: {
     marca?: string;
@@ -60,6 +60,19 @@ interface UpgradeDaVenda {
     custo?: number;
   };
 }
+
+export interface EntregaVendaGrupo {
+  origem_aparelho?: 'estoque' | 'fornecedor' | string | null;
+  fornecedor_nome?: string | null;
+  fornecedor_endereco?: string | null;
+  fornecedor_telefone?: string | null;
+  endereco_entrega?: string | null;
+  referencia_entrega?: string | null;
+  motoboy_nome?: string | null;
+  valor_corrida?: number | string | null;
+}
+
+const SEPARADOR_GRUPO = '━━━━━━━━━━━━━━━━━━';
 
 export interface VendaParaNotificacaoGrupo {
   id: string;
@@ -314,6 +327,7 @@ export function formatarMensagemVendaGrupo(
   venda: VendaParaNotificacaoGrupo,
   opcoes?: {
     upgrades?: UpgradeDaVenda[];
+    entrega?: EntregaVendaGrupo | null;
     tipo?: TipoGrupoVenda;
     nomeLoja?: string | null;
     telefoneCliente?: string | null;
@@ -326,28 +340,31 @@ export function formatarMensagemVendaGrupo(
 
   const cabecalho =
     tipo === 'atacado'
-      ? `📦 *VENDA ATACADO LANÇADA NO SITE — #${codigo}*${sufixoLoja}`
-      : `🛒 *VENDA LANÇADA NO SITE — #${codigo}*${sufixoLoja}`;
+      ? `📦 *VENDA ATACADO #${codigo}*${sufixoLoja}`
+      : `🛒 *VENDA #${codigo}*${sufixoLoja}`;
 
   const clienteNome = String(venda.clienteNome || '').trim() || (tipo === 'atacado' ? 'Lojista' : 'Cliente');
   const telefone = String(opcoes?.telefoneCliente || venda.clienteTelefone || '').trim();
   const vendedor = String(venda.vendedor || '').trim();
   const dataHora = formatarDataHoraBrasilia(venda.dataPagamento || venda.created_at);
 
-  const linhas: string[] = [cabecalho];
-  linhas.push(`👤 *${tipo === 'atacado' ? 'Lojista' : 'Cliente'}:* ${clienteNome}${telefone ? ` (${telefone})` : ''}`);
-  if (vendedor) {
-    linhas.push(`🧑‍💼 *Vendedor:* ${vendedor}`);
+  const linhas: string[] = [cabecalho, SEPARADOR_GRUPO];
+  linhas.push(`👤 *${tipo === 'atacado' ? 'Lojista' : 'Cliente'}:* ${clienteNome}`);
+  if (telefone) {
+    linhas.push(`📞 ${telefone}`);
   }
-  linhas.push(`🕒 *Data:* ${dataHora}`);
+  const metaLinha = [vendedor ? `🧑‍💼 *Vendedor:* ${vendedor}` : '', `🕒 ${dataHora}`].filter(Boolean).join(' · ');
+  if (metaLinha) {
+    linhas.push(metaLinha);
+  }
 
   // Itens da venda
   const itens = Array.isArray(venda.itens) ? venda.itens.filter(Boolean) : [];
   if (itens.length > 0) {
     const totalUnidades = itens.reduce((acc, it) => acc + Math.max(1, Number(it.quantidade) || 1), 0);
     linhas.push('');
-    linhas.push(`📱 *Itens (${totalUnidades} ${totalUnidades === 1 ? 'un' : 'un'}):*`);
-    itens.forEach((it, idx) => {
+    linhas.push(`📱 *ITENS (${totalUnidades} un)*`);
+    itens.forEach((it) => {
       const qtd = Math.max(1, Number(it.quantidade) || 1);
       const descBase =
         String(it.descricao || '').trim() ||
@@ -363,13 +380,14 @@ export function formatarMensagemVendaGrupo(
           ? ` · ID ${codigoItem}`
           : '';
       const valorItem = Number(it.total ?? (Number(it.valor ?? it.valorExibir ?? it.valorUnitario ?? 0) * qtd));
-      const precoStr = valorItem > 0 ? ` — ${formatarReais(valorItem)}` : '';
+      const precoStr = valorItem > 0 ? ` — *${formatarReais(valorItem)}*` : '';
       const prefixQtd = qtd > 1 ? `${qtd}x ` : '';
-      linhas.push(`${idx + 1}. ${prefixQtd}${descBase}${ident}${rotuloCondicao(it.condicaoOriginal || it.condicao)}${precoStr}`);
+      linhas.push(`• ${prefixQtd}${descBase}${ident}${rotuloCondicao(it.condicaoOriginal || it.condicao)}${precoStr}`);
     });
   } else if (venda.descricao) {
     linhas.push('');
-    linhas.push(`📱 *Descrição:* ${String(venda.descricao).trim()}`);
+    linhas.push(`📱 *ITEM*`);
+    linhas.push(`• ${String(venda.descricao).trim()}`);
   }
 
   // Upgrade / Troca
@@ -382,7 +400,7 @@ export function formatarMensagemVendaGrupo(
       pendente: 'Aguardando conferência', aprovado: 'Entrada autorizada', devolvido: 'Devolvido',
       saiu: 'Saiu no mesmo dia', excluido: 'Excluído da fila',
     };
-    linhas.push('', '🔄 *Aparelhos recebidos no upgrade*');
+    linhas.push('', '🔄 *UPGRADE / TROCA*');
     upgrades.forEach(({ dados: d, estado }, i) => {
       const pagamento = trocas.find(t => d.imei && t.imei === d.imei)
         || (trocas.length === upgrades.length ? trocas[i] : undefined);
@@ -392,16 +410,16 @@ export function formatarMensagemVendaGrupo(
       const imei = d.imei || pagamento?.imei;
       const bateria = d.saude_bateria || pagamento?.bateria;
       const valor = Number(pagamento?.valor ?? d.custo);
-      linhas.push(
-        `${i + 1}. *${modelo}*${rotuloCondicao(d.condicao)}`,
-        [`IMEI ${imei || 'a conferir'}`, bateria && `Bateria ${String(bateria).replace(/%$/, '')}%`].filter(Boolean).join(' · '),
-        [valor > 0 && `Avaliação ${formatarReais(valor)}`, estados[estado]].filter(Boolean).join(' · ')
-      );
+      linhas.push(`• *${modelo}*${rotuloCondicao(d.condicao)}`);
+      const det = [`IMEI ${imei || 'a conferir'}`, bateria && `Bat ${String(bateria).replace(/%$/, '')}%`].filter(Boolean).join(' · ');
+      linhas.push(`  ${det}`);
+      const fin = [valor > 0 && `Avaliação ${formatarReais(valor)}`, estados[estado]].filter(Boolean).join(' · ');
+      if (fin) linhas.push(`  ${fin}`);
     });
   } else if (resumoPdv && (!trocas.length || (trocas.length === 1 && !trocas[0].descricao))) {
-    linhas.push('', `🔄 *Upgrade / Troca:* ${resumoPdv}`);
+    linhas.push('', '🔄 *UPGRADE / TROCA*', `• ${resumoPdv}`);
   } else if (trocas.length > 0) {
-    linhas.push('');
+    linhas.push('', '🔄 *UPGRADE / TROCA*');
     trocas.forEach((t) => {
       const detalhes = [
         t.descricao ? String(t.descricao).trim() : '',
@@ -411,16 +429,52 @@ export function formatarMensagemVendaGrupo(
         .filter(Boolean)
         .join(' · ');
       const valorTroca = Number(t.valor || 0);
-      const valorStr = valorTroca > 0 ? ` (${formatarReais(valorTroca)})` : '';
-      linhas.push(`🔄 *Upgrade / Troca:* ${detalhes || 'Aparelho na troca'}${valorStr}`);
+      const valorStr = valorTroca > 0 ? ` — *${formatarReais(valorTroca)}*` : '';
+      linhas.push(`• ${detalhes || 'Aparelho na troca'}${valorStr}`);
     });
+  }
+
+  // Entrega / Motoboy / Fornecedor
+  const entrega = opcoes?.entrega;
+  if (entrega && (entrega.endereco_entrega || entrega.origem_aparelho === 'fornecedor' || entrega.fornecedor_nome)) {
+    const ehFornecedor = entrega.origem_aparelho === 'fornecedor';
+    const corridaNum = Number(entrega.valor_corrida || 0);
+    linhas.push('', '🛵 *ENTREGA — MOTOBOY*');
+
+    const motoboyInfo = [
+      entrega.motoboy_nome ? `*Motoboy:* ${entrega.motoboy_nome}` : '',
+      corridaNum > 0 ? `Corrida *${formatarReais(corridaNum)}*` : '',
+    ].filter(Boolean).join(' · ');
+    if (motoboyInfo) {
+      linhas.push(`• ${motoboyInfo}`);
+    }
+
+    if (ehFornecedor) {
+      const nomeForn = String(entrega.fornecedor_nome || '').trim();
+      linhas.push(`• *Origem:* Fornecedor${nomeForn ? ` — *${nomeForn}*` : ''}`);
+      if (entrega.fornecedor_telefone) {
+        linhas.push(`  Tel. forn.: ${String(entrega.fornecedor_telefone).trim()}`);
+      }
+      if (entrega.fornecedor_endereco) {
+        linhas.push(`  Retirada: ${String(entrega.fornecedor_endereco).trim()}`);
+      }
+    } else {
+      linhas.push(`• *Origem:* Estoque da loja`);
+    }
+
+    if (entrega.endereco_entrega) {
+      linhas.push(`• *Endereço:* ${String(entrega.endereco_entrega).trim()}`);
+      if (entrega.referencia_entrega) {
+        linhas.push(`  Ref.: ${String(entrega.referencia_entrega).trim()}`);
+      }
+    }
   }
 
   // Totais e pagamento
   const valorTotal = Number(venda.valor || 0);
   const desconto = Number(venda.descontoTotal || 0);
-  linhas.push('');
-  linhas.push(`💰 *Total:* ${formatarReais(valorTotal)}${desconto > 0 ? ` _(desc. ${formatarReais(desconto)})_` : ''}`);
+  linhas.push('', SEPARADOR_GRUPO);
+  linhas.push(`💰 *TOTAL: ${formatarReais(valorTotal)}*${desconto > 0 ? ` _(desc. ${formatarReais(desconto)})_` : ''}`);
 
   if (pagamentos.length > 0) {
     const partesPgto = pagamentos.map((p) => {
@@ -454,7 +508,7 @@ export function formatarMensagemVendaGrupo(
 
   const extras: string[] = [];
   const tipoEntrega = String(venda.tipoEntrega || '').trim();
-  if (tipoEntrega && tipoEntrega.toLowerCase() !== 'varejo' && tipoEntrega.toLowerCase() !== 'atacado') {
+  if (!entrega && tipoEntrega && tipoEntrega.toLowerCase() !== 'varejo' && tipoEntrega.toLowerCase() !== 'atacado') {
     extras.push(`🚚 ${tipoEntrega}`);
   }
   const origemVenda = String(venda.origem_venda || '').trim();
@@ -491,6 +545,7 @@ export interface ParamsNotificarVendaGrupo {
   venda: VendaParaNotificacaoGrupo;
   origem?: string | null;
   forcarTipo?: TipoGrupoVenda;
+  entrega?: EntregaVendaGrupo | null;
 }
 
 export interface ResultadoNotificarVendaGrupo {
@@ -761,8 +816,48 @@ export async function notificarVendaNoGrupoWhatsApp(
     }
   }
 
+  // Busca dados da entrega / motoboy / fornecedor (ou usa o fallback enviado pelo PDV)
+  let entrega: EntregaVendaGrupo | null = params.entrega || null;
+  if (supabase && typeof (supabase as any).from === 'function') {
+    try {
+      let qEnt = supabase
+        .from('entregas_motoboy')
+        .select('motoboy_id, origem_aparelho, fornecedor_nome, fornecedor_endereco, fornecedor_telefone, endereco_entrega, referencia_entrega, valor_corrida')
+        .eq('venda_id', venda.id)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      if (lojaId) qEnt = qEnt.eq('loja_id', lojaId);
+      const { data: entRows, error: errEnt } = await qEnt;
+      const ent = !errEnt && Array.isArray(entRows) ? entRows[0] : null;
+      if (ent) {
+        let motoboyNome: string | null = params.entrega?.motoboy_nome || null;
+        if (!motoboyNome && ent.motoboy_id) {
+          const { data: mb } = await supabase
+            .from('motoboys')
+            .select('nome')
+            .eq('id', ent.motoboy_id)
+            .maybeSingle();
+          if (mb?.nome) motoboyNome = String(mb.nome);
+        }
+        entrega = {
+          origem_aparelho: ent.origem_aparelho,
+          fornecedor_nome: ent.fornecedor_nome,
+          fornecedor_endereco: ent.fornecedor_endereco,
+          fornecedor_telefone: ent.fornecedor_telefone,
+          endereco_entrega: ent.endereco_entrega,
+          referencia_entrega: ent.referencia_entrega,
+          motoboy_nome: motoboyNome,
+          valor_corrida: ent.valor_corrida,
+        };
+      }
+    } catch {
+      // tabela pode ainda não existir; mantém fallback
+    }
+  }
+
   const resumo = formatarMensagemVendaGrupo(venda, {
     upgrades,
+    entrega,
     tipo,
     nomeLoja,
     telefoneCliente,
