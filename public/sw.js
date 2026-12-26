@@ -1,7 +1,7 @@
 // sw.js — Cache estável para chunks imutáveis + Stale-While-Revalidate para assets + Network-First para HTML
-const STATIC_CACHE = 'phone-center-static-v3';
-const ASSET_CACHE = 'phone-center-assets-v3';
-const PAGE_CACHE = 'phone-center-pages-v3';
+const STATIC_CACHE = 'phone-center-static-v4';
+const ASSET_CACHE = 'phone-center-assets-v4';
+const PAGE_CACHE = 'phone-center-pages-v4';
 const ACTIVE_CACHES = new Set([STATIC_CACHE, ASSET_CACHE, PAGE_CACHE]);
 
 self.addEventListener('install', (event) => {
@@ -43,8 +43,18 @@ self.addEventListener('fetch', (event) => {
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // Em desenvolvimento os chunks não têm hash no nome: o cache serviria código antigo.
-  if (self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1') return;
+  // Em desenvolvimento (localhost ou rede local) os chunks não têm hash no nome: o cache serviria código antigo.
+  const host = self.location.hostname;
+  if (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.endsWith('.local') ||
+    /^192\.168\./.test(host) ||
+    /^10\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+  ) {
+    return;
+  }
 
   // Nunca intercepta APIs, Supabase ou dados dinâmicos do Next.js
   if (
