@@ -352,7 +352,7 @@ export function PhoneCenterLiveButton() {
             startCall();
           }
         }}
-        className="fixed bottom-[calc(env(safe-area-inset-bottom)+84px)] right-4 md:bottom-[72px] md:right-5 z-[997] flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-xl shadow-violet-600/35 border border-violet-300/30 hover:scale-105 active:scale-95 hover:shadow-2xl transition-all cursor-pointer"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom)+128px)] right-4 md:bottom-[72px] md:right-5 z-[997] flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-xl shadow-violet-600/35 border border-violet-300/30 hover:scale-105 active:scale-95 hover:shadow-2xl transition-all cursor-pointer"
         title="IA PhoneCenter (Voz)"
         aria-label="Abrir IA PhoneCenter por voz"
       >

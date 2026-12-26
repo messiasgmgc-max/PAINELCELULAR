@@ -17,6 +17,7 @@ import {
   RotateCcw,
   Eye,
   EyeOff,
+  Settings,
   Download,
   MessageCircle,
   Copy,
@@ -54,6 +55,7 @@ export function TaxasMaquininhaTab() {
   const [perfis, setPerfis] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
+  const [mostrarGerenciador, setMostrarGerenciador] = useState(false);
   const [perfilNome, setPerfilNome] = useState('');
   const [editingGrupoNome, setEditingGrupoNome] = useState<string | null>(null);
   
@@ -707,12 +709,13 @@ export function TaxasMaquininhaTab() {
           )}
         </div>
 
-        {perfisAgrupados.length > 0 && (
-          <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {perfisAgrupados.length > 0 && (
             <button
               type="button"
               onClick={() => setModoAvancado(!modoAvancado)}
               title={modoAvancado ? 'Modo Lojista ativo (ver lucro/custo)' : 'Modo Cliente ativo (oculta margens)'}
+              aria-label={modoAvancado ? 'Ativar Modo Cliente' : 'Ativar Modo Lojista'}
               className={`h-8 px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                 modoAvancado
                   ? 'bg-amber-500/15 text-amber-300 border-amber-500/35 hover:bg-amber-500/25'
@@ -722,8 +725,17 @@ export function TaxasMaquininhaTab() {
               {modoAvancado ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
               <span className="hidden sm:inline">{modoAvancado ? 'Lojista' : 'Cliente'}</span>
             </button>
-          </div>
-        )}
+          )}
+          <button
+            type="button"
+            onClick={() => setMostrarGerenciador(true)}
+            title="Gerenciar perfis e taxas (criar, editar, remover)"
+            aria-label="Gerenciar perfis de maquininha"
+            className="w-8 h-8 rounded-xl bg-slate-900/75 hover:bg-slate-800 border border-white/10 hover:border-cyan-500/40 flex items-center justify-center text-slate-300 hover:text-cyan-300 transition-all cursor-pointer"
+          >
+            <Settings className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Seletor de maquininha em chips horizontais compactos */}
@@ -1129,299 +1141,336 @@ export function TaxasMaquininhaTab() {
         </div>
       )}
 
-      {/* BLOCO DE CADASTRO E EDIÇÃO DE PERFIL */}
-      <div className="rounded-3xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-4 sm:p-5 text-white shadow-xl shadow-black/20">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-300">
-            <CreditCard className="w-4 h-4 text-cyan-400" />
-            {editingGrupoNome ? (
-              <span className="text-cyan-300">Editando: {editingGrupoNome}</span>
-            ) : (
-              <span>Gerenciar Perfis (Até 24x)</span>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            {editingGrupoNome && (
-              <Button
-                variant="outline"
-                onClick={resetarFormulario}
-                className="gap-1.5 border-white/15 bg-white/5 text-xs font-semibold text-slate-300 hover:bg-white/15 h-9 rounded-xl"
-              >
-                <X className="w-3.5 h-3.5" /> Cancelar
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              onClick={() => {
-                if (mostrarFormulario && editingGrupoNome) {
-                  resetarFormulario();
-                } else {
-                  setMostrarFormulario((v) => !v);
-                }
-              }}
-              className="gap-1.5 border-white/15 bg-white/10 text-xs font-bold text-white hover:bg-white/20 h-9 rounded-xl w-full sm:w-auto"
-            >
-              <Plus className="w-3.5 h-3.5" /> {mostrarFormulario ? 'Fechar' : 'Novo Perfil'}
-            </Button>
-          </div>
-        </div>
-
-        {mostrarFormulario && (
-          <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950/60 p-3.5 sm:p-5 animate-in fade-in zoom-in-95">
-            <div className="flex flex-col lg:flex-row lg:items-end gap-4 mb-5 pb-5 border-b border-white/10">
-              <div className="flex-1">
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-                  Nome da Maquininha / Perfil
-                </label>
-                <input
-                  className="w-full rounded-xl border border-white/10 bg-slate-900/80 px-3.5 py-2.5 text-sm font-medium text-white outline-none placeholder:text-slate-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all"
-                  placeholder="Ex: InfinitePay, Ton, Stone, Mercado Pago..."
-                  value={perfilNome}
-                  onChange={(e) => setPerfilNome(e.target.value)}
-                />
-              </div>
-
-              <div className="flex items-center gap-2.5 bg-cyan-950/30 px-3 py-2.5 rounded-xl border border-cyan-500/30 w-full lg:w-auto">
-                <input
-                  type="checkbox"
-                  id="taxas-aumentadas"
-                  className="w-4 h-4 accent-cyan-500 rounded cursor-pointer"
-                  checked={usarTaxasAumentadas}
-                  onChange={(e) => setUsarTaxasAumentadas(e.target.checked)}
-                />
-                <label
-                  htmlFor="taxas-aumentadas"
-                  className="text-xs font-bold text-cyan-200 cursor-pointer select-none"
-                >
-                  Ativar Taxas Aumentadas (Lucro)
-                </label>
-              </div>
+      {/* POP-UP DE GERENCIAMENTO DE PERFIS (ABERTO PELA ENGRENAGEM NO TOPO) */}
+      {mostrarGerenciador && (
+        <div
+          className="fixed inset-0 z-[1010] flex items-end sm:items-center justify-center bg-slate-950/80 backdrop-blur-md p-0 sm:p-4 animate-in fade-in duration-200"
+          onClick={() => setMostrarGerenciador(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Gerenciar perfis de maquininha"
+        >
+          <div
+            className="relative w-full sm:max-w-3xl max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-white/15 bg-slate-900/95 backdrop-blur-2xl text-white shadow-2xl overflow-hidden animate-in slide-in-from-bottom sm:zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Reflexo de vidro no topo */}
+            <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-white/50 to-transparent opacity-50 pointer-events-none" />
+            <div className="sm:hidden flex justify-center pt-2.5 pb-0.5 shrink-0">
+              <div className="w-10 h-1 rounded-full bg-slate-600/80" />
             </div>
 
-            <div className="grid gap-2.5 xl:max-h-[460px] overflow-y-auto pr-1">
-              {linhas.map((linha, index) => {
-                const isDebito = linha.parcelas === 0;
-                return (
-                  <div
-                    key={index}
-                    className={`rounded-xl border p-3 flex flex-col md:flex-row md:items-center gap-3 transition-colors ${
-                      isDebito
-                        ? 'border-purple-500/30 bg-purple-950/20 hover:border-purple-500/50'
-                        : 'border-white/5 bg-slate-900/60 hover:border-white/10'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 shrink-0 min-w-[78px]">
-                      {isDebito ? (
-                        <span className="text-[10px] font-black bg-purple-600 text-white px-2 py-0.5 rounded-lg uppercase tracking-wider">
-                          DÉBITO
-                        </span>
-                      ) : (
-                        <span className="text-sm font-extrabold text-cyan-300">{linha.label}</span>
-                      )}
-                    </div>
-
-                    {/* TAXAS BASE */}
-                    <div className="flex-1 grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-1 block">
-                          M/V ({isDebito ? 'Déb.' : 'Base'})
-                        </label>
-                        <input
-                          className="w-full rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs font-medium text-white outline-none focus:border-cyan-500 transition-colors"
-                          type="number"
-                          step="0.01"
-                          placeholder={isDebito ? 'Ex: 1.2' : 'Ex: 3.5'}
-                          value={linha.taxaBaseMaster}
-                          onChange={(e) => atualizarLinha(index, 'taxaBaseMaster', e.target.value)}
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-1 block">
-                          Elo ({isDebito ? 'Déb.' : 'Base'})
-                        </label>
-                        <input
-                          className="w-full rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs font-medium text-white outline-none focus:border-cyan-500 transition-colors"
-                          type="number"
-                          step="0.01"
-                          placeholder={isDebito ? 'Ex: 1.99' : 'Ex: 4.2'}
-                          value={linha.taxaBaseElo}
-                          onChange={(e) => atualizarLinha(index, 'taxaBaseElo', e.target.value)}
-                        />
-                      </div>
-                    </div>
-
-                    {/* TAXAS CLIENTE */}
-                    {usarTaxasAumentadas && (
-                      <div className="flex-1 grid grid-cols-2 gap-2.5 border-t md:border-t-0 md:border-l border-white/10 pt-2.5 md:pt-0 md:pl-4">
-                        <div>
-                          <label className="text-[10px] text-cyan-400 uppercase font-bold tracking-wider mb-1 block">
-                            M/V (Cliente)
-                          </label>
-                          <input
-                            className="w-full rounded-lg border border-cyan-500/40 bg-cyan-950/40 px-2.5 py-1.5 text-xs font-medium text-cyan-100 outline-none focus:border-cyan-400 transition-colors placeholder:text-cyan-800"
-                            type="number"
-                            step="0.01"
-                            placeholder="Ex: 5.0"
-                            value={linha.taxaClienteMaster}
-                            onChange={(e) => atualizarLinha(index, 'taxaClienteMaster', e.target.value)}
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] text-cyan-400 uppercase font-bold tracking-wider mb-1 block">
-                            Elo (Cliente)
-                          </label>
-                          <input
-                            className="w-full rounded-lg border border-cyan-500/40 bg-cyan-950/40 px-2.5 py-1.5 text-xs font-medium text-cyan-100 outline-none focus:border-cyan-400 transition-colors placeholder:text-cyan-800"
-                            type="number"
-                            step="0.01"
-                            placeholder="Ex: 6.0"
-                            value={linha.taxaClienteElo}
-                            onChange={(e) => atualizarLinha(index, 'taxaClienteElo', e.target.value)}
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="mt-5 flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-4 border-t border-white/10">
-              <Button
+            {/* Header fixo do modal */}
+            <div className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-white/10">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300 shrink-0">
+                  <Settings className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-sm sm:text-base font-extrabold text-white truncate">
+                    {editingGrupoNome ? `Editando: ${editingGrupoNome}` : 'Gerenciar Perfis (Até 24x)'}
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    {perfisAgrupados.length}/3 perfis cadastrados nesta loja
+                  </p>
+                </div>
+              </div>
+              <button
                 type="button"
-                onClick={adicionarLinha}
-                variant="secondary"
-                className="gap-1.5 bg-white/10 font-semibold text-white hover:bg-white/20 w-full sm:w-auto h-9 rounded-xl text-xs"
+                onClick={() => setMostrarGerenciador(false)}
+                aria-label="Fechar gerenciador de perfis"
+                className="w-8 h-8 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer shrink-0"
               >
-                <Plus className="w-3.5 h-3.5" /> Parcela Extra (+1x)
-              </Button>
-              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Conteúdo rolável do modal */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+              {/* Ação Novo Perfil */}
+              <div className="flex items-center justify-end gap-2">
                 {editingGrupoNome && (
                   <Button
-                    type="button"
+                    variant="outline"
                     onClick={resetarFormulario}
-                    variant="ghost"
-                    className="text-slate-400 hover:text-white w-full sm:w-auto h-9 text-xs"
+                    className="gap-1.5 border-white/15 bg-white/5 text-xs font-semibold text-slate-300 hover:bg-white/15 h-9 rounded-xl"
                   >
-                    Cancelar
+                    <X className="w-3.5 h-3.5" /> Cancelar edição
                   </Button>
                 )}
                 <Button
-                  type="button"
-                  onClick={salvarPerfil}
-                  className="gap-1.5 bg-cyan-600 font-bold text-white hover:bg-cyan-500 w-full sm:w-auto h-9 rounded-xl text-xs shadow-lg shadow-cyan-900/20"
+                  variant="outline"
+                  onClick={() => {
+                    if (mostrarFormulario && editingGrupoNome) {
+                      resetarFormulario();
+                    } else {
+                      setMostrarFormulario((v) => !v);
+                    }
+                  }}
+                  className="gap-1.5 border-cyan-500/30 bg-cyan-500/15 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25 h-9 rounded-xl w-full sm:w-auto"
                 >
-                  <Save className="w-3.5 h-3.5" /> {editingGrupoNome ? 'Salvar Alterações' : 'Salvar Perfil'}
+                  <Plus className="w-3.5 h-3.5" /> {mostrarFormulario ? 'Fechar formulário' : 'Novo Perfil'}
                 </Button>
+              </div>
+
+              {mostrarFormulario && (
+                <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-3.5 sm:p-5 animate-in fade-in zoom-in-95">
+                  <div className="flex flex-col lg:flex-row lg:items-end gap-4 mb-5 pb-5 border-b border-white/10">
+                    <div className="flex-1">
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                        Nome da Maquininha / Perfil
+                      </label>
+                      <input
+                        className="w-full rounded-xl border border-white/10 bg-slate-900/80 px-3.5 py-2.5 text-sm font-medium text-white outline-none placeholder:text-slate-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all"
+                        placeholder="Ex: InfinitePay, Ton, Stone, Mercado Pago..."
+                        value={perfilNome}
+                        onChange={(e) => setPerfilNome(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2.5 bg-cyan-950/30 px-3 py-2.5 rounded-xl border border-cyan-500/30 w-full lg:w-auto">
+                      <input
+                        type="checkbox"
+                        id="taxas-aumentadas"
+                        className="w-4 h-4 accent-cyan-500 rounded cursor-pointer"
+                        checked={usarTaxasAumentadas}
+                        onChange={(e) => setUsarTaxasAumentadas(e.target.checked)}
+                      />
+                      <label
+                        htmlFor="taxas-aumentadas"
+                        className="text-xs font-bold text-cyan-200 cursor-pointer select-none"
+                      >
+                        Ativar Taxas Aumentadas (Lucro)
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-2.5 max-h-[380px] overflow-y-auto pr-1">
+                    {linhas.map((linha, index) => {
+                      const isDebito = linha.parcelas === 0;
+                      return (
+                        <div
+                          key={index}
+                          className={`rounded-xl border p-3 flex flex-col md:flex-row md:items-center gap-3 transition-colors ${
+                            isDebito
+                              ? 'border-purple-500/30 bg-purple-950/20 hover:border-purple-500/50'
+                              : 'border-white/5 bg-slate-900/60 hover:border-white/10'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 shrink-0 min-w-[78px]">
+                            {isDebito ? (
+                              <span className="text-[10px] font-black bg-purple-600 text-white px-2 py-0.5 rounded-lg uppercase tracking-wider">
+                                DÉBITO
+                              </span>
+                            ) : (
+                              <span className="text-sm font-extrabold text-cyan-300">{linha.label}</span>
+                            )}
+                          </div>
+
+                          <div className="flex-1 grid grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-1 block">
+                                M/V ({isDebito ? 'Déb.' : 'Base'})
+                              </label>
+                              <input
+                                className="w-full rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs font-medium text-white outline-none focus:border-cyan-500 transition-colors"
+                                type="number"
+                                step="0.01"
+                                placeholder={isDebito ? 'Ex: 1.2' : 'Ex: 3.5'}
+                                value={linha.taxaBaseMaster}
+                                onChange={(e) => atualizarLinha(index, 'taxaBaseMaster', e.target.value)}
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-1 block">
+                                Elo ({isDebito ? 'Déb.' : 'Base'})
+                              </label>
+                              <input
+                                className="w-full rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs font-medium text-white outline-none focus:border-cyan-500 transition-colors"
+                                type="number"
+                                step="0.01"
+                                placeholder={isDebito ? 'Ex: 1.99' : 'Ex: 4.2'}
+                                value={linha.taxaBaseElo}
+                                onChange={(e) => atualizarLinha(index, 'taxaBaseElo', e.target.value)}
+                              />
+                            </div>
+                          </div>
+
+                          {usarTaxasAumentadas && (
+                            <div className="flex-1 grid grid-cols-2 gap-2.5 border-t md:border-t-0 md:border-l border-white/10 pt-2.5 md:pt-0 md:pl-4">
+                              <div>
+                                <label className="text-[10px] text-cyan-400 uppercase font-bold tracking-wider mb-1 block">
+                                  M/V (Cliente)
+                                </label>
+                                <input
+                                  className="w-full rounded-lg border border-cyan-500/40 bg-cyan-950/40 px-2.5 py-1.5 text-xs font-medium text-cyan-100 outline-none focus:border-cyan-400 transition-colors placeholder:text-cyan-800"
+                                  type="number"
+                                  step="0.01"
+                                  placeholder="Ex: 5.0"
+                                  value={linha.taxaClienteMaster}
+                                  onChange={(e) => atualizarLinha(index, 'taxaClienteMaster', e.target.value)}
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[10px] text-cyan-400 uppercase font-bold tracking-wider mb-1 block">
+                                  Elo (Cliente)
+                                </label>
+                                <input
+                                  className="w-full rounded-lg border border-cyan-500/40 bg-cyan-950/40 px-2.5 py-1.5 text-xs font-medium text-cyan-100 outline-none focus:border-cyan-400 transition-colors placeholder:text-cyan-800"
+                                  type="number"
+                                  step="0.01"
+                                  placeholder="Ex: 6.0"
+                                  value={linha.taxaClienteElo}
+                                  onChange={(e) => atualizarLinha(index, 'taxaClienteElo', e.target.value)}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-5 flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-4 border-t border-white/10">
+                    <Button
+                      type="button"
+                      onClick={adicionarLinha}
+                      variant="secondary"
+                      className="gap-1.5 bg-white/10 font-semibold text-white hover:bg-white/20 w-full sm:w-auto h-9 rounded-xl text-xs"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Parcela Extra (+1x)
+                    </Button>
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                      {editingGrupoNome && (
+                        <Button
+                          type="button"
+                          onClick={resetarFormulario}
+                          variant="ghost"
+                          className="text-slate-400 hover:text-white w-full sm:w-auto h-9 text-xs"
+                        >
+                          Cancelar
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        onClick={salvarPerfil}
+                        className="gap-1.5 bg-cyan-600 font-bold text-white hover:bg-cyan-500 w-full sm:w-auto h-9 rounded-xl text-xs shadow-lg shadow-cyan-900/20"
+                      >
+                        <Save className="w-3.5 h-3.5" /> {editingGrupoNome ? 'Salvar Alterações' : 'Salvar Perfil'}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!editingGrupoNome && !podeAdicionar && (
+                <p className="text-xs font-medium text-amber-300 bg-amber-500/10 p-2.5 rounded-xl border border-amber-500/20">
+                  Limite de 3 perfis atingido para esta loja. Use <b>Editar</b> para atualizar um perfil existente.
+                </p>
+              )}
+
+              {/* Lista de cadastrados */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-white/10">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
+                    Perfis Cadastrados
+                  </h3>
+                  <span className="text-[11px] font-bold text-cyan-300 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-lg">
+                    {perfisAgrupados.length}/3
+                  </span>
+                </div>
+
+                {loading ? (
+                  <p className="py-5 text-xs font-medium text-slate-400 text-center">
+                    Carregando as taxas...
+                  </p>
+                ) : perfisAgrupados.length === 0 ? (
+                  <p className="py-5 text-xs font-medium text-slate-400 text-center">
+                    Nenhum perfil cadastrado. Toque em <b>Novo Perfil</b> acima para começar.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {perfisAgrupados.map((grupo) => (
+                      <div
+                        key={grupo.nome}
+                        className="rounded-2xl border border-white/10 bg-slate-950/50 p-3.5 hover:border-cyan-500/30 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-3">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <p className="text-sm sm:text-base font-extrabold text-white truncate">
+                              {grupo.nome}
+                            </p>
+                            {editingGrupoNome === grupo.nome && (
+                              <span className="shrink-0 text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded-full">
+                                Em edição
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => editarPerfil(grupo.nome)}
+                              className="h-8 px-2.5 border-cyan-500/30 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 rounded-xl text-[11px] font-bold"
+                            >
+                              <Edit className="w-3 h-3 mr-1" /> Editar
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => removerPerfil(grupo.nome)}
+                              aria-label={`Remover perfil ${grupo.nome}`}
+                              className="h-8 px-2.5 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 rounded-xl text-[11px] font-bold"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </Button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-1.5">
+                          {grupo.itens.map((perfil) => {
+                            const parte = perfil.nome?.split(' | ')[1] || '1x';
+                            const isDebito =
+                              parte.toLowerCase().includes('débito') ||
+                              parte.toLowerCase().includes('debito') ||
+                              parte === '0x';
+                            return (
+                              <div
+                                key={perfil.id}
+                                className={`rounded-xl p-2 flex flex-col gap-0.5 ${
+                                  isDebito
+                                    ? 'border border-purple-500/30 bg-purple-950/25'
+                                    : 'border border-white/10 bg-slate-900/60'
+                                }`}
+                              >
+                                <strong
+                                  className={`text-[10.5px] font-extrabold ${
+                                    isDebito ? 'text-purple-300' : 'text-cyan-300'
+                                  }`}
+                                >
+                                  {isDebito ? 'DÉBITO' : parte}
+                                </strong>
+                                <div className="flex justify-between items-center text-[10px] text-slate-400 tabular-nums">
+                                  <span>M/V</span>
+                                  <span className="font-bold text-white">{perfil.taxa_cliente_master}%</span>
+                                </div>
+                                <div className="flex justify-between items-center text-[10px] text-slate-400 tabular-nums">
+                                  <span>Elo</span>
+                                  <span className="font-bold text-white">{perfil.taxa_cliente_elo}%</span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>
-        )}
-
-        {!editingGrupoNome && !podeAdicionar && (
-          <p className="mt-3 text-xs font-medium text-amber-300 bg-amber-500/10 p-2.5 rounded-xl border border-amber-500/20">
-            Limite de 3 perfis atingido para esta loja. Use <b>Editar</b> para atualizar um perfil existente.
-          </p>
-        )}
-      </div>
-
-      {/* BLOCO DA LISTA DE CADASTRADOS */}
-      <div className="rounded-3xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-4 sm:p-5 shadow-xl shadow-black/20">
-        <div className="flex items-center justify-between pb-3 border-b border-white/10">
-          <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-200">
-            Perfis Cadastrados
-          </h2>
-          <span className="text-[11px] font-bold text-cyan-300 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-lg">
-            {perfisAgrupados.length}/3
-          </span>
         </div>
-
-        {loading ? (
-          <p className="pt-5 text-xs font-medium text-slate-400 text-center">
-            Carregando as taxas...
-          </p>
-        ) : perfisAgrupados.length === 0 ? (
-          <p className="pt-5 text-xs font-medium text-slate-400 text-center">
-            Nenhum perfil cadastrado. Adicione um perfil acima para simular vendas.
-          </p>
-        ) : (
-          <div className="space-y-3 pt-3.5">
-            {perfisAgrupados.map((grupo) => (
-              <div
-                key={grupo.nome}
-                className="rounded-2xl border border-white/10 bg-slate-950/50 p-3.5 hover:border-cyan-500/30 transition-colors"
-              >
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <p className="text-sm sm:text-base font-extrabold text-white truncate">
-                      {grupo.nome}
-                    </p>
-                    {editingGrupoNome === grupo.nome && (
-                      <span className="shrink-0 text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded-full">
-                        Em edição
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => editarPerfil(grupo.nome)}
-                      className="h-8 px-2.5 border-cyan-500/30 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 rounded-xl text-[11px] font-bold"
-                    >
-                      <Edit className="w-3 h-3 mr-1" /> Editar
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => removerPerfil(grupo.nome)}
-                      className="h-8 px-2.5 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 rounded-xl text-[11px] font-bold"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-1.5">
-                  {grupo.itens.map((perfil) => {
-                    const parte = perfil.nome?.split(' | ')[1] || '1x';
-                    const isDebito =
-                      parte.toLowerCase().includes('débito') ||
-                      parte.toLowerCase().includes('debito') ||
-                      parte === '0x';
-                    return (
-                      <div
-                        key={perfil.id}
-                        className={`rounded-xl p-2 flex flex-col gap-0.5 ${
-                          isDebito
-                            ? 'border border-purple-500/30 bg-purple-950/25'
-                            : 'border border-white/10 bg-slate-900/60'
-                        }`}
-                      >
-                        <strong
-                          className={`text-[10.5px] font-extrabold ${
-                            isDebito ? 'text-purple-300' : 'text-cyan-300'
-                          }`}
-                        >
-                          {isDebito ? 'DÉBITO' : parte}
-                        </strong>
-                        <div className="flex justify-between items-center text-[10px] text-slate-400 tabular-nums">
-                          <span>M/V</span>
-                          <span className="font-bold text-white">{perfil.taxa_cliente_master}%</span>
-                        </div>
-                        <div className="flex justify-between items-center text-[10px] text-slate-400 tabular-nums">
-                          <span>Elo</span>
-                          <span className="font-bold text-white">{perfil.taxa_cliente_elo}%</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }
