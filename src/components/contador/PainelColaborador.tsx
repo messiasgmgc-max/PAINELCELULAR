@@ -27,6 +27,7 @@ import { DIAS_DA_SEMANA, nomeNasVendas, type Beneficio, type Dica, type Solicita
 import { LancarVenda } from '@/components/vendas/LancarVenda';
 import { MinhasVendasHoje } from '@/components/fechamento/MinhasVendasHoje';
 import { AcoesRapidas } from '@/components/minha-area/AcoesRapidas';
+import { EntregasMotoboyCard } from '@/components/minha-area/EntregasMotoboyCard';
 import { MetasDaEquipe } from '@/components/minha-area/MetasDaEquipe';
 import type { Contador, DadosColaborador } from '@/hooks/useContador';
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, Kpi, LinhaCobranca, ModalNovoPedido, Vazio, comAviso, dataBr, nomeDoMes } from './comum';
@@ -186,6 +187,7 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
         </div>
 
         <AcoesRapidas colaboradorId={c.id} gestor={gestor} mes={mes} />
+        <EntregasMotoboyCard versao={vendasLancadas} />
         <NotinhasRecentes versao={vendasLancadas} gestor={gestor} onEditou={() => setVendasLancadas((v) => v + 1)} />
         <MinhasVendasHoje versao={vendasLancadas} gestor={gestor} onEditou={() => setVendasLancadas((v) => v + 1)} />
 
@@ -407,6 +409,7 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
       {mostraOperacao && (
         <div className="space-y-4">
           <AcoesRapidas colaboradorId={c.id} gestor={gestor} mes={mes} />
+          <EntregasMotoboyCard versao={vendasLancadas} />
           <MinhasVendasHoje versao={vendasLancadas} gestor={gestor} onEditou={() => setVendasLancadas((v) => v + 1)} />
           <NotinhasRecentes versao={vendasLancadas} gestor={gestor} onEditou={() => setVendasLancadas((v) => v + 1)} />
         </div>

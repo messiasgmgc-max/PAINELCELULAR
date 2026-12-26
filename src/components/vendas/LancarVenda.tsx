@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AlertTriangle, Camera, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, Image as ImageIcon, Loader2, Megaphone, Minus, Plus, QrCode, Repeat, Search, Send, Sprout, Trash2, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, Bike, Camera, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, Image as ImageIcon, Loader2, Megaphone, Minus, Plus, QrCode, Repeat, Search, Send, Sprout, Trash2, UserPlus, X } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/hooks/useAuth';
 import { useAparelhos } from '@/hooks/useAparelhos';
 import { useClientes } from '@/hooks/useClientes';
+import { useMotoboys } from '@/hooks/useMotoboys';
 import type { Aparelho, Cliente } from '@/lib/db/types';
 import { cn, getAparelhoCodigo } from '@/lib/utils';
 import { filtrarESortearAparelhos } from '@/lib/buscaEstoque';
@@ -176,6 +177,7 @@ export function LancarVenda({
   const { usuario } = useAuth();
   const { aparelhos, fetchAparelhos } = useAparelhos();
   const { clientes, criarCliente } = useClientes();
+  const { motoboys, fetchMotoboys } = useMotoboys(usuario?.lojaId, true);
   const [passo, setPasso] = useState(0);
   const [itens, setItens] = useState<ItemVendaSimples[]>([]);
   const [busca, setBusca] = useState('');
@@ -204,6 +206,26 @@ export function LancarVenda({
   const [telefoneEnvioLink, setTelefoneEnvioLink] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [resultado, setResultado] = useState<(Resultado & { clientePeloLink?: boolean; linkAtivacao?: string }) | null>(null);
+  // Integração Motoboy (Entrega)
+  const [entregaAtiva, setEntregaAtiva] = useState(false);
+  const [entregaOrigem, setEntregaOrigem] = useState<'estoque' | 'fornecedor'>('estoque');
+  const [entregaFornecedorNome, setEntregaFornecedorNome] = useState('');
+  const [entregaFornecedorEndereco, setEntregaFornecedorEndereco] = useState('');
+  const [entregaFornecedorTel, setEntregaFornecedorTel] = useState('');
+  const [entregaEndereco, setEntregaEndereco] = useState('');
+  const [entregaReferencia, setEntregaReferencia] = useState('');
+  const [entregaMotoboyId, setEntregaMotoboyId] = useState('');
+  const [entregaValorCorrida, setEntregaValorCorrida] = useState('');
+  const [novoMotoOpen, setNovoMotoOpen] = useState(false);
+  const [nmNome, setNmNome] = useState('');
+  const [nmTel, setNmTel] = useState('');
+  const [nmPin, setNmPin] = useState('');
+  const [salvandoMoto, setSalvandoMoto] = useState(false);
+  const [resultadoEntrega, setResultadoEntrega] = useState<{
+    linkUnico: string;
+    whatsappEnviado: boolean;
+    erro?: string;
+  } | null>(null);
   const [avisos, setAvisos] = useState<string[]>([]);
   const [guardandoFotos, setGuardandoFotos] = useState(false);
   const [recibo, setRecibo] = useState<EstadoRecibo>({ fase: 'enviando' });
@@ -622,6 +644,50 @@ export function LancarVenda({
             if (error) avisar('A garantia não foi criada sozinha; emita na aba Garantias.');
           });
       }
+
+      if (entregaAtiva && entregaEndereco.trim()) {
+        void (async () => {
+          try {
+            const headers = await cabecalhosAutenticados();
+            const firstAparelho = itens.find((i) => i.categoria === 'aparelho') || itens[0];
+            const resEnt = await fetch('/api/motoboy/entregas', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json', ...headers },
+              body: JSON.stringify({
+                vendaId: salva.id,
+                numeroVenda: salva.id.slice(-4),
+                motoboyId: entregaMotoboyId || null,
+                origemAparelho: entregaOrigem,
+                fornecedorNome: entregaFornecedorNome,
+                fornecedorEndereco: entregaFornecedorEndereco,
+                fornecedorTelefone: entregaFornecedorTel,
+                clienteNome: cliente?.nome || nomeClienteLink.trim() || 'Cliente',
+                clienteTelefone: telefoneClienteLink || (clientes.find((c) => c.id === cliente?.id)?.telefone ?? ''),
+                enderecoEntrega: entregaEndereco.trim(),
+                referenciaEntrega: entregaReferencia.trim(),
+                aparelhoDescricao: firstAparelho?.descricao || 'Produto',
+                imeiVenda: firstAparelho?.imei || '',
+                valorCorrida: lerValorDigitado(entregaValorCorrida) || 0,
+                temUpgrade,
+                upgradeModelo: temUpgrade ? upgrade.modelo : '',
+              }),
+            });
+            const jsonEnt = await resEnt.json().catch(() => null);
+            if (!resEnt.ok || !jsonEnt?.ok) {
+              setResultadoEntrega({ linkUnico: '', whatsappEnviado: false, erro: jsonEnt?.error || 'Não foi possível criar a entrega.' });
+              avisar(jsonEnt?.error || 'Entrega do motoboy não foi criada.');
+              return;
+            }
+            setResultadoEntrega({
+              linkUnico: jsonEnt.linkUnico,
+              whatsappEnviado: Boolean(jsonEnt?.whatsappMotoboy?.enviado),
+            });
+          } catch {
+            setResultadoEntrega({ linkUnico: '', whatsappEnviado: false, erro: 'Falha de rede ao criar entrega.' });
+          }
+        })();
+      }
       onLancada?.();
     } catch (err) {
       toast.error(err instanceof ErroVenda || err instanceof Error ? err.message : 'Não foi possível lançar a venda.');
@@ -752,6 +818,35 @@ export function LancarVenda({
           <p className="text-xs text-slate-400 flex items-center gap-2">
             <Loader2 className="w-3.5 h-3.5 animate-spin" /> Guardando as fotos... pode fechar, elas continuam subindo.
           </p>
+        )}
+        {entregaAtiva && resultadoEntrega && (
+          <div className={cn('rounded-2xl border p-3 space-y-2', resultadoEntrega.linkUnico ? 'border-cyan-500/35 bg-cyan-500/10' : 'border-amber-500/35 bg-amber-500/10')}>
+            <p className="text-xs font-bold text-white flex items-center gap-1.5">
+              <Bike className="w-4 h-4 text-cyan-400 shrink-0" />
+              {resultadoEntrega.linkUnico
+                ? resultadoEntrega.whatsappEnviado
+                  ? 'Entrega criada e enviada no WhatsApp do motoboy!'
+                  : 'Entrega criada! Copie ou abra o link abaixo para o motoboy.'
+                : resultadoEntrega.erro || 'Não foi possível criar a entrega.'}
+            </p>
+            {resultadoEntrega.linkUnico && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(resultadoEntrega.linkUnico);
+                    toast.success('Link do motoboy copiado!');
+                  }}
+                  className={cn(BOTAO_SECUNDARIO, 'h-9 px-3 flex-1')}
+                >
+                  <Copy className="w-3.5 h-3.5" /> Copiar link motoboy
+                </button>
+                <a className={cn(BOTAO_SECUNDARIO, 'h-9 px-3 flex-1')} href={resultadoEntrega.linkUnico} target="_blank" rel="noreferrer">
+                  <ExternalLink className="w-3.5 h-3.5" /> Abrir link
+                </a>
+              </div>
+            )}
+          </div>
         )}
         {avisos.length > 0 && (
           <ul className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-1 text-xs text-amber-200">
@@ -1083,6 +1178,173 @@ export function LancarVenda({
             </div>
             {!origemVenda && (
               <p className="text-[11px] text-slate-400">Selecione se o cliente veio do orgânico ou de anúncio pago para continuar.</p>
+            )}
+          </div>
+
+          {/* ENTREGA POR MOTOBOY (OPCIONAL) */}
+          <div className="rounded-2xl border border-slate-700 bg-slate-900/60 p-3 space-y-2.5">
+            <label className="flex items-center justify-between gap-2 cursor-pointer">
+              <span className="flex items-center gap-2 text-sm font-bold text-white">
+                <Bike className="w-4 h-4 text-cyan-400" />
+                Sai para entrega (Motoboy)
+              </span>
+              <input
+                type="checkbox"
+                checked={entregaAtiva}
+                onChange={(e) => setEntregaAtiva(e.target.checked)}
+                className="w-4 h-4 accent-cyan-500"
+              />
+            </label>
+
+            {entregaAtiva && (
+              <div className="space-y-2.5 pt-2 border-t border-slate-700/80">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEntregaOrigem('estoque')}
+                    className={cn(
+                      'h-9 rounded-xl border text-xs font-bold cursor-pointer',
+                      entregaOrigem === 'estoque'
+                        ? 'border-cyan-500 bg-cyan-500/20 text-cyan-200'
+                        : 'border-slate-700 text-slate-400'
+                    )}
+                  >
+                    Estoque da loja
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEntregaOrigem('fornecedor')}
+                    className={cn(
+                      'h-9 rounded-xl border text-xs font-bold cursor-pointer',
+                      entregaOrigem === 'fornecedor'
+                        ? 'border-amber-500 bg-amber-500/20 text-amber-200'
+                        : 'border-slate-700 text-slate-400'
+                    )}
+                  >
+                    Pegar em fornecedor
+                  </button>
+                </div>
+
+                {entregaOrigem === 'fornecedor' && (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-2.5 space-y-2">
+                    <p className="text-[11px] text-amber-200 font-semibold">
+                      Dados do fornecedor (todos opcionais — o motoboy informa o IMEI na retirada)
+                    </p>
+                    <input
+                      className={CAMPO}
+                      placeholder="Nome do fornecedor (opcional)"
+                      value={entregaFornecedorNome}
+                      onChange={(e) => setEntregaFornecedorNome(e.target.value)}
+                    />
+                    <input
+                      className={CAMPO}
+                      placeholder="Endereço do fornecedor (opcional)"
+                      value={entregaFornecedorEndereco}
+                      onChange={(e) => setEntregaFornecedorEndereco(e.target.value)}
+                    />
+                    <input
+                      className={CAMPO}
+                      placeholder="Telefone do fornecedor (opcional)"
+                      inputMode="tel"
+                      value={entregaFornecedorTel}
+                      onChange={(e) => setEntregaFornecedorTel(e.target.value)}
+                    />
+                  </div>
+                )}
+
+                <input
+                  className={CAMPO}
+                  placeholder="Endereço de entrega do cliente"
+                  value={entregaEndereco}
+                  onChange={(e) => setEntregaEndereco(e.target.value)}
+                />
+                <input
+                  className={CAMPO}
+                  placeholder="Ponto de referência (opcional)"
+                  value={entregaReferencia}
+                  onChange={(e) => setEntregaReferencia(e.target.value)}
+                />
+
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-300">Motoboy e corrida (valor cobrado)</span>
+                  <button
+                    type="button"
+                    onClick={() => setNovoMotoOpen((v) => !v)}
+                    className="text-[11px] font-bold text-cyan-400 cursor-pointer"
+                  >
+                    {novoMotoOpen ? 'Fechar' : '+ Novo motoboy'}
+                  </button>
+                </div>
+
+                {novoMotoOpen && (
+                  <div className="rounded-xl border border-cyan-500/30 bg-slate-950/70 p-2.5 space-y-2">
+                    <input className={CAMPO} placeholder="Nome do motoboy" value={nmNome} onChange={(e) => setNmNome(e.target.value)} />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input className={CAMPO} placeholder="WhatsApp c/ DDD" inputMode="tel" value={nmTel} onChange={(e) => setNmTel(e.target.value)} />
+                      <input className={CAMPO} placeholder="PIN (4 dígitos)" inputMode="numeric" maxLength={4} value={nmPin} onChange={(e) => setNmPin(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={salvandoMoto}
+                      onClick={async () => {
+                        if (!nmNome.trim() || nmTel.replace(/\D/g, '').length < 10 || nmPin.length !== 4) {
+                          toast.error('Informe nome, WhatsApp com DDD e PIN de 4 dígitos.');
+                          return;
+                        }
+                        setSalvandoMoto(true);
+                        try {
+                          const headers = await cabecalhosAutenticados();
+                          const res = await fetch('/api/motoboy/entregas', {
+                            method: 'POST',
+                            credentials: 'include',
+                            headers: { 'Content-Type': 'application/json', ...headers },
+                            body: JSON.stringify({ acao: 'cadastrar_motoboy', nome: nmNome, telefone: nmTel, pin: nmPin }),
+                          });
+                          const json = await res.json().catch(() => null);
+                          if (!res.ok || !json?.ok) {
+                            toast.error(json?.error || 'Erro ao cadastrar motoboy.');
+                            return;
+                          }
+                          setEntregaMotoboyId(json.motoboy.id);
+                          setNmNome('');
+                          setNmTel('');
+                          setNmPin('');
+                          setNovoMotoOpen(false);
+                          void fetchMotoboys();
+                          toast.success(`Motoboy ${json.motoboy.nome} cadastrado!`);
+                        } finally {
+                          setSalvandoMoto(false);
+                        }
+                      }}
+                      className={cn(BOTAO_PRIMARIO, 'w-full h-9 text-xs')}
+                    >
+                      {salvandoMoto ? 'Salvando...' : 'Cadastrar e selecionar'}
+                    </button>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-3 gap-2">
+                  <select
+                    className={cn(CAMPO, 'col-span-2')}
+                    value={entregaMotoboyId}
+                    onChange={(e) => setEntregaMotoboyId(e.target.value)}
+                  >
+                    <option value="">Escolher motoboy...</option>
+                    {motoboys.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.nome} {m.telefone ? `(${m.telefone})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    className={CAMPO}
+                    placeholder="Corrida R$"
+                    inputMode="decimal"
+                    value={entregaValorCorrida}
+                    onChange={(e) => setEntregaValorCorrida(e.target.value)}
+                  />
+                </div>
+              </div>
             )}
           </div>
         </div>
