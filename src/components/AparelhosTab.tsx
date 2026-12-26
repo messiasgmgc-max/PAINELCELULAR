@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/GlassCard";
 import { ModalPortal } from "@/components/ModalPortal";
 import { Badge } from "@/components/ui/badge";
-import { Smartphone, X, Plus, Download, Edit2, Search, FileText, History, ArrowUpRight, List, Trash2, ChevronDown, ChevronUp, FileSpreadsheet, MessageCircle, RotateCcw, RefreshCw, ShieldCheck, Package, ShoppingBag, Sparkles, Layers, Headphones, Tag, Settings, Wrench, Check, Undo2, PackageCheck, Loader2, SprayCan, Eye, EyeOff, ArrowUpDown, AlertCircle, DollarSign, LayoutList, Rows3, FolderKanban, Clock, Vault } from "lucide-react";
+import { Smartphone, X, Plus, Download, Edit2, Search, Camera, FileText, History, ArrowUpRight, List, Trash2, ChevronDown, ChevronUp, FileSpreadsheet, MessageCircle, RotateCcw, RefreshCw, ShieldCheck, Package, ShoppingBag, Sparkles, Layers, Headphones, Tag, Settings, Wrench, Check, Undo2, PackageCheck, Loader2, SprayCan, Eye, EyeOff, ArrowUpDown, AlertCircle, DollarSign, LayoutList, Rows3, FolderKanban, Clock, Vault } from "lucide-react";
 import { AparelhoCard } from "@/components/aparelhos/AparelhoCard";
 import { AparelhoGrupoCard } from "@/components/aparelhos/AparelhoGrupoCard";
 import { AparelhoFiltros } from "@/components/aparelhos/AparelhoFiltros";
@@ -1371,10 +1371,14 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
         <FilaUpgrades key={usuario.lojaId} loja={usuario.lojaId} atualizar={fetchAparelhos} />
       )}
       {checkIsStoreAdmin(usuario) && (
-        <div className="space-y-3">
-          <button type="button" aria-expanded={consultasEstoque !== null} aria-controls="estoque-consultas"
-            className="rounded-lg border px-4 py-2 text-sm font-semibold"
-            onClick={() => setConsultasEstoque(atual => atual ? null : 'estoque')}>
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            aria-expanded={consultasEstoque !== null}
+            aria-controls="estoque-consultas"
+            className="rounded-xl border border-white/10 bg-slate-900/60 hover:bg-slate-800/80 backdrop-blur-xl px-3 py-1.5 text-xs font-semibold text-slate-200 transition-all cursor-pointer"
+            onClick={() => setConsultasEstoque(atual => atual ? null : 'estoque')}
+          >
             {consultasEstoque ? 'Recolher consultas' : 'Giro de estoque e histórico por IMEI'}
           </button>
           <div id="estoque-consultas" hidden={!consultasEstoque}>
@@ -1382,37 +1386,68 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
           </div>
         </div>
       )}
-      {/* Cabeçalho limpo e unificado */}
-      <div className="flex flex-col gap-3 mb-1">
-        <div>
-          <h2 className="text-2xl sm:text-3xl font-bold text-slate-800 dark:text-white tracking-tight drop-shadow-sm">
-            Estoque Geral & Produtos
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300 font-medium">
-            {resumoEstoque.totalUnidades}{" "}
-            {resumoEstoque.totalUnidades === 1 ? "aparelho" : "aparelhos"} em{" "}
-            {resumoEstoque.modelosUnicos}{" "}
-            {resumoEstoque.modelosUnicos === 1 ? "modelo" : "modelos"} no estoque
-            {contagens.acessorios > 0 && (
-              <span className="text-slate-400">
-                {" "}
-                • {contagens.acessorios}{" "}
-                {contagens.acessorios === 1 ? "acessório" : "acessórios"} à parte
-              </span>
-            )}
-          </p>
+      {/* Cabeçalho compacto com acesso rápido */}
+      <div className="rounded-3xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-3 sm:p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg sm:text-2xl font-bold text-white tracking-tight truncate">
+                Estoque
+              </h2>
+              <Badge
+                variant="outline"
+                className="shrink-0 bg-cyan-500/15 text-cyan-300 border-cyan-500/30 text-[10.5px] font-bold px-2 py-0.5 tabular-nums"
+              >
+                {resumoEstoque.totalUnidades}
+              </Badge>
+            </div>
+            <p className="hidden sm:block text-xs text-slate-400 font-medium mt-0.5">
+              {resumoEstoque.modelosUnicos}{" "}
+              {resumoEstoque.modelosUnicos === 1 ? "modelo" : "modelos"} em estoque
+              {contagens.acessorios > 0 && (
+                <span>
+                  {" "}
+                  • {contagens.acessorios}{" "}
+                  {contagens.acessorios === 1 ? "acessório" : "acessórios"} à parte
+                </span>
+              )}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Button
+              onClick={() => setShowCofres(true)}
+              className="bg-slate-900/75 hover:bg-slate-800 text-cyan-300 hover:text-white font-semibold rounded-2xl px-2.5 sm:px-3 text-xs border border-white/10 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-9 sm:h-10 cursor-pointer"
+              title="Cofres: onde cada unidade está, transferência entre cofres e conferência por cofre"
+              aria-label="Cofres"
+            >
+              <Vault className="h-4 w-4 text-cyan-400" />
+              <span className="hidden sm:inline">Cofres</span>
+            </Button>
+
+            <Button
+              onClick={() => setShowConferenciaModal(true)}
+              className="bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 hover:text-white font-semibold rounded-2xl px-2.5 sm:px-3 text-xs border border-cyan-500/35 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-9 sm:h-10 cursor-pointer"
+              title="Conferir estoque"
+              aria-label="Conferir estoque"
+            >
+              <ShieldCheck className="h-4 w-4 text-cyan-300" />
+              <span className="hidden sm:inline">Conferir</span>
+            </Button>
+
+            <Button
+              onClick={() => setShowForm(!showForm)}
+              className="bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-2xl px-3 sm:px-4 text-xs sm:text-sm shadow-sm shadow-blue-950/40 flex items-center gap-1.5 transition-all active:scale-[0.98] shrink-0 whitespace-nowrap h-9 sm:h-10 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span className="sm:hidden">Novo</span>
+              <span className="hidden sm:inline">Novo Aparelho</span>
+            </Button>
+          </div>
         </div>
 
-        {/* Barra de ações enxuta (sem duplicações) */}
-        <div className="no-scrollbar w-full pb-1 md:pb-0 flex items-center gap-2 overflow-x-auto md:overflow-visible md:flex-wrap touch-pan-x overscroll-contain">
-          <Button
-            onClick={() => setShowForm(!showForm)}
-            className="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold rounded-xl px-4 text-xs sm:text-sm shadow-md shadow-cyan-950/30 flex items-center gap-1.5 border border-cyan-400/30 transition-all hover:scale-[1.02] active:scale-[0.98] shrink-0 whitespace-nowrap h-10 cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            Novo Aparelho
-          </Button>
-
+        {/* Barra de utilitários compacta (linha única deslizável no mobile) */}
+        <div className="no-scrollbar w-full flex items-center gap-1.5 overflow-x-auto md:overflow-visible md:flex-wrap touch-pan-x overscroll-contain">
           {podeVerFinanceiro && (
             <button
               type="button"
@@ -1423,25 +1458,23 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
                   : "Ativar Modo Balcão para ocultar custos na frente do cliente"
               }
               className={cn(
-                "h-10 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap cursor-pointer",
+                "h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap cursor-pointer",
                 modoBalcao
-                  ? "bg-amber-500/20 text-amber-500 dark:text-amber-300 border-amber-500/40"
-                  : "bg-slate-900/80 hover:bg-slate-800 text-slate-300 border-slate-800"
+                  ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                  : "bg-slate-900/70 hover:bg-slate-800 text-slate-300 border-white/10"
               )}
             >
-              {modoBalcao ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              <span className="hidden sm:inline">
-                {modoBalcao ? "Custos Ocultos" : "Modo Balcão"}
-              </span>
+              {modoBalcao ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span>{modoBalcao ? "Custos Ocultos" : "Balcão"}</span>
             </button>
           )}
 
           <Button
             onClick={() => setShowEdicaoMassa(true)}
-            className="bg-slate-900/80 hover:bg-slate-800 text-slate-200 hover:text-white font-semibold rounded-xl px-3.5 text-xs sm:text-sm border border-slate-800 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-10 shadow-sm cursor-pointer"
+            className="bg-slate-900/70 hover:bg-slate-800 text-slate-200 hover:text-white font-semibold rounded-xl px-2.5 sm:px-3 text-xs border border-white/10 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-8 sm:h-9 cursor-pointer"
             title="Mudar cor, capacidade, preço e observação de vários aparelhos de uma vez"
           >
-            <Edit2 className="h-4 w-4 text-cyan-400" />
+            <Edit2 className="h-3.5 w-3.5 text-cyan-400" />
             <span className="hidden sm:inline">Editar em massa</span>
             <span className="sm:hidden">Em massa</span>
           </Button>
@@ -1449,10 +1482,10 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
           {/* Menu Importar */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button className="bg-slate-900/80 hover:bg-slate-800 text-slate-200 hover:text-white font-semibold rounded-xl px-3.5 text-xs sm:text-sm border border-slate-800 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-10 shadow-sm cursor-pointer">
-                <Download className="h-4 w-4 text-blue-400" />
+              <Button className="bg-slate-900/70 hover:bg-slate-800 text-slate-200 hover:text-white font-semibold rounded-xl px-2.5 sm:px-3 text-xs border border-white/10 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-8 sm:h-9 cursor-pointer">
+                <Download className="h-3.5 w-3.5 text-blue-400" />
                 Importar
-                <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                <ChevronDown className="h-3 w-3 opacity-70" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -1496,11 +1529,11 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
             <DropdownMenuTrigger asChild>
               <Button
                 disabled={aparelhosAtivos.length === 0}
-                className="bg-slate-900/80 hover:bg-slate-800 text-slate-200 hover:text-white font-semibold rounded-xl px-3.5 text-xs sm:text-sm border border-slate-800 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-10 shadow-sm cursor-pointer"
+                className="bg-slate-900/70 hover:bg-slate-800 text-slate-200 hover:text-white font-semibold rounded-xl px-2.5 sm:px-3 text-xs border border-white/10 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-8 sm:h-9 cursor-pointer"
               >
-                <ArrowUpRight className="h-4 w-4 text-emerald-400" />
+                <ArrowUpRight className="h-3.5 w-3.5 text-emerald-400" />
                 Exportar
-                <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                <ChevronDown className="h-3 w-3 opacity-70" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -1600,10 +1633,10 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
           {/* Menu Gerenciar */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button className="bg-slate-900/80 hover:bg-slate-800 text-slate-200 hover:text-white font-semibold rounded-xl px-3.5 text-xs sm:text-sm border border-slate-800 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-10 shadow-sm cursor-pointer">
-                <Settings className="h-4 w-4 text-slate-400" />
+              <Button className="bg-slate-900/70 hover:bg-slate-800 text-slate-200 hover:text-white font-semibold rounded-xl px-2.5 sm:px-3 text-xs border border-white/10 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-8 sm:h-9 cursor-pointer">
+                <Settings className="h-3.5 w-3.5 text-slate-400" />
                 Gerenciar
-                <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                <ChevronDown className="h-3 w-3 opacity-70" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -1700,28 +1733,11 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-
-          <Button
-            onClick={() => setShowCofres(true)}
-            className="bg-slate-900/80 hover:bg-slate-800 text-cyan-300 hover:text-white font-bold rounded-xl px-3.5 text-xs sm:text-sm border border-cyan-500/35 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-10 shadow-sm cursor-pointer"
-            title="Cofres: onde cada unidade está, transferência entre cofres e conferência por cofre"
-          >
-            <Vault className="h-4 w-4 text-cyan-400" />
-            Cofres
-          </Button>
-
-          <Button
-            onClick={() => setShowConferenciaModal(true)}
-            className="bg-slate-900/80 hover:bg-slate-800 text-cyan-300 hover:text-white font-bold rounded-xl px-3.5 text-xs sm:text-sm border border-cyan-500/35 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-10 shadow-sm cursor-pointer"
-          >
-            <ShieldCheck className="h-4 w-4 text-cyan-400" />
-            Conferir
-          </Button>
         </div>
       </div>
 
-      {/* Cards de resumo interativos (KPIs clicáveis — acessórios fora da contagem) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* KPIs super compactos e clicáveis */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
         <button
           type="button"
           onClick={() => {
@@ -1732,51 +1748,47 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
             }
           }}
           className={cn(
-            "text-left rounded-2xl p-4 border transition-all duration-200 backdrop-blur-md cursor-pointer",
+            "text-left rounded-2xl px-3 py-2.5 sm:p-3.5 border transition-all duration-200 bg-slate-900/60 backdrop-blur-xl cursor-pointer",
             filtroStatus === "todos" && filtroRapido === "todos" && categoriaFiltro !== "acessorio"
-              ? "bg-slate-900 border-cyan-500/50 shadow-md shadow-cyan-950/20"
-              : "bg-slate-900/80 border-slate-800 hover:border-slate-700"
+              ? "border-cyan-500/50 bg-cyan-500/10"
+              : "border-white/10 hover:border-white/20"
           )}
         >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Aparelhos em Estoque
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
+              Em Estoque
             </span>
-            <div className="w-8 h-8 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center">
-              <Smartphone className="w-4 h-4" />
-            </div>
+            <Smartphone className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
           </div>
-          <p className="text-2xl font-bold text-white tabular-nums">
+          <p className="text-lg sm:text-xl font-bold text-white tabular-nums mt-0.5 leading-tight">
             {resumoEstoque.totalUnidades}
           </p>
-          <p className="text-xs text-slate-400 mt-0.5">
-            {resumoEstoque.novos} novos • {resumoEstoque.seminovos} seminovos
+          <p className="text-[10.5px] sm:text-xs text-slate-400 truncate">
+            {resumoEstoque.novos} novos • {resumoEstoque.seminovos} semi
           </p>
         </button>
 
         {!ocultarCustos ? (
-          <div className="text-left rounded-2xl p-4 border bg-slate-900/80 border-slate-800 backdrop-blur-md">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                {resumoEstoque.valorTotalVenda > 0 ? "Valor em Venda" : "Capital em Custo"}
+          <div className="text-left rounded-2xl px-3 py-2.5 sm:p-3.5 border bg-slate-900/60 border-white/10 backdrop-blur-xl">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
+                {resumoEstoque.valorTotalVenda > 0 ? "Valor Venda" : "Capital Custo"}
               </span>
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
-                <DollarSign className="w-4 h-4" />
-              </div>
+              <DollarSign className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             </div>
-            <p className="text-xl sm:text-2xl font-bold text-white tabular-nums truncate">
+            <p className="text-lg sm:text-xl font-bold text-white tabular-nums truncate mt-0.5 leading-tight">
               {formatarMoedaKpi(
                 resumoEstoque.valorTotalVenda > 0
                   ? resumoEstoque.valorTotalVenda
                   : resumoEstoque.valorTotalCusto
               )}
             </p>
-            <p className="text-xs text-slate-400 mt-0.5 truncate">
+            <p className="text-[10.5px] sm:text-xs text-slate-400 truncate">
               {resumoEstoque.valorTotalCusto > 0 && resumoEstoque.valorTotalVenda > 0
                 ? `Custo: ${formatarMoedaKpi(resumoEstoque.valorTotalCusto)}`
                 : resumoEstoque.valorTotalAtacado > 0
                   ? `Atacado: ${formatarMoedaKpi(resumoEstoque.valorTotalAtacado)}`
-                  : `${resumoEstoque.modelosUnicos} modelos cadastrados`}
+                  : `${resumoEstoque.modelosUnicos} modelos`}
             </p>
           </div>
         ) : (
@@ -1784,23 +1796,23 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
             type="button"
             onClick={() => setViewMode("grouped")}
             className={cn(
-              "text-left rounded-2xl p-4 border transition-all duration-200 backdrop-blur-md cursor-pointer",
+              "text-left rounded-2xl px-3 py-2.5 sm:p-3.5 border transition-all duration-200 bg-slate-900/60 backdrop-blur-xl cursor-pointer",
               viewMode === "grouped"
-                ? "bg-slate-900 border-emerald-500/50 shadow-md shadow-emerald-950/20"
-                : "bg-slate-900/80 border-slate-800 hover:border-slate-700"
+                ? "border-emerald-500/50 bg-emerald-500/10"
+                : "border-white/10 hover:border-white/20"
             )}
           >
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Disponíveis na Loja
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
+                Na Loja
               </span>
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
-                <FolderKanban className="w-4 h-4" />
-              </div>
+              <FolderKanban className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             </div>
-            <p className="text-2xl font-bold text-white tabular-nums">{resumoEstoque.naLoja}</p>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {resumoEstoque.modelosUnicos} modelos diferentes
+            <p className="text-lg sm:text-xl font-bold text-white tabular-nums mt-0.5 leading-tight">
+              {resumoEstoque.naLoja}
+            </p>
+            <p className="text-[10.5px] sm:text-xs text-slate-400 truncate">
+              {resumoEstoque.modelosUnicos} modelos
             </p>
           </button>
         )}
@@ -1815,27 +1827,25 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
             }
           }}
           className={cn(
-            "text-left rounded-2xl p-4 border transition-all duration-200 backdrop-blur-md cursor-pointer",
+            "text-left rounded-2xl px-3 py-2.5 sm:p-3.5 border transition-all duration-200 bg-slate-900/60 backdrop-blur-xl cursor-pointer",
             filtroRapido === "sem_preco"
-              ? "bg-slate-900 border-amber-500/50 shadow-md shadow-amber-950/20"
+              ? "border-amber-500/60 bg-amber-500/15"
               : resumoEstoque.semPreco > 0
-                ? "bg-slate-900/80 border-amber-500/30 hover:border-amber-500/50"
-                : "bg-slate-900/80 border-slate-800 hover:border-slate-700"
+                ? "border-amber-500/35 hover:border-amber-500/55"
+                : "border-white/10 hover:border-white/20"
           )}
         >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
               Sem Preço
             </span>
-            <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center">
-              <AlertCircle className="w-4 h-4" />
-            </div>
+            <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           </div>
-          <p className="text-2xl font-bold text-white tabular-nums">{resumoEstoque.semPreco}</p>
-          <p className="text-xs text-slate-400 mt-0.5">
-            {resumoEstoque.semPreco > 0
-              ? "Clique para precificar"
-              : "Todos com preço definido"}
+          <p className="text-lg sm:text-xl font-bold text-white tabular-nums mt-0.5 leading-tight">
+            {resumoEstoque.semPreco}
+          </p>
+          <p className="text-[10.5px] sm:text-xs text-slate-400 truncate">
+            {resumoEstoque.semPreco > 0 ? "Precificar itens" : "Tudo precificado"}
           </p>
         </button>
 
@@ -1855,46 +1865,135 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
             }
           }}
           className={cn(
-            "text-left rounded-2xl p-4 border transition-all duration-200 backdrop-blur-md cursor-pointer",
+            "text-left rounded-2xl px-3 py-2.5 sm:p-3.5 border transition-all duration-200 bg-slate-900/60 backdrop-blur-xl cursor-pointer",
             filtroStatus === "manutencao" || filtroRapido === "parados_30d"
-              ? "bg-slate-900 border-sky-500/50 shadow-md shadow-sky-950/20"
-              : "bg-slate-900/80 border-slate-800 hover:border-slate-700"
+              ? "border-blue-500/60 bg-blue-500/15"
+              : "border-white/10 hover:border-white/20"
           )}
         >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
               {resumoEstoque.emManutencao > 0 || resumoEstoque.parados30d === 0
                 ? "Com Técnico"
                 : "Parados +30d"}
             </span>
-            <div className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center">
-              {resumoEstoque.emManutencao > 0 || resumoEstoque.parados30d === 0 ? (
-                <Wrench className="w-4 h-4" />
-              ) : (
-                <Clock className="w-4 h-4" />
-              )}
-            </div>
+            {resumoEstoque.emManutencao > 0 || resumoEstoque.parados30d === 0 ? (
+              <Wrench className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            ) : (
+              <Clock className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            )}
           </div>
-          <p className="text-2xl font-bold text-white tabular-nums">
+          <p className="text-lg sm:text-xl font-bold text-white tabular-nums mt-0.5 leading-tight">
             {resumoEstoque.emManutencao > 0 || resumoEstoque.parados30d === 0
               ? resumoEstoque.emManutencao
               : resumoEstoque.parados30d}
           </p>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-[10.5px] sm:text-xs text-slate-400 truncate">
             {resumoEstoque.emManutencao > 0
-              ? `${resumoEstoque.parados30d} parados há +30d`
+              ? `${resumoEstoque.parados30d} parados +30d`
               : resumoEstoque.parados30d > 0
-                ? "Itens há mais de 30 dias"
-                : "Nenhum em manutenção"}
+                ? "Há mais de 30 dias"
+                : "Em manutenção"}
           </p>
         </button>
       </div>
 
       {/* Área Principal do Estoque */}
-      <GlassCard className="rounded-[2rem] p-4 sm:p-6">
-        <div className="space-y-4">
-          {/* Abas de Categoria (ícones limpos, sem emojis duplicados) */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x overscroll-contain border-b border-slate-800 pb-3">
+      <GlassCard className="rounded-3xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-3 sm:p-5">
+        <div className="space-y-3">
+          {/* Barra de Busca destacada + Scanner IMEI em destaque ciano */}
+          <div className="flex flex-col lg:flex-row gap-2">
+            <div className="flex items-center gap-2 flex-1 min-w-0">
+              <div className="flex-1 min-w-0 flex items-center gap-2 rounded-2xl bg-slate-900/75 border border-white/10 px-3 h-11 focus-within:border-cyan-500/60 focus-within:ring-2 focus-within:ring-cyan-500/20 transition-all">
+                <Search className="w-4 h-4 text-slate-400 shrink-0 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Buscar modelo, IMEI, cor, capacidade ou código..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="bg-transparent border-0 outline-none flex-1 min-w-0 text-xs sm:text-sm text-white placeholder:text-slate-400"
+                />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm("")}
+                    aria-label="Limpar busca"
+                    className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/5 cursor-pointer shrink-0 transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowScanner(true)}
+                title="Escanear IMEI ou código de barras com a câmera"
+                aria-label="Escanear IMEI ou código de barras"
+                className="h-11 px-3 sm:px-3.5 rounded-2xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 font-semibold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-all active:scale-95"
+              >
+                <Camera className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-300" />
+                <span className="hidden sm:inline">IMEI</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
+              <div className="relative flex items-center flex-1 sm:flex-none">
+                <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
+                <select
+                  value={ordenacao}
+                  onChange={(e) => setOrdenacao(e.target.value as OrdenacaoEstoque)}
+                  aria-label="Ordenar estoque"
+                  className="w-full sm:w-auto bg-slate-900/75 border border-white/10 rounded-2xl pl-8 pr-3 py-2 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 outline-none cursor-pointer h-10 lg:h-11"
+                >
+                  <option value="recentes">Mais recentes</option>
+                  <option value="modelo_az">Modelo (A–Z)</option>
+                  <option value="menor_preco">Menor preço</option>
+                  <option value="maior_preco">Maior preço</option>
+                  <option value="maior_bateria">Maior bateria</option>
+                  <option value="mais_antigos">Mais antigos no estoque</option>
+                </select>
+              </div>
+
+              {/* Seletor de Modo de Visualização */}
+              <div
+                className="flex items-center bg-slate-900/75 border border-white/10 rounded-2xl p-1 h-10 lg:h-11 shrink-0"
+                role="group"
+                aria-label="Modo de visualização"
+              >
+                {(
+                  [
+                    { id: "detailed", label: "Lista", icon: LayoutList },
+                    { id: "compact", label: "Compacto", icon: Rows3 },
+                    { id: "grouped", label: "Agrupado", icon: FolderKanban },
+                  ] as const
+                ).map((mode) => {
+                  const Icon = mode.icon;
+                  const ativo = viewMode === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => setViewMode(mode.id)}
+                      title={`Visualização: ${mode.label}`}
+                      className={cn(
+                        "px-2.5 h-8 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer",
+                        ativo
+                          ? "bg-blue-600 text-white shadow-sm"
+                          : "text-slate-400 hover:text-white"
+                      )}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">{mode.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Strip horizontal de categorias */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x overscroll-contain pb-0.5">
             {(
               [
                 { id: "todos", label: "Todos", count: contagens.todos, icon: Sparkles },
@@ -1915,14 +2014,14 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
                     "px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer border",
                     ativo
                       ? "bg-blue-600 text-white border-blue-500 shadow-sm"
-                      : "bg-slate-900/80 hover:bg-slate-800 text-slate-300 border-slate-800"
+                      : "bg-slate-900/70 hover:bg-slate-800 text-slate-300 border-white/10"
                   )}
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{cat.label}</span>
                   <span
                     className={cn(
-                      "px-1.5 py-0.5 rounded-md text-[10px] tabular-nums",
+                      "px-1.5 py-0.5 rounded-md text-[10px] tabular-nums leading-none",
                       ativo ? "bg-white/20 text-white" : "bg-slate-800 text-slate-400"
                     )}
                   >
@@ -1932,7 +2031,7 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
               );
             })}
 
-            <div className="h-5 w-px bg-slate-800 shrink-0 mx-1" />
+            <div className="h-5 w-px bg-white/10 shrink-0 mx-0.5" />
 
             <button
               type="button"
@@ -1944,8 +2043,8 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
                 filtroStatus === "manutencao"
                   ? "bg-amber-600 text-white border-amber-500 shadow-sm"
                   : contagens.emManutencao > 0
-                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/35 hover:bg-amber-500/25"
-                    : "bg-slate-900/80 hover:bg-slate-800 text-slate-400 border-slate-800"
+                    ? "bg-amber-500/15 text-amber-300 border-amber-500/35 hover:bg-amber-500/25"
+                    : "bg-slate-900/70 hover:bg-slate-800 text-slate-300 border-white/10"
               )}
               title="Filtrar aparelhos que estão fora da loja com o técnico"
             >
@@ -1953,7 +2052,7 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
               <span>Com Técnico</span>
               <span
                 className={cn(
-                  "px-1.5 py-0.5 rounded-md text-[10px] tabular-nums",
+                  "px-1.5 py-0.5 rounded-md text-[10px] tabular-nums leading-none",
                   filtroStatus === "manutencao"
                     ? "bg-white/20 text-white"
                     : "bg-slate-800 text-slate-400"
@@ -1964,75 +2063,9 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
             </button>
           </div>
 
-          {/* Barra de Busca + Ordenação + Modo de Visualização */}
-          <div className="flex flex-col lg:flex-row gap-2.5">
-            <AparelhoFiltros
-              searchTerm={searchTerm}
-              setSearchTerm={setSearchTerm}
-              categoriaFiltro={categoriaFiltro}
-              setCategoriaFiltro={setCategoriaFiltro}
-              contagens={contagens}
-              onOpenScanner={() => setShowScanner(true)}
-            />
-
-            <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
-              <div className="relative flex items-center flex-1 sm:flex-none">
-                <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
-                <select
-                  value={ordenacao}
-                  onChange={(e) => setOrdenacao(e.target.value as OrdenacaoEstoque)}
-                  aria-label="Ordenar estoque"
-                  className="w-full sm:w-auto bg-slate-900 border border-slate-800 rounded-xl pl-8 pr-3 py-2 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 outline-none cursor-pointer h-10"
-                >
-                  <option value="recentes">Mais recentes</option>
-                  <option value="modelo_az">Modelo (A–Z)</option>
-                  <option value="menor_preco">Menor preço</option>
-                  <option value="maior_preco">Maior preço</option>
-                  <option value="maior_bateria">Maior bateria</option>
-                  <option value="mais_antigos">Mais antigos no estoque</option>
-                </select>
-              </div>
-
-              {/* Seletor de Modo de Visualização */}
-              <div
-                className="flex items-center bg-slate-900 border border-slate-800 rounded-xl p-1 h-10 shrink-0"
-                role="group"
-                aria-label="Modo de visualização"
-              >
-                {(
-                  [
-                    { id: "detailed", label: "Lista", icon: LayoutList },
-                    { id: "compact", label: "Compacto", icon: Rows3 },
-                    { id: "grouped", label: "Agrupado", icon: FolderKanban },
-                  ] as const
-                ).map((mode) => {
-                  const Icon = mode.icon;
-                  const ativo = viewMode === mode.id;
-                  return (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      onClick={() => setViewMode(mode.id)}
-                      title={`Visualização: ${mode.label}`}
-                      className={cn(
-                        "px-2.5 h-8 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer",
-                        ativo
-                          ? "bg-blue-600 text-white shadow-sm"
-                          : "text-slate-400 hover:text-white"
-                      )}
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">{mode.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Pílulas de filtro rápido + contador */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
+          {/* Strip horizontal de filtros rápidos + contador */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x overscroll-contain pb-0.5">
               {(
                 [
                   { id: "todos", label: "Todos", count: resumoCategoria.totalRegistros },
@@ -2051,20 +2084,20 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
                     type="button"
                     onClick={() => setFiltroRapido(pill.id)}
                     className={cn(
-                      "px-2.5 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 border cursor-pointer",
+                      "px-2.5 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 border shrink-0 whitespace-nowrap cursor-pointer",
                       ativo
-                        ? "bg-cyan-500/20 text-cyan-600 dark:text-cyan-300 border-cyan-500/40"
+                        ? "bg-blue-600 text-white border-blue-500 shadow-sm"
                         : alertaSemPreco
-                          ? "bg-amber-500/10 text-amber-600 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20"
-                          : "bg-slate-900/80 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700"
+                          ? "bg-amber-500/15 text-amber-300 border-amber-500/35 hover:bg-amber-500/25"
+                          : "bg-slate-900/70 text-slate-300 border-white/10 hover:text-white hover:bg-slate-800"
                     )}
                   >
                     <span>{pill.label}</span>
                     <span
                       className={cn(
-                        "px-1.5 py-0.5 rounded-md text-[10px] tabular-nums",
+                        "px-1.5 py-0.5 rounded-md text-[10px] tabular-nums leading-none",
                         ativo
-                          ? "bg-cyan-500/20 text-cyan-700 dark:text-cyan-200"
+                          ? "bg-white/20 text-white"
                           : "bg-slate-800 text-slate-400"
                       )}
                     >
@@ -2075,7 +2108,7 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
               })}
             </div>
 
-            <div className="flex items-center gap-2 text-xs text-slate-400">
+            <div className="flex items-center gap-2 text-xs text-slate-400 shrink-0">
               <span>
                 Mostrando <strong className="text-slate-200">{aparelhosFiltrados.length}</strong>{" "}
                 {viewMode === "grouped"
@@ -2088,7 +2121,7 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
                 <button
                   type="button"
                   onClick={limparTodosFiltros}
-                  className="text-cyan-500 dark:text-cyan-400 hover:text-cyan-300 font-medium underline underline-offset-2 cursor-pointer"
+                  className="text-cyan-400 hover:text-cyan-300 font-semibold underline underline-offset-2 cursor-pointer"
                 >
                   Limpar
                 </button>

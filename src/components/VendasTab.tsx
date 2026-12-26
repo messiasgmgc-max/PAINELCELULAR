@@ -3470,21 +3470,30 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
     });
 
   return (
-    <div className="panel-shell relative min-h-[calc(100dvh-12.625rem)] sm:min-h-[calc(100dvh-13.125rem)] space-y-4 pt-2 pb-40 sm:pb-8 transition-all duration-300">
-      {/* Cabeçalho limpo e unificado */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 mb-1">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 dark:text-white tracking-tight drop-shadow-sm">
-            Vendas
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300 font-medium">
-            {resumoVendasPeriodo.totalValidas}{' '}
-            {resumoVendasPeriodo.totalValidas === 1 ? 'venda válida' : 'vendas válidas'}
-            {filtroPeriodo === 'mes' ? ' neste mês' : ' no período'}
-            {filtroPeriodo === 'mes' && vendas.length > contagemCanais.total && (
-              <span className="text-slate-400"> • {vendas.length} no histórico total</span>
-            )}
-          </p>
+    <div className="panel-shell relative min-h-[calc(100dvh-12.625rem)] sm:min-h-[calc(100dvh-13.125rem)] space-y-3 pt-1 pb-40 sm:pb-8 transition-all duration-300">
+      {/* Cabeçalho mobile compacto e limpo */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              Vendas
+            </h1>
+            <span className="shrink-0 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 tabular-nums">
+              {resumoVendasPeriodo.totalValidas}{' '}
+              {filtroPeriodo === 'mes' ? 'no mês' : 'total'}
+            </span>
+          </div>
+
+          <Button
+            onClick={() => {
+              openPOSModal();
+              if (editingId) setEditingId(null);
+            }}
+            className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold rounded-xl px-3.5 h-9 text-xs sm:text-sm shadow-lg shadow-emerald-950/30 flex items-center gap-1.5 border border-emerald-300/30 transition-all active:scale-[0.98] shrink-0 whitespace-nowrap cursor-pointer"
+          >
+            <Plus className="h-4 w-4 stroke-[2.5]" />
+            <span>Nova Venda</span>
+          </Button>
         </div>
 
         {/* Fica FORA do dropdown de propósito: dentro dele o Radix desmonta o
@@ -3497,7 +3506,8 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
           className="hidden"
         />
 
-        <div className="scroll-row no-scrollbar w-full lg:w-auto pb-1 flex items-center gap-2 overflow-x-auto touch-pan-x overscroll-contain">
+        {/* Ações secundárias em faixa horizontal compacta */}
+        <div className="scroll-row no-scrollbar w-full flex items-center gap-1.5 overflow-x-auto touch-pan-x overscroll-contain pb-0.5">
           {podeVerFinanceiro && (
             <button
               type="button"
@@ -3508,39 +3518,41 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                   : 'Ativar Modo Balcão para ocultar lucro e faturamento na frente do cliente'
               }
               className={cn(
-                'h-10 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap cursor-pointer',
+                'h-8 px-2.5 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap cursor-pointer backdrop-blur-md',
                 modoBalcao
-                  ? 'bg-amber-500/20 text-amber-500 dark:text-amber-300 border-amber-500/40'
-                  : 'bg-slate-900/80 hover:bg-slate-800 text-slate-300 border-slate-800'
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                  : 'bg-slate-900/60 hover:bg-slate-800/80 text-slate-300 border-white/10'
               )}
             >
-              {modoBalcao ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              <span className="hidden sm:inline">
-                {modoBalcao ? 'Valores Ocultos' : 'Modo Balcão'}
-              </span>
+              {modoBalcao ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span>{modoBalcao ? 'Oculto' : 'Balcão'}</span>
             </button>
           )}
 
-          <Button
+          <button
+            type="button"
             onClick={() => setShowVincularVendidoModal(true)}
-            className="bg-slate-900/80 hover:bg-slate-800 text-cyan-300 hover:text-white font-semibold rounded-xl px-3.5 text-xs sm:text-sm border border-cyan-500/35 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-10 shadow-sm cursor-pointer"
+            className="h-8 px-2.5 rounded-xl bg-slate-900/60 hover:bg-slate-800/80 text-cyan-300 border border-cyan-500/25 text-[11px] font-bold flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap cursor-pointer backdrop-blur-md"
             title="Vincular aparelho já baixado do estoque a um cliente para gerar notinha"
           >
-            <Repeat className="h-4 w-4 text-cyan-400" />
-            <span>Vincular Já Vendido</span>
-          </Button>
+            <Repeat className="h-3.5 w-3.5 text-cyan-400" />
+            <span>Vincular Vendido</span>
+          </button>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button className="bg-slate-900/80 hover:bg-slate-800 text-slate-200 hover:text-white font-semibold rounded-xl px-3.5 text-xs sm:text-sm border border-slate-800 flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap h-10 shadow-sm cursor-pointer">
-                <FileSpreadsheet className="h-4 w-4 text-blue-400" />
+              <button
+                type="button"
+                className="h-8 px-2.5 rounded-xl bg-slate-900/60 hover:bg-slate-800/80 text-slate-300 border border-white/10 text-[11px] font-bold flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap cursor-pointer backdrop-blur-md"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-blue-400" />
                 <span>Importar / Exportar</span>
-                <ChevronDown className="h-3.5 w-3.5 opacity-70" />
-              </Button>
+                <ChevronDown className="h-3 w-3 opacity-70" />
+              </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
-              className="w-56 bg-slate-900 border border-slate-800 text-slate-100 p-1.5 rounded-2xl shadow-2xl backdrop-blur-xl z-[1000]"
+              className="w-56 bg-slate-900/95 border border-white/10 text-slate-100 p-1.5 rounded-2xl shadow-2xl backdrop-blur-xl z-[1000]"
             >
               <DropdownMenuItem
                 onClick={handleExportVendas}
@@ -3563,7 +3575,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                 <FileInput className="mr-2 h-4 w-4 text-emerald-400" />
                 Importar pedido
               </DropdownMenuItem>
-              <DropdownMenuSeparator className="bg-slate-800 my-1" />
+              <DropdownMenuSeparator className="bg-white/10 my-1" />
               <DropdownMenuItem
                 onClick={handleOpenDeleteAllModal}
                 disabled={vendas.length === 0}
@@ -3574,22 +3586,11 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-
-          <Button
-            onClick={() => {
-              openPOSModal();
-              if (editingId) setEditingId(null);
-            }}
-            className="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold rounded-xl px-4 h-10 text-xs sm:text-sm shadow-md shadow-cyan-950/30 flex items-center gap-1.5 border border-cyan-400/30 transition-all hover:scale-[1.02] active:scale-[0.98] shrink-0 whitespace-nowrap cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            Nova Venda
-          </Button>
         </div>
       </div>
 
-      {/* Cards de resumo interativos (KPIs do período selecionado) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* KPIs super compactos em grade enxuta */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         <button
           type="button"
           onClick={() => {
@@ -3597,58 +3598,58 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
             setFiltroStatus('');
           }}
           className={cn(
-            'text-left rounded-2xl p-4 border transition-all duration-200 backdrop-blur-md cursor-pointer',
+            'relative overflow-hidden text-left rounded-2xl p-2.5 sm:p-3 border transition-all duration-200 backdrop-blur-xl cursor-pointer',
             filtroCanal === 'todos' && !filtroStatus
-              ? 'bg-slate-900 border-cyan-500/50 shadow-md shadow-cyan-950/20'
-              : 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+              ? 'bg-slate-900/80 border-cyan-500/50 shadow-md shadow-cyan-950/20'
+              : 'bg-slate-900/60 border-white/10 hover:border-white/20'
           )}
         >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              {ocultarLucro ? 'Vendas Realizadas' : 'Faturamento'}
+          <div className="flex items-center justify-between gap-1 mb-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
+              {ocultarLucro ? 'Realizadas' : 'Faturamento'}
             </span>
-            <div className="w-8 h-8 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center">
+            <div className="w-6 h-6 rounded-lg bg-cyan-500/15 text-cyan-400 flex items-center justify-center shrink-0">
               {ocultarLucro ? (
-                <ShoppingBag className="w-4 h-4" />
+                <ShoppingBag className="w-3.5 h-3.5" />
               ) : (
-                <DollarSign className="w-4 h-4" />
+                <DollarSign className="w-3.5 h-3.5" />
               )}
             </div>
           </div>
-          <p className="text-xl sm:text-2xl font-bold text-white tabular-nums truncate">
+          <p className="text-base sm:text-xl font-black text-white tabular-nums truncate leading-tight">
             {ocultarLucro
               ? resumoVendasPeriodo.totalValidas
               : formatarMoedaVendaKpi(resumoVendasPeriodo.faturamentoTotal)}
           </p>
-          <p className="text-xs text-slate-400 mt-0.5 truncate">
+          <p className="text-[10px] text-slate-400 mt-0.5 truncate">
             {ocultarLucro
-              ? `${resumoVendasPeriodo.totalVarejo} varejo • ${resumoVendasPeriodo.totalAtacado} atacado`
+              ? `${resumoVendasPeriodo.totalVarejo} var. • ${resumoVendasPeriodo.totalAtacado} atac.`
               : `${resumoVendasPeriodo.totalValidas} vendas • Ticket ${formatarMoedaVendaKpi(resumoVendasPeriodo.ticketMedio)}`}
           </p>
         </button>
 
         {!ocultarLucro ? (
-          <div className="text-left rounded-2xl p-4 border bg-slate-900/80 border-slate-800 backdrop-blur-md">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Lucro Líquido
+          <div className="text-left rounded-2xl p-2.5 sm:p-3 border bg-slate-900/60 border-white/10 backdrop-blur-xl">
+            <div className="flex items-center justify-between gap-1 mb-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
+                Lucro Líq.
               </span>
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
-                <TrendingUp className="w-4 h-4" />
+              <div className="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+                <TrendingUp className="w-3.5 h-3.5" />
               </div>
             </div>
             <p
               className={cn(
-                'text-xl sm:text-2xl font-bold tabular-nums truncate',
+                'text-base sm:text-xl font-black tabular-nums truncate leading-tight',
                 resumoVendasPeriodo.lucroTotal >= 0
-                  ? 'text-white'
-                  : 'text-rose-500 dark:text-rose-400'
+                  ? 'text-emerald-300'
+                  : 'text-rose-400'
               )}
             >
               {formatarMoedaVendaKpi(resumoVendasPeriodo.lucroTotal)}
             </p>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Margem média: {resumoVendasPeriodo.margemMedia.toFixed(1)}%
+            <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+              Margem {resumoVendasPeriodo.margemMedia.toFixed(1)}%
             </p>
           </div>
         ) : (
@@ -3659,24 +3660,24 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
               setFiltroStatus((prev) => (prev === 'pago' ? '' : 'pago'));
             }}
             className={cn(
-              'text-left rounded-2xl p-4 border transition-all duration-200 backdrop-blur-md cursor-pointer',
+              'text-left rounded-2xl p-2.5 sm:p-3 border transition-all duration-200 backdrop-blur-xl cursor-pointer',
               filtroStatus === 'pago'
-                ? 'bg-slate-900 border-emerald-500/50 shadow-md shadow-emerald-950/20'
-                : 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+                ? 'bg-slate-900/80 border-emerald-500/50 shadow-md shadow-emerald-950/20'
+                : 'bg-slate-900/60 border-white/10 hover:border-white/20'
             )}
           >
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Vendas Pagas
+            <div className="flex items-center justify-between gap-1 mb-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
+                Pagas
               </span>
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
-                <CheckCircle2 className="w-4 h-4" />
+              <div className="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-3.5 h-3.5" />
               </div>
             </div>
-            <p className="text-2xl font-bold text-white tabular-nums">
+            <p className="text-base sm:text-xl font-black text-white tabular-nums leading-tight">
               {resumoVendasPeriodo.vendasPagas}
             </p>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-[10px] text-slate-400 mt-0.5 truncate">
               {resumoVendasPeriodo.vendasEmAberto} em aberto
             </p>
           </button>
@@ -3688,29 +3689,32 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
             setFiltroCanal((prev) => (prev === 'pendentes' ? 'varejo' : 'pendentes'))
           }
           className={cn(
-            'text-left rounded-2xl p-4 border transition-all duration-200 backdrop-blur-md cursor-pointer',
+            'text-left rounded-2xl p-2.5 sm:p-3 border transition-all duration-200 backdrop-blur-xl cursor-pointer',
             filtroCanal === 'pendentes'
-              ? 'bg-slate-900 border-amber-500/50 shadow-md shadow-amber-950/20'
+              ? 'bg-slate-900/80 border-amber-500/50 shadow-md shadow-amber-950/20'
               : contagemCanais.pendentes > 0
-                ? 'bg-slate-900/80 border-amber-500/30 hover:border-amber-500/50'
-                : 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+                ? 'bg-slate-900/60 border-amber-500/30 hover:border-amber-500/50'
+                : 'bg-slate-900/60 border-white/10 hover:border-white/20'
           )}
         >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Dados Pendentes
+          <div className="flex items-center justify-between gap-1 mb-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
+              Pendentes
             </span>
-            <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center">
-              <AlertCircle className="w-4 h-4" />
+            <div className="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+              <AlertCircle className="w-3.5 h-3.5" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-white tabular-nums">
+          <p className={cn(
+            'text-base sm:text-xl font-black tabular-nums leading-tight',
+            contagemCanais.pendentes > 0 ? 'text-amber-300' : 'text-white'
+          )}>
             {contagemCanais.pendentes}
           </p>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-[10px] text-slate-400 mt-0.5 truncate">
             {contagemCanais.pendentes > 0
-              ? 'Notinhas para completar'
-              : 'Todas as notinhas completas'}
+              ? 'Notinhas p/ completar'
+              : 'Tudo completo'}
           </p>
         </button>
 
@@ -3728,45 +3732,45 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
             }
           }}
           className={cn(
-            'text-left rounded-2xl p-4 border transition-all duration-200 backdrop-blur-md cursor-pointer',
+            'text-left rounded-2xl p-2.5 sm:p-3 border transition-all duration-200 backdrop-blur-xl cursor-pointer',
             filtroStatus === 'pendente' || filtroStatus === 'cancelado'
-              ? 'bg-slate-900 border-sky-500/50 shadow-md shadow-sky-950/20'
-              : 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+              ? 'bg-slate-900/80 border-blue-500/50 shadow-md shadow-blue-950/20'
+              : 'bg-slate-900/60 border-white/10 hover:border-white/20'
           )}
         >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="flex items-center justify-between gap-1 mb-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
               {resumoVendasPeriodo.vendasEmAberto > 0
                 ? 'Em Aberto'
                 : resumoVendasPeriodo.totalCanceladas > 0
                   ? 'Canceladas'
-                  : 'Vendas Atacado'}
+                  : 'Atacado'}
             </span>
-            <div className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center">
+            <div className="w-6 h-6 rounded-lg bg-blue-500/15 text-blue-400 flex items-center justify-center shrink-0">
               {resumoVendasPeriodo.vendasEmAberto > 0 ? (
-                <Clock className="w-4 h-4" />
+                <Clock className="w-3.5 h-3.5" />
               ) : resumoVendasPeriodo.totalCanceladas > 0 ? (
-                <XCircle className="w-4 h-4" />
+                <XCircle className="w-3.5 h-3.5" />
               ) : (
-                <Package className="w-4 h-4" />
+                <Package className="w-3.5 h-3.5" />
               )}
             </div>
           </div>
-          <p className="text-2xl font-bold text-white tabular-nums">
+          <p className="text-base sm:text-xl font-black text-white tabular-nums leading-tight">
             {resumoVendasPeriodo.vendasEmAberto > 0
               ? resumoVendasPeriodo.vendasEmAberto
               : resumoVendasPeriodo.totalCanceladas > 0
                 ? resumoVendasPeriodo.totalCanceladas
                 : resumoVendasPeriodo.totalAtacado}
           </p>
-          <p className="text-xs text-slate-400 mt-0.5 truncate">
+          <p className="text-[10px] text-slate-400 mt-0.5 truncate">
             {resumoVendasPeriodo.vendasEmAberto > 0
               ? !ocultarLucro && resumoVendasPeriodo.valorEmAberto > 0
-                ? `A receber: ${formatarMoedaVendaKpi(resumoVendasPeriodo.valorEmAberto)}`
-                : 'Pagamentos pendentes'
+                ? `Receber ${formatarMoedaVendaKpi(resumoVendasPeriodo.valorEmAberto)}`
+                : 'Aguard. pagto'
               : resumoVendasPeriodo.totalCanceladas > 0
-                ? 'Fora do faturamento'
-                : 'Lojistas no período'}
+                ? 'Fora do total'
+                : 'Lojistas'}
           </p>
         </button>
       </div>
@@ -4689,15 +4693,38 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
         )}
 
         {/* Área Principal de Vendas e Filtros Integrados */}
-        <GlassCard className="rounded-[2rem] p-4 sm:p-6">
-          <div className="space-y-4">
-            {/* Abas de Canal (ícones limpos, sem emojis) + Seletor de Período */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div className="relative rounded-3xl bg-slate-900/60 backdrop-blur-xl border border-white/10 p-3 sm:p-5 shadow-xl shadow-black/20 overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-white/30 to-transparent opacity-40 pointer-events-none" />
+          <div className="space-y-3">
+            {/* Barra de Busca destacada */}
+            <div className="relative w-full">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Buscar vendas por cliente, IMEI, aparelho ou valor..."
+                value={filtroBusca}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFiltroBusca(e.target.value)}
+                className="w-full h-11 pl-10 pr-9 rounded-2xl bg-slate-950/75 border border-white/10 text-xs sm:text-sm text-white placeholder:text-slate-500 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/40 transition-all"
+              />
+              {filtroBusca && (
+                <button
+                  type="button"
+                  onClick={() => setFiltroBusca('')}
+                  aria-label="Limpar busca"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-0.5 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            {/* Abas de Canal (chips horizontais limpos) + Período/Visualização */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-2.5 border-b border-white/10">
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x overscroll-contain">
                 {(
                   [
                     { id: 'varejo', label: 'Varejo', count: contagemCanais.varejo, icon: Smartphone, isAlert: false },
-                    { id: 'pendentes', label: 'Dados Pendentes', count: contagemCanais.pendentes, icon: AlertCircle, isAlert: true },
+                    { id: 'pendentes', label: 'Pendentes', count: contagemCanais.pendentes, icon: AlertCircle, isAlert: true },
                     { id: 'atacado', label: 'Atacado', count: contagemCanais.atacado, icon: Package, isAlert: false },
                     { id: 'todos', label: 'Todas', count: contagemCanais.total, icon: ShoppingBag, isAlert: false },
                   ] as const
@@ -4711,26 +4738,26 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                       type="button"
                       onClick={() => setFiltroCanal(tab.id)}
                       className={cn(
-                        'shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer border',
+                        'shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border',
                         ativo
                           ? tab.isAlert
-                            ? 'bg-amber-600 text-white border-amber-500 shadow-sm'
-                            : 'bg-blue-600 text-white border-blue-500 shadow-sm'
+                            ? 'bg-amber-600 text-white border-amber-500 shadow-sm shadow-amber-950/30'
+                            : 'bg-blue-600 text-white border-blue-500 shadow-sm shadow-blue-950/30'
                           : alertaPendente
-                            ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/35 hover:bg-amber-500/25'
-                            : 'bg-slate-900/80 hover:bg-slate-800 text-slate-300 border-slate-800'
+                            ? 'bg-amber-500/15 text-amber-300 border-amber-500/35 hover:bg-amber-500/25'
+                            : 'bg-slate-950/60 hover:bg-slate-800 text-slate-300 border-white/10'
                       )}
                     >
                       <Icon className="w-3.5 h-3.5" />
                       <span>{tab.label}</span>
                       <span
                         className={cn(
-                          'px-1.5 py-0.5 rounded-md text-[10px] tabular-nums',
+                          'px-1.5 py-0.5 rounded-md text-[10px] tabular-nums leading-none',
                           ativo
                             ? 'bg-white/20 text-white'
                             : alertaPendente
-                              ? 'bg-amber-500/25 text-amber-700 dark:text-amber-200'
-                              : 'bg-slate-800 text-slate-400'
+                              ? 'bg-amber-500/25 text-amber-200'
+                              : 'bg-white/10 text-slate-400'
                         )}
                       >
                         {tab.count}
@@ -4741,18 +4768,18 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
               </div>
 
               {/* Período + Modo de visualização */}
-              <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl p-1 h-9">
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                <div className="flex items-center bg-slate-950/60 border border-white/10 rounded-xl p-0.5 h-8">
                   {[
-                    { id: 'mes' as const, label: 'Este mês' },
-                    { id: 'todos' as const, label: 'Todo o período' },
+                    { id: 'mes' as const, label: 'Mês' },
+                    { id: 'todos' as const, label: 'Tudo' },
                   ].map((opcao) => (
                     <button
                       key={opcao.id}
                       type="button"
                       onClick={() => setFiltroPeriodo(opcao.id)}
                       className={cn(
-                        'px-2.5 h-7 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap',
+                        'px-2.5 h-6.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap',
                         filtroPeriodo === opcao.id
                           ? 'bg-blue-600 text-white shadow-sm'
                           : 'text-slate-400 hover:text-white'
@@ -4764,7 +4791,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                 </div>
 
                 <div
-                  className="flex items-center bg-slate-900 border border-slate-800 rounded-xl p-1 h-9"
+                  className="flex items-center bg-slate-950/60 border border-white/10 rounded-xl p-0.5 h-8"
                   role="group"
                   aria-label="Modo de visualização"
                 >
@@ -4783,7 +4810,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                         onClick={() => setViewMode(mode.id)}
                         title={`Visualização: ${mode.label}`}
                         className={cn(
-                          'px-2.5 h-7 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer',
+                          'px-2 h-6.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer',
                           ativo
                             ? 'bg-blue-600 text-white shadow-sm'
                             : 'text-slate-400 hover:text-white'
@@ -4798,80 +4825,68 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
               </div>
             </div>
 
-            {/* Barra de Busca + Status + Método + Filtros Avançados */}
-            <div className="flex flex-col lg:flex-row gap-2.5">
-              <div className="relative flex-1 min-w-0">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                <input
-                  type="text"
-                  placeholder="Buscar por cliente, IMEI, aparelho, vendedor ou valor..."
-                  value={filtroBusca}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFiltroBusca(e.target.value)}
-                  className="input-glass pl-10 pr-9 text-xs sm:text-sm h-10 w-full"
-                />
-                {filtroBusca && (
-                  <button
-                    type="button"
-                    onClick={() => setFiltroBusca('')}
-                    aria-label="Limpar busca"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-0.5 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+            {/* Filtros rápidos em linha horizontal */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              <select
+                aria-label="Filtrar por status"
+                className="shrink-0 bg-slate-950/75 border border-white/10 rounded-xl px-2.5 text-[11px] font-semibold text-slate-200 focus:border-blue-500 outline-none cursor-pointer h-8"
+                value={filtroStatus}
+                onChange={(e) => setFiltroStatus(e.target.value)}
+              >
+                <option value="">Status: Todos</option>
+                <option value="pago">Pago</option>
+                <option value="parcial">Parcial</option>
+                <option value="pendente">Pendente</option>
+                <option value="cancelado">Cancelado</option>
+              </select>
+
+              <select
+                aria-label="Filtrar por método de pagamento"
+                className="shrink-0 bg-slate-950/75 border border-white/10 rounded-xl px-2.5 text-[11px] font-semibold text-slate-200 focus:border-blue-500 outline-none cursor-pointer h-8"
+                value={filtroMetodo}
+                onChange={(e) => setFiltroMetodo(e.target.value)}
+              >
+                <option value="">Método: Todos</option>
+                <option value="pix">PIX</option>
+                <option value="cartao_credito">Cartão Crédito</option>
+                <option value="cartao_debito">Cartão Débito</option>
+                <option value="dinheiro">Dinheiro</option>
+                <option value="boleto">Boleto</option>
+                <option value="fiado">Fiado</option>
+                <option value="trade_in">Troca</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setMostrarFiltrosAvancados(!mostrarFiltrosAvancados)}
+                className={cn(
+                  'shrink-0 h-8 px-2.5 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap',
+                  mostrarFiltrosAvancados
+                    ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
+                    : 'bg-slate-950/75 hover:bg-slate-800 text-slate-300 border-white/10'
                 )}
-              </div>
+              >
+                <Filter className="w-3 h-3" />
+                <span>{mostrarFiltrosAvancados ? 'Ocultar' : 'Mais filtros'}</span>
+              </button>
 
-              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
-                <select
-                  aria-label="Filtrar por status"
-                  className="bg-slate-900/60 border border-white/10 rounded-xl px-3 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 outline-none cursor-pointer h-10"
-                  value={filtroStatus}
-                  onChange={(e) => setFiltroStatus(e.target.value)}
-                >
-                  <option value="">Todos os status</option>
-                  <option value="pago">Pago</option>
-                  <option value="parcial">Parcial</option>
-                  <option value="pendente">Pendente</option>
-                  <option value="cancelado">Cancelado</option>
-                </select>
-
-                <select
-                  aria-label="Filtrar por método de pagamento"
-                  className="bg-slate-900/60 border border-white/10 rounded-xl px-3 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 outline-none cursor-pointer h-10"
-                  value={filtroMetodo}
-                  onChange={(e) => setFiltroMetodo(e.target.value)}
-                >
-                  <option value="">Todos os métodos</option>
-                  <option value="pix">PIX</option>
-                  <option value="cartao_credito">Cartão Crédito</option>
-                  <option value="cartao_debito">Cartão Débito</option>
-                  <option value="dinheiro">Dinheiro</option>
-                  <option value="boleto">Boleto</option>
-                  <option value="fiado">Fiado</option>
-                  <option value="trade_in">Troca</option>
-                </select>
-
+              {temFiltroVendaAtivo && (
                 <button
                   type="button"
-                  onClick={() => setMostrarFiltrosAvancados(!mostrarFiltrosAvancados)}
-                  className={cn(
-                    'col-span-2 sm:col-span-1 h-10 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap',
-                    mostrarFiltrosAvancados
-                      ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
-                      : 'bg-slate-900/60 hover:bg-slate-800 text-slate-300 border-white/10'
-                  )}
+                  onClick={limparFiltrosVenda}
+                  className="shrink-0 h-8 px-2.5 rounded-xl border border-cyan-500/25 bg-cyan-500/10 text-cyan-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
-                  <Filter className="w-3.5 h-3.5" />
-                  <span>{mostrarFiltrosAvancados ? 'Ocultar filtros' : 'Mais filtros'}</span>
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Limpar</span>
                 </button>
-              </div>
+              )}
             </div>
 
             {/* Painel Expansível de Filtros Avançados */}
             {mostrarFiltrosAvancados && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800 animate-in fade-in slide-in-from-top-1 duration-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-3 rounded-2xl bg-slate-950/70 border border-white/10 animate-in fade-in slide-in-from-top-1 duration-200">
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-400 block mb-1">
+                  <label className="text-[10.5px] font-semibold text-slate-400 block mb-1">
                     Vendedor
                   </label>
                   <input
@@ -4884,7 +4899,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-400 block mb-1">
+                  <label className="text-[10.5px] font-semibold text-slate-400 block mb-1">
                     Período De
                   </label>
                   <input
@@ -4896,7 +4911,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-400 block mb-1">
+                  <label className="text-[10.5px] font-semibold text-slate-400 block mb-1">
                     Até
                   </label>
                   <input
@@ -4908,12 +4923,12 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-400 block mb-1">
+                  <label className="text-[10.5px] font-semibold text-slate-400 block mb-1">
                     Ordenar por
                   </label>
                   <div className="flex gap-1.5">
                     <select
-                      className="bg-slate-900 border border-slate-800 rounded-xl px-2.5 text-xs text-slate-200 h-9 flex-1 outline-none cursor-pointer"
+                      className="bg-slate-900 border border-white/10 rounded-xl px-2.5 text-xs text-slate-200 h-9 flex-1 outline-none cursor-pointer"
                       value={ordenarPor}
                       onChange={(e) => setOrdenarPor(e.target.value as any)}
                     >
@@ -4925,7 +4940,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                       <option value="metodo">Método</option>
                     </select>
                     <select
-                      className="bg-slate-900 border border-slate-800 rounded-xl px-2.5 text-xs text-slate-200 h-9 shrink-0 w-24 outline-none cursor-pointer"
+                      className="bg-slate-900 border border-white/10 rounded-xl px-2.5 text-xs text-slate-200 h-9 shrink-0 w-24 outline-none cursor-pointer"
                       value={direcaoOrdenacao}
                       onChange={(e) => setDirecaoOrdenacao(e.target.value as any)}
                     >
@@ -4937,35 +4952,29 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
               </div>
             )}
 
-            {/* Barra de contagem e limpeza */}
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-400 px-0.5">
+            {/* Barra de contagem */}
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 px-0.5">
               <span>
                 Mostrando <strong className="text-slate-200">{vendasFiltradas.length}</strong> de{' '}
                 {contagemCanais.total} vendas
                 {filtroPeriodo === 'mes' ? ' neste mês' : ' registradas'}
+                {filtroPeriodo === 'mes' && vendas.length > contagemCanais.total && (
+                  <span className="text-slate-500"> • {vendas.length} no histórico</span>
+                )}
               </span>
-              {temFiltroVendaAtivo && (
-                <button
-                  type="button"
-                  onClick={limparFiltrosVenda}
-                  className="text-cyan-500 dark:text-cyan-400 hover:text-cyan-300 font-medium underline underline-offset-2 cursor-pointer inline-flex items-center gap-1"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  Limpar filtros
-                </button>
-              )}
             </div>
+
             {/* Lista de Vendas (Cards Estruturados / Compactos) */}
-            <div className={viewMode === 'compact' ? 'space-y-1.5' : 'space-y-2.5'}>
+            <div className={viewMode === 'compact' ? 'space-y-1.5' : 'space-y-2'}>
               {loading && vendas.length === 0 ? (
-                <div className="py-12 px-4 text-center bg-slate-950/60 rounded-2xl border border-slate-800 space-y-2">
+                <div className="py-12 px-4 text-center bg-slate-950/50 rounded-2xl border border-white/10 space-y-2">
                   <Loader2 className="w-7 h-7 text-cyan-400 mx-auto animate-spin" />
                   <p className="text-sm text-slate-300 font-medium">
                     Carregando dados das vendas...
                   </p>
                 </div>
               ) : vendasFiltradas.length === 0 ? (
-                <div className="py-12 px-4 text-center bg-slate-950/60 rounded-2xl border border-dashed border-slate-800 space-y-2">
+                <div className="py-12 px-4 text-center bg-slate-950/50 rounded-2xl border border-dashed border-white/15 space-y-2">
                   <ShoppingBag className="w-8 h-8 text-slate-400 mx-auto" />
                   <p className="text-sm text-slate-300 font-medium">
                     {vendas.length === 0
@@ -4977,7 +4986,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                       <button
                         type="button"
                         onClick={limparFiltrosVenda}
-                        className="text-xs text-cyan-500 dark:text-cyan-400 hover:text-cyan-300 font-semibold cursor-pointer"
+                        className="text-xs text-cyan-400 hover:text-cyan-300 font-semibold cursor-pointer"
                       >
                         Limpar filtros
                       </button>
@@ -4986,7 +4995,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
                       <button
                         type="button"
                         onClick={() => setFiltroPeriodo('todos')}
-                        className="text-xs text-blue-500 dark:text-blue-400 hover:text-blue-300 font-semibold cursor-pointer"
+                        className="text-xs text-blue-400 hover:text-blue-300 font-semibold cursor-pointer"
                       >
                         Ver todo o período ({vendas.length})
                       </button>
@@ -5023,7 +5032,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
               )}
             </div>
           </div>
-        </GlassCard>
+        </div>
 
       <VendasConfirmacaoModais
         isClient={isClient}

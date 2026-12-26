@@ -111,6 +111,9 @@ export function OrdensTab() {
   const [pecaSelecionada, setPecaSelecionada] = useState('');
   const [quantidadePeca, setQuantidadePeca] = useState(1);
   const [aparelhoOsBusca, setAparelhoOsBusca] = useState('');
+  const [mobileStatusTab, setMobileStatusTab] = useState<
+    'aguardando_pecas' | 'em_andamento' | 'concluido' | 'aguardando_retirada' | 'entregue'
+  >('aguardando_pecas');
 
   // Modais de criação rápida
   const [showModalNovoCliente, setShowModalNovoCliente] = useState(false);
@@ -151,6 +154,18 @@ export function OrdensTab() {
   };
 
   const ordensEntregues = ordensFiltradas.filter(o => o.status === 'entregue');
+  const totalAbertas = ordensServico.filter(o => o.status !== 'entregue').length;
+  const totalProntas = ordensPorStatus.concluido.length + ordensPorStatus.aguardando_retirada.length;
+
+  const irParaStatus = (
+    status: 'aguardando_pecas' | 'em_andamento' | 'concluido' | 'aguardando_retirada' | 'entregue'
+  ) => {
+    setMobileStatusTab(status);
+    if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+      const targetId = status === 'entregue' ? 'kanban-col-entregue' : `kanban-col-${status}`;
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
 
   // Aparelhos da loja no estoque e celulares de clientes já cadastrados em OS.
   const aparelhosEstoque = aparelhos
@@ -805,13 +820,91 @@ export function OrdensTab() {
         </div>
       )}
 
-      <div className="rounded-2xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-2.5 sm:p-3 flex items-center gap-2">
-        <div className="flex-1 min-w-0 relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+      {/* Cabeçalho compacto + resumo por status + busca destacada */}
+      <div className="rounded-3xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-3 sm:p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white truncate">
+              Ordens de Serviço
+            </h2>
+            <Badge
+              variant="outline"
+              className="shrink-0 bg-blue-500/15 text-blue-300 border-blue-500/30 text-[10.5px] font-bold px-2 py-0.5 tabular-nums"
+            >
+              {totalAbertas} {totalAbertas === 1 ? 'aberta' : 'abertas'}
+            </Badge>
+          </div>
+          <Button
+            onClick={() => { setShowForm(!showForm); setEditingId(null); setFormData(INITIAL_FORM); setSelectedPecas([]); }}
+            className="shrink-0 whitespace-nowrap h-9 sm:h-10 px-3.5 sm:px-4 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-blue-950/40 cursor-pointer"
+          >
+            <Plus className="w-4 h-4 mr-1" />
+            Nova OS
+          </Button>
+        </div>
+
+        {/* Faixa compacta de resumo por status */}
+        <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
+          {[
+            {
+              id: 'aguardando_pecas' as const,
+              label: 'Aguardando',
+              count: ordensPorStatus.aguardando_pecas.length,
+              active: 'border-amber-400/60 bg-amber-500/15 text-amber-200',
+              idle: 'border-white/10 bg-slate-950/50 text-amber-300 hover:border-amber-500/40',
+            },
+            {
+              id: 'em_andamento' as const,
+              label: 'Andamento',
+              count: ordensPorStatus.em_andamento.length,
+              active: 'border-blue-400/60 bg-blue-600/20 text-blue-200',
+              idle: 'border-white/10 bg-slate-950/50 text-blue-300 hover:border-blue-500/40',
+            },
+            {
+              id: 'concluido' as const,
+              label: 'Pronto',
+              count: totalProntas,
+              active: 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200',
+              idle: 'border-white/10 bg-slate-950/50 text-emerald-300 hover:border-emerald-500/40',
+            },
+            {
+              id: 'entregue' as const,
+              label: 'Entregue',
+              count: ordensEntregues.length,
+              active: 'border-cyan-400/60 bg-cyan-500/15 text-cyan-200',
+              idle: 'border-white/10 bg-slate-950/50 text-cyan-300 hover:border-cyan-500/40',
+            },
+          ].map((item) => {
+            const isAtivo =
+              mobileStatusTab === item.id ||
+              (item.id === 'concluido' && mobileStatusTab === 'aguardando_retirada');
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => irParaStatus(item.id)}
+                className={`rounded-2xl border px-2 py-2 sm:px-3 sm:py-2.5 text-left transition-all cursor-pointer active:scale-[0.98] ${
+                  isAtivo ? item.active : item.idle
+                }`}
+              >
+                <p className="text-[10px] sm:text-[11px] font-medium text-slate-400 truncate leading-tight">
+                  {item.label}
+                </p>
+                <p className="text-base sm:text-lg font-extrabold tabular-nums leading-tight mt-0.5">
+                  {item.count}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Barra de busca destacada em linha única */}
+        <div className="flex items-center gap-2 rounded-2xl bg-slate-900/75 border border-white/10 px-3 h-11 focus-within:border-blue-500/60 focus-within:ring-2 focus-within:ring-blue-500/20 transition-all">
+          <Search className="w-4 h-4 text-slate-400 shrink-0 pointer-events-none" />
           <input
             type="text"
             placeholder="Buscar por #OS, cliente, aparelho ou defeito..."
-            className="input-glass pl-9 pr-8 h-10 w-full text-xs sm:text-sm"
+            className="bg-transparent border-0 outline-none flex-1 min-w-0 text-xs sm:text-sm text-white placeholder:text-slate-400"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -820,19 +913,46 @@ export function OrdensTab() {
               type="button"
               onClick={() => setSearchTerm('')}
               aria-label="Limpar busca"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-0.5 cursor-pointer"
+              className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/5 cursor-pointer shrink-0 transition-colors"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           )}
         </div>
-        <Button
-          onClick={() => { setShowForm(!showForm); setEditingId(null); setFormData(INITIAL_FORM); setSelectedPecas([]); }}
-          className="shrink-0 whitespace-nowrap h-10 px-3 sm:px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold shadow-sm cursor-pointer"
-        >
-          <Plus className="w-4 h-4 mr-1.5" />
-          Nova OS
-        </Button>
+
+        {/* Tabs/chips horizontais de status no mobile (< md) */}
+        <div className="flex md:hidden items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 -mx-0.5 px-0.5">
+          {[
+            { id: 'aguardando_pecas' as const, label: 'Aguard. Peças', count: ordensPorStatus.aguardando_pecas.length },
+            { id: 'em_andamento' as const, label: 'Em Andamento', count: ordensPorStatus.em_andamento.length },
+            { id: 'concluido' as const, label: 'Concluído', count: ordensPorStatus.concluido.length },
+            { id: 'aguardando_retirada' as const, label: 'Retirada', count: ordensPorStatus.aguardando_retirada.length },
+            { id: 'entregue' as const, label: 'Entregue', count: ordensEntregues.length },
+          ].map((chip) => {
+            const ativo = mobileStatusTab === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setMobileStatusTab(chip.id)}
+                className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                  ativo
+                    ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
+                    : 'bg-slate-900/70 text-slate-300 border-white/10 hover:bg-slate-800'
+                }`}
+              >
+                <span>{chip.label}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] tabular-nums leading-none ${
+                    ativo ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-400'
+                  }`}
+                >
+                  {chip.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Formulário */}
@@ -1349,16 +1469,18 @@ export function OrdensTab() {
 
 {/* Visualização Kanban com Drag & Drop */}
       <DragDropContext onDragEnd={handleDragEnd}>
-        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
           {Object.entries(ordensPorStatus).map(([statusKey, ordensStatus]) => {
             const statusInfo = STATUS_MAP[statusKey as keyof typeof STATUS_MAP];
+            const visivelNoMobile = mobileStatusTab === statusKey;
             return (
               <StrictModeDroppable key={statusKey} droppableId={statusKey} type="ORDEN" isDropDisabled={false} isCombineEnabled={false} ignoreContainerClipping={false}>
                 {(provided, snapshot) => (
                   <div
+                    id={`kanban-col-${statusKey}`}
                     ref={provided.innerRef}
                     {...provided.droppableProps}
-                    className={`bg-slate-900/60 backdrop-blur-xl rounded-2xl p-3 sm:p-3.5 border transition-all min-h-[160px] lg:min-h-96 overflow-visible ${
+                    className={`${visivelNoMobile ? 'block' : 'hidden'} md:block bg-slate-900/60 backdrop-blur-xl rounded-2xl p-3 sm:p-3.5 border transition-all min-h-[120px] md:min-h-[300px] overflow-visible ${
                       snapshot.isDraggingOver ? 'border-blue-500/70 bg-blue-500/10' : 'border-white/10'
                     }`}
                   >
@@ -1482,6 +1604,11 @@ export function OrdensTab() {
                         );
                       })}
                       {provided.placeholder}
+                      {ordensStatus.length === 0 && (
+                        <p className="text-center text-slate-400 text-xs py-6">
+                          Nenhuma OS nesta etapa
+                        </p>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1491,7 +1618,10 @@ export function OrdensTab() {
         </div>
 
         {/* Lista de Entregues (Abaixo do Kanban) */}
-        <div className="mt-6">
+        <div
+          id="kanban-col-entregue"
+          className={`${mobileStatusTab === 'entregue' ? 'block' : 'hidden'} md:block mt-4 md:mt-6`}
+        >
           <div className="flex items-center gap-2 mb-3">
             <span className="text-lg">🎉</span>
             <h3 className="text-sm sm:text-base font-bold text-white">Entregues / Finalizados</h3>
