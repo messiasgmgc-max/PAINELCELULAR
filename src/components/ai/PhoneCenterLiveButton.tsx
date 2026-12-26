@@ -241,7 +241,7 @@ export function PhoneCenterLiveButton() {
   return (
     <>
       {isOpen && (
-        <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+144px)] left-4 right-4 sm:left-auto sm:right-5 sm:w-80 md:bottom-[132px] z-[999] max-w-[calc(100vw-2rem)] rounded-2xl border border-white/15 bg-slate-900/95 backdrop-blur-2xl shadow-2xl overflow-hidden">
+        <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+140px)] left-4 right-4 sm:left-auto sm:right-5 sm:w-80 md:bottom-[132px] z-[999] max-w-[calc(100vw-2rem)] rounded-2xl border border-white/15 bg-slate-900/95 backdrop-blur-2xl shadow-2xl overflow-hidden">
           <div className="flex items-center justify-between bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-3 text-white">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4" />
@@ -352,7 +352,7 @@ export function PhoneCenterLiveButton() {
             startCall();
           }
         }}
-        className="fixed bottom-[calc(env(safe-area-inset-bottom)+128px)] right-4 md:bottom-[72px] md:right-5 z-[997] flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-xl shadow-violet-600/35 border border-violet-300/30 hover:scale-105 active:scale-95 hover:shadow-2xl transition-all cursor-pointer"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom)+84px)] right-3.5 md:bottom-[72px] md:right-5 z-[997] flex h-11 w-11 md:h-12 md:w-12 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-xl shadow-violet-600/35 border border-violet-300/30 hover:scale-105 active:scale-95 hover:shadow-2xl transition-all cursor-pointer"
         title="IA PhoneCenter (Voz)"
         aria-label="Abrir IA PhoneCenter por voz"
       >

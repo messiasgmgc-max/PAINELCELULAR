@@ -6,7 +6,7 @@ import {
   Shield, X, DollarSign, Settings, ChevronRight, Lock, Percent,
   ChevronLeft, Menu, Tag, FileText, Boxes, Layers, Repeat,
   Sparkles, SlidersHorizontal, Home, Search, Plus, CheckSquare, QrCode,
-  Download, MessageCircle, RotateCcw, Eye, Truck, CalendarClock, FileSpreadsheet, Calculator, UserRound
+  Download, MessageCircle, RotateCcw, Eye, Truck, CalendarClock, FileSpreadsheet, Calculator, UserRound, LifeBuoy
 } from 'lucide-react';
 import { cn, checkIsSuperAdmin, checkIsVendedor } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -504,6 +504,21 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
                   </div>
                 </div>
               ))}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false);
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('phonecenter:abrir-chat-suporte'));
+                  }
+                }}
+                className="md:hidden mt-2 w-full flex items-center gap-2.5 px-3.5 py-3 rounded-2xl text-left text-xs font-bold border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-200 transition-colors cursor-pointer"
+              >
+                <LifeBuoy className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span className="flex-1">Suporte ao vivo</span>
+                <ChevronRight className="w-4 h-4 text-cyan-400/70 shrink-0" />
+              </button>
 
               <button
                 type="button"

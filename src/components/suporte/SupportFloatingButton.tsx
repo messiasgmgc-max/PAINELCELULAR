@@ -85,7 +85,7 @@ export function SupportFloatingButton() {
 
   return (
     <>
-      <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+128px)] left-4 md:left-auto md:bottom-5 md:right-5 z-[996] flex items-center group">
+      <div className="hidden md:flex fixed bottom-5 right-5 z-[996] items-center group">
         <button
           onClick={() => setIsOpen(true)}
           className="relative flex items-center gap-2 bg-gradient-to-r from-blue-600 via-cyan-600 to-indigo-600 hover:from-blue-500 hover:to-cyan-400 text-white px-3.5 py-2.5 rounded-full shadow-2xl shadow-cyan-600/40 border border-cyan-300/30 hover:scale-105 active:scale-95 transition-all cursor-pointer font-bold text-xs group"
