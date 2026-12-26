@@ -11,6 +11,7 @@ import { X, Plus, Download, Edit2, Search, AlertCircle, Trash2, Phone, Mail, Use
 import { Tecnico, Aparelho } from '@/lib/db/types';
 import { extrairDadosManutencao } from '@/lib/manutencao';
 import { RetornarManutencaoModal } from '@/components/RetornarManutencaoModal';
+import { MotoboysSection } from '@/components/equipe/MotoboysSection';
 import { getAparelhoCodigo } from '@/lib/utils';
 
 import { toast } from 'sonner';
@@ -547,6 +548,9 @@ export function TecnicosTab() {
           <p>Nenhum registro encontrado para esta categoria.</p>
         </GlassCard>
       )}
+
+      {/* Motoboys da Equipe (cadastro com WhatsApp + PIN de 4 dígitos) */}
+      <MotoboysSection />
 
       {/* Modal de Retorno de Manutenção */}
       {aparelhoParaRetorno && (
