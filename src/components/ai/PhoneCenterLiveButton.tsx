@@ -61,23 +61,35 @@ export function PhoneCenterLiveButton() {
   }, [cleanupCall]);
 
   const executeTool = useCallback(async (name: string, args: Record<string, any>) => {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const token = sessionData.session?.access_token;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 12_000);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
 
-    const res = await fetch('/api/ai/live/tool', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ name, args }),
-    });
+      const res = await fetch('/api/ai/live/tool', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ name, args }),
+        signal: controller.signal,
+      });
 
-    const data = await res.json();
-    if (!res.ok) {
-      return { ok: false, error: data?.error || 'Erro ao executar ferramenta.' };
+      const data = await res.json();
+      if (!res.ok) {
+        return { ok: false, error: data?.error || 'Erro ao executar ferramenta.' };
+      }
+      return data;
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        return { ok: false, error: `Tempo esgotado ao consultar ${name}.` };
+      }
+      return { ok: false, error: err?.message || 'Erro de rede ao executar ferramenta.' };
+    } finally {
+      window.clearTimeout(timeoutId);
     }
-    return data;
   }, []);
 
   const startCall = useCallback(async () => {
@@ -185,9 +197,10 @@ export function PhoneCenterLiveButton() {
           if (fnName) {
             const toolResult = await executeTool(fnName, fnArgs);
             await session.send({
-              type: 'function_result',
+              event_type: 'function_result',
               call_id: callId,
               name: fnName,
+              is_error: toolResult?.ok === false,
               result: toolResult,
             });
           }
