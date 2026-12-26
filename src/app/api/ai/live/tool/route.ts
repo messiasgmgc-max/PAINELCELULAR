@@ -4,9 +4,22 @@ import { supabaseAdmin } from '@/integrations/supabase/server';
 import { estaNoEstoque, type EstadoCicloAparelho } from '@/lib/estoque/ciclo';
 import { filtrarESortearAparelhos } from '@/lib/buscaEstoque';
 import { vendaConta } from '@/lib/vendas/situacao';
-import { contarAnexosVisuais } from '@/components/vendas/ModalAnexosVenda';
 
 export const runtime = 'nodejs';
+
+function resumirAnexos(anexos: unknown): { total: number; temAssinatura: boolean } {
+  const arr = Array.isArray(anexos) ? anexos : [];
+  let total = 0;
+  let temAssinatura = false;
+  for (const raw of arr) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as { tipo?: string; url?: string; caminho?: string };
+    const temArquivo = Boolean(item.url || item.caminho);
+    if (item.tipo === 'termo_assinado' && temArquivo) temAssinatura = true;
+    if (temArquivo && item.tipo !== 'aguardando_ativacao') total += 1;
+  }
+  return { total, temAssinatura };
+}
 
 type ToolPayload = {
   name?: string;
@@ -107,7 +120,7 @@ export async function POST(request: Request) {
       const faturamentoMes = vendasValidas.reduce((acc, v) => acc + normalizarNumero(v.valor), 0);
 
       const pendentesFollowUp = vendasValidas.filter((v) => {
-        const resumo = contarAnexosVisuais(v.anexos);
+        const resumo = resumirAnexos(v.anexos);
         return !resumo.temAssinatura && Boolean(v.dados_cliente_pendente || resumo.total === 0);
       }).length;
 
@@ -249,7 +262,7 @@ export async function POST(request: Request) {
             vendedor: String(v.vendedor || 'Equipe'),
             data: String(v.dataPagamento || '').slice(0, 10),
             status: String(v.status || ''),
-            assinada: contarAnexosVisuais(v.anexos).temAssinatura,
+            assinada: resumirAnexos(v.anexos).temAssinatura,
           })),
         },
       });
@@ -289,7 +302,7 @@ export async function POST(request: Request) {
 
       const pendentes = ((resVendas.data || []) as Record<string, any>[]).filter((v) => {
         if (v.ativo === false || !vendaConta({ status: v.status })) return false;
-        const resumo = contarAnexosVisuais(v.anexos);
+        const resumo = resumirAnexos(v.anexos);
         if (resumo.temAssinatura) return false;
         const anexosArr = Array.isArray(v.anexos) ? v.anexos : [];
         const aguardando = anexosArr.some((a: any) => a?.tipo === 'aguardando_ativacao');
