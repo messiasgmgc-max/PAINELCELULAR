@@ -53,6 +53,27 @@ function originDaRequisicao(request: Request): string {
   return `${proto}://${host}`;
 }
 
+function resumoVenda(v: Record<string, any>): string {
+  if (v.descricao) return String(v.descricao);
+  if (v.aparelhoDescricao) return String(v.aparelhoDescricao);
+  if (Array.isArray(v.itens) && v.itens.length > 0) {
+    return v.itens
+      .map((i: any) => i?.descricao || i?.modelo || i?.nome || '')
+      .filter(Boolean)
+      .slice(0, 3)
+      .join(' · ');
+  }
+  return 'Venda';
+}
+
+function somaSaidaAtacado(itens: unknown): number {
+  if (!Array.isArray(itens)) return 0;
+  return itens.reduce((acc, i: any) => {
+    if (i?.situacao === 'devolvido') return acc;
+    return acc + normalizarNumero(i?.preco);
+  }, 0);
+}
+
 export async function POST(request: Request) {
   const acesso = await exigirAcesso(request);
   if (!acesso.ok) return acesso.resposta;
@@ -95,7 +116,6 @@ export async function POST(request: Request) {
       let qOs = supabaseAdmin
         .from('ordens_servico')
         .select('id, status, ativo')
-        .eq('ativo', true)
         .limit(300);
 
       if (lojaId) {
@@ -221,7 +241,7 @@ export async function POST(request: Request) {
 
       let qVendas = supabaseAdmin
         .from('vendas')
-        .select('id, clienteNome, aparelhoDescricao, valor, metodo, vendedor, status, ativo, dataPagamento, anexos, dados_cliente_pendente')
+        .select('id, clienteNome, descricao, itens, valor, metodo, vendedor, status, ativo, dataPagamento, anexos, dados_cliente_pendente')
         .gte('dataPagamento', desde)
         .order('dataPagamento', { ascending: false })
         .limit(300);
@@ -239,7 +259,7 @@ export async function POST(request: Request) {
 
       if (busca) {
         lista = lista.filter((v) =>
-          [v.clienteNome, v.aparelhoDescricao, v.vendedor, v.metodo]
+          [v.clienteNome, resumoVenda(v), v.vendedor, v.metodo]
             .map((x) => String(x || '').toLowerCase())
             .some((txt) => txt.includes(busca)),
         );
@@ -256,7 +276,7 @@ export async function POST(request: Request) {
           vendas: lista.slice(0, limite).map((v) => ({
             id: String(v.id || ''),
             cliente: String(v.clienteNome || 'Cliente'),
-            aparelho: String(v.aparelhoDescricao || 'Venda'),
+            aparelho: resumoVenda(v),
             valor: normalizarNumero(v.valor),
             metodo: String(v.metodo || ''),
             vendedor: String(v.vendedor || 'Equipe'),
@@ -277,7 +297,7 @@ export async function POST(request: Request) {
 
       let qVendas = supabaseAdmin
         .from('vendas')
-        .select('id, clienteNome, clienteId, aparelhoDescricao, valor, vendedor, status, ativo, dataPagamento, anexos, dados_cliente_pendente')
+        .select('id, clienteNome, clienteId, descricao, itens, valor, vendedor, status, ativo, dataPagamento, anexos, dados_cliente_pendente')
         .gte('dataPagamento', desde)
         .order('dataPagamento', { ascending: false })
         .limit(300);
@@ -315,12 +335,13 @@ export async function POST(request: Request) {
         const tel = (v.clienteId && telPorId.get(v.clienteId)) || marcador?.telefone_sugerido || '';
         const telWa = normalizarTelefoneWa(tel);
         const link = `${origin}/recibo/${v.id}`;
+        const desc = resumoVenda(v);
         const primeiroNome = String(v.clienteNome || '').trim().split(' ')[0] || 'Cliente';
-        const mensagem = `Olá ${primeiroNome}! Notamos que os dados da sua notinha (${v.aparelhoDescricao || 'compra'}) ainda não foram concluídos. É muito importante finalizar o cadastro no seu nome e CPF porque a sua garantia começa a valer de verdade a partir da data da compra após essa confirmação. Link rápido: ${link}`;
+        const mensagem = `Olá ${primeiroNome}! Notamos que os dados da sua notinha (${desc}) ainda não foram concluídos. É muito importante finalizar o cadastro no seu nome e CPF porque a sua garantia começa a valer de verdade a partir da data da compra após essa confirmação. Link rápido: ${link}`;
         return {
           vendaId: String(v.id),
           cliente: String(v.clienteNome || 'Cliente a confirmar'),
-          aparelho: String(v.aparelhoDescricao || ''),
+          aparelho: desc,
           valor: normalizarNumero(v.valor),
           data: String(v.dataPagamento || '').slice(0, 10),
           telefone: tel || null,
@@ -374,9 +395,7 @@ export async function POST(request: Request) {
 
       let query = supabaseAdmin
         .from('ordens_servico')
-        .select('id, numeroOS, clienteNome, telefone, aparelhoModelo, defeito, status, valorTotal, dataEntrada, ativo')
-        .eq('ativo', true)
-        .order('dataEntrada', { ascending: false })
+        .select('*')
         .limit(150);
 
       if (lojaId) query = query.eq('loja_id', lojaId);
@@ -384,17 +403,21 @@ export async function POST(request: Request) {
       const { data, error } = await query;
       if (error) throw error;
 
-      let lista = (data || []) as Record<string, any>[];
+      let lista = ((data || []) as Record<string, any>[]).filter((o) => o.ativo !== false);
       if (statusFiltro) {
         lista = lista.filter((o) => String(o.status || '').toLowerCase().includes(statusFiltro));
       }
       if (busca) {
         lista = lista.filter((o) =>
-          [o.numeroOS, o.clienteNome, o.aparelhoModelo, o.defeito]
+          [o.numeroOS, o.numero_os, o.clienteNome, o.cliente_nome, o.aparelhoModelo, o.aparelho, o.defeito, o.problema]
             .map((x) => String(x || '').toLowerCase())
             .some((txt) => txt.includes(busca)),
         );
       }
+
+      lista.sort((a, b) =>
+        String(b.dataEntrada || b.created_at || '').localeCompare(String(a.dataEntrada || a.created_at || '')),
+      );
 
       return NextResponse.json({
         ok: true,
@@ -402,14 +425,21 @@ export async function POST(request: Request) {
           total: lista.length,
           ordens: lista.slice(0, limite).map((o) => ({
             id: String(o.id || ''),
-            numeroOS: String(o.numeroOS || ''),
-            cliente: String(o.clienteNome || ''),
+            numeroOS: String(o.numeroOS ?? o.numero_os ?? ''),
+            cliente: String(o.clienteNome || o.cliente_nome || ''),
             telefone: String(o.telefone || ''),
-            aparelho: String(o.aparelhoModelo || ''),
-            defeito: String(o.defeito || ''),
+            aparelho: String(o.aparelhoModelo || o.aparelho || ''),
+            defeito: String(o.defeito || o.problema || ''),
             status: String(o.status || ''),
-            valorTotal: o.valorTotal != null ? normalizarNumero(o.valorTotal) : null,
-            dataEntrada: String(o.dataEntrada || '').slice(0, 10),
+            valorTotal:
+              o.valorTotal != null
+                ? normalizarNumero(o.valorTotal)
+                : o.precoVenda != null
+                  ? normalizarNumero(o.precoVenda)
+                  : o.valor_total != null
+                    ? normalizarNumero(o.valor_total)
+                    : null,
+            dataEntrada: String(o.dataEntrada || o.created_at || '').slice(0, 10),
           })),
         },
       });
@@ -482,7 +512,7 @@ export async function POST(request: Request) {
 
       let q = supabaseAdmin
         .from('saidas_atacado')
-        .select('id, lojista_nome, status, valor_total, created_at, itens')
+        .select('id, lojista_nome, lojista_telefone, situacao, itens, observacao, created_at, venda_id')
         .order('created_at', { ascending: false })
         .limit(50);
 
@@ -492,7 +522,7 @@ export async function POST(request: Request) {
 
       let lista = (data || []) as Record<string, any>[];
       if (statusFiltro) {
-        lista = lista.filter((s) => String(s.status || '').toLowerCase().includes(statusFiltro));
+        lista = lista.filter((s) => String(s.situacao || '').toLowerCase().includes(statusFiltro));
       }
 
       return NextResponse.json({
@@ -502,9 +532,11 @@ export async function POST(request: Request) {
           saidas: lista.slice(0, limite).map((s) => ({
             id: String(s.id || ''),
             lojista: String(s.lojista_nome || 'Lojista'),
-            status: String(s.status || ''),
-            valorTotal: normalizarNumero(s.valor_total),
+            telefone: s.lojista_telefone || null,
+            situacao: String(s.situacao || ''),
+            valorTotal: somaSaidaAtacado(s.itens),
             qtdItens: Array.isArray(s.itens) ? s.itens.length : 0,
+            observacao: s.observacao || null,
             data: String(s.created_at || '').slice(0, 10),
           })),
         },
