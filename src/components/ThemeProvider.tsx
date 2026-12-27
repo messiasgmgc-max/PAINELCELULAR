@@ -3,11 +3,12 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { ThemeProvider as NextThemesProvider, ThemeProviderProps, useTheme } from "next-themes";
 
-export type ColorTheme = 'padrao' | 'white-clean' | 'black-white' | 'purple' | 'red-black' | 'green-black';
+export type ColorTheme = 'padrao' | 'graphite' | 'white-clean' | 'black-white' | 'purple' | 'red-black' | 'green-black';
 
 interface ColorThemeContextType {
   colorTheme: ColorTheme;
   setColorTheme: (theme: ColorTheme) => void;
+  toggleLight: () => void;
 }
 
 const ColorThemeContext = createContext<ColorThemeContextType | undefined>(undefined);
@@ -48,13 +49,26 @@ export function ThemeProvider({ children, ...props }: ThemeProviderProps) {
   }, []);
 
   const setColorTheme = (theme: ColorTheme) => {
+    if (theme === 'white-clean' && colorTheme !== 'white-clean') {
+      localStorage.setItem('phonecenter-last-dark', colorTheme);
+    }
     setColorThemeState(theme);
     localStorage.setItem('phonecenter-color-theme', theme);
     document.documentElement.setAttribute('data-color-theme', theme);
   };
 
+  const toggleLight = () => {
+    if (colorTheme !== 'white-clean') {
+      setColorTheme('white-clean');
+    } else {
+      const previous = localStorage.getItem('phonecenter-last-dark');
+      setColorTheme(previous === 'graphite' || previous === 'purple' || previous === 'black-white' ||
+        previous === 'red-black' || previous === 'green-black' ? previous : 'padrao');
+    }
+  };
+
   return (
-    <ColorThemeContext.Provider value={{ colorTheme, setColorTheme }}>
+    <ColorThemeContext.Provider value={{ colorTheme, setColorTheme, toggleLight }}>
       <NextThemesProvider {...props}>
         <ThemeSync pronto={mounted}>
           {children}
@@ -70,7 +84,7 @@ export function ThemeProvider({ children, ...props }: ThemeProviderProps) {
 }
 
 function ColorThemeStyles({ theme }: { theme: ColorTheme }) {
-  if (theme === 'padrao') return null;
+  if (theme === 'padrao' || theme === 'graphite') return null;
 
   // Interceptação e substituição CSS das classes Tailwind originais do sistema
   const styles: Record<string, string> = {

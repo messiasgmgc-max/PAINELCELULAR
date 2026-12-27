@@ -2,7 +2,7 @@
 
 [Ver todas as telas em um PNG](todas.png) · [Baixar o pacote de PNGs](phone-center.zip)
 
-Recortes isolados dos componentes em tema escuro, com exemplos fictícios e sem conexão ao banco. A coluna da esquerda mostra o celular e a da direita mostra o desktop. O painel de notinhas continua em Minha Área.
+Recortes isolados dos componentes em tema Preto grafite, com exemplos fictícios e sem conexão ao banco. A coluna da esquerda mostra o celular e a da direita mostra o desktop. O painel de notinhas continua em Minha Área.
 
 ## Dashboard
 
@@ -39,3 +39,7 @@ Recortes isolados dos componentes em tema escuro, com exemplos fictícios e sem 
 ## Menu e navegação
 
 [Celular](07-menu-mobile.png) · [Desktop](07-menu-desktop.png)
+
+## Temas
+
+[Seletor de temas](temas.png) · Escolha Preto grafite ou Azul original em Configurações → Aparência e navegação. A preferência fica salva por navegador.
