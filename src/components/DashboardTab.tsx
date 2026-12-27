@@ -194,36 +194,36 @@ export function DashboardTab() {
   return (
     <div className="panel-shell space-y-6">
       {/* Filtro de Data */}
-      <GlassCard className="flex flex-col sm:flex-row gap-4 items-end sm:items-center">
-        <div className="flex items-center gap-2 text-blue-600 font-medium">
-          <Calendar className="w-5 h-5" />
-          <span>Período:</span>
+      <section aria-label="Período do painel" className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+        <div className="flex items-center gap-2">
+          <Calendar aria-hidden className="size-5 text-blue-400" />
+          <h1 className="text-2xl font-bold">Visão geral</h1>
         </div>
-        <div className="grid grid-cols-2 gap-4 w-full sm:w-auto">
+        <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">
           <div>
-            <label className="text-xs font-medium text-gray-500 block mb-1">Data Inicial</label>
+            <label htmlFor="painel-inicio" className="text-xs font-medium text-muted-foreground block mb-1">De</label>
             <input
-              type="date"
+              id="painel-inicio" type="date"
               value={dateRange.start}
               onChange={e => setDateRange(prev => ({ ...prev, start: e.target.value }))}
-              className="w-full border rounded p-2 text-sm bg-background"
+              className="h-11 min-w-0 w-full rounded-lg border border-input px-2 focus-visible:ring-2 focus-visible:ring-ring text-sm bg-background"
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-gray-500 block mb-1">Data Final</label>
+            <label htmlFor="painel-fim" className="text-xs font-medium text-muted-foreground block mb-1">Até</label>
             <input
-              type="date"
+              id="painel-fim" type="date"
               value={dateRange.end}
               onChange={e => setDateRange(prev => ({ ...prev, end: e.target.value }))}
-              className="w-full border rounded p-2 text-sm bg-background"
+              className="h-11 min-w-0 w-full rounded-lg border border-input px-2 focus-visible:ring-2 focus-visible:ring-ring text-sm bg-background"
             />
           </div>
         </div>
-        <div className="sm:ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="w-full flex items-center gap-2 text-xs text-muted-foreground">
           {carregandoResumo && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
-          <span>{carregandoResumo ? 'Calculando no banco...' : 'Vendas canceladas não entram. Dia no fuso de Brasília.'}</span>
+          <span>{carregandoResumo ? 'Atualizando…' : 'Horário de Brasília · Vendas canceladas fora do total'}</span>
         </div>
-      </GlassCard>
+      </section>
 
       {erroResumo && (
         <GlassCard className="border border-amber-400/40 text-amber-700 dark:text-amber-300 text-sm flex items-center gap-2">
@@ -235,48 +235,48 @@ export function DashboardTab() {
       <FilaAtacadoResumoCard veFinanceiro={veFinanceiro} />
 
       {/* KPIs */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Faturamento Geral */}
-        <GlassCard className="space-y-2" hoverEffect={true}>
+      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 xl:grid-cols-4 gap-3">
+        {/* Faturamento */}
+        <div className="min-w-0 space-y-2 rounded-xl border border-border bg-card p-3 sm:p-4">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-muted-foreground">Faturamento Geral</p>
-            <DollarSign className="w-5 h-5 text-blue-600" />
+            <p className="text-sm font-medium text-muted-foreground">Faturamento</p>
+            <DollarSign className="w-5 h-5 text-blue-400" />
           </div>
-          <p className="text-2xl font-bold text-blue-600 dark:text-blue-400">{formatarReais(kpis.totalReceita)}</p>
-          <p className="text-xs text-muted-foreground">OS + Vendas</p>
-        </GlassCard>
+          <p className="text-lg sm:text-xl font-bold tabular-nums break-words text-foreground">{formatarReais(kpis.totalReceita)}</p>
+          <p className="text-xs text-muted-foreground">Vendas e serviços</p>
+        </div>
 
         {/* Lucro Geral (Apenas Administradores) ou Metas (Vendedores) */}
         {veFinanceiro ? (
-          <GlassCard className="space-y-2" hoverEffect={true}>
+          <div className="min-w-0 space-y-2 rounded-xl border border-border bg-card p-3 sm:p-4">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-muted-foreground">Lucro Líquido</p>
+              <p className="text-sm font-medium text-muted-foreground">Lucro líquido</p>
               <TrendingUp className="w-5 h-5 text-green-600" />
             </div>
-            <p className="text-2xl font-bold text-green-600 dark:text-green-400">{formatarReais(kpis.totalLucro)}</p>
+            <p className="text-lg sm:text-xl font-bold tabular-nums break-words text-green-600 dark:text-green-400">{formatarReais(kpis.totalLucro)}</p>
             <p className="text-xs text-muted-foreground">
-              Margem Global: {kpis.margemLucro}%{resumo.totais.taxas > 0 ? ` · taxas de cartão ${formatarReais(resumo.totais.taxas)} já descontadas` : ''}
+              Margem: {kpis.margemLucro}%{resumo.totais.taxas > 0 ? ` · taxas de cartão ${formatarReais(resumo.totais.taxas)} já descontadas` : ''}
             </p>
-          </GlassCard>
+          </div>
         ) : (
-          <GlassCard className="space-y-2" hoverEffect={true}>
+          <div className="min-w-0 space-y-2 rounded-xl border border-border bg-card p-3 sm:p-4">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-muted-foreground">Volume de Vendas</p>
               <Target className="w-5 h-5 text-emerald-500" />
             </div>
-            <p className="text-2xl font-bold text-emerald-400">{kpis.vendasCount} vendas</p>
+            <p className="text-lg sm:text-xl font-bold tabular-nums break-words text-emerald-400">{kpis.vendasCount} vendas</p>
             <p className="text-xs text-muted-foreground">Ticket médio {formatarReais(resumo.totais.ticketMedio)}</p>
-          </GlassCard>
+          </div>
         )}
 
         {/* Serviços (OS) */}
-        <GlassCard className="space-y-2" hoverEffect={true}>
+        <div className="min-w-0 space-y-2 rounded-xl border border-border bg-card p-3 sm:p-4">
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium text-muted-foreground">Serviços (OS)</p>
-            <Wrench className="w-5 h-5 text-purple-600" />
+            <Wrench className="w-5 h-5 text-blue-400" />
           </div>
-          <p className="text-2xl font-bold text-purple-600 dark:text-purple-400">{formatarReais(kpis.osReceita)}</p>
-          <div className="flex justify-between text-xs text-muted-foreground font-medium">
+          <p className="text-lg sm:text-xl font-bold tabular-nums break-words text-foreground">{formatarReais(kpis.osReceita)}</p>
+          <div className="flex flex-wrap justify-between gap-1 text-xs text-muted-foreground font-medium">
             {veFinanceiro ? (
               <span>Lucro: {formatarReais(kpis.osLucro)}</span>
             ) : (
@@ -284,16 +284,16 @@ export function DashboardTab() {
             )}
             <span>{kpis.osEntregue} / {kpis.osCount} Entregues</span>
           </div>
-        </GlassCard>
+        </div>
 
         {/* Vendas */}
-        <GlassCard className="space-y-2" hoverEffect={true}>
+        <div className="min-w-0 space-y-2 rounded-xl border border-border bg-card p-3 sm:p-4">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-muted-foreground">Vendas Diretas</p>
-            <ShoppingBag className="w-5 h-5 text-amber-600" />
+            <p className="text-sm font-medium text-muted-foreground">Vendas diretas</p>
+            <ShoppingBag className="w-5 h-5 text-blue-400" />
           </div>
-          <p className="text-2xl font-bold text-amber-600 dark:text-amber-400">{formatarReais(kpis.vendasReceita)}</p>
-          <div className="flex justify-between text-xs text-muted-foreground">
+          <p className="text-lg sm:text-xl font-bold tabular-nums break-words text-foreground">{formatarReais(kpis.vendasReceita)}</p>
+          <div className="flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
             {veFinanceiro ? (
               <span>Lucro líquido: {formatarReais(kpis.vendasLucro)}</span>
             ) : (
@@ -301,7 +301,7 @@ export function DashboardTab() {
             )}
             <span>{kpis.vendasCount} Vendas</span>
           </div>
-        </GlassCard>
+        </div>
       </div>
 
       {/* Gráficos (o Modo Lite fica só com os números) */}

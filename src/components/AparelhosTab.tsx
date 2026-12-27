@@ -1390,21 +1390,21 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
         </div>
       )}
       {/* Cabeçalho compacto com acesso rápido */}
-      <div className="rounded-3xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-3 sm:p-4 space-y-2.5">
+      <div className="rounded-xl border border-border bg-card p-3 sm:p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="text-lg sm:text-2xl font-bold text-white tracking-tight truncate">
+              <h2 className="text-xl sm:text-2xl font-bold text-foreground tracking-tight truncate">
                 Estoque
               </h2>
               <Badge
                 variant="outline"
-                className="shrink-0 bg-cyan-500/15 text-cyan-300 border-cyan-500/30 text-[10.5px] font-bold px-2 py-0.5 tabular-nums"
+                className="shrink-0 bg-muted text-foreground border-border text-xs font-bold px-2 py-0.5 tabular-nums"
               >
                 {resumoEstoque.totalUnidades}
               </Badge>
             </div>
-            <p className="hidden sm:block text-xs text-slate-400 font-medium mt-0.5">
+            <p className="text-xs text-muted-foreground font-medium mt-0.5">
               {resumoEstoque.modelosUnicos}{" "}
               {resumoEstoque.modelosUnicos === 1 ? "modelo" : "modelos"} em estoque
               {contagens.acessorios > 0 && (
@@ -1922,42 +1922,42 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
             }
           }}
           className={cn(
-            "text-left rounded-2xl px-2.5 py-2 sm:p-3.5 border transition-all duration-200 bg-slate-900/60 backdrop-blur-xl cursor-pointer",
+            "text-left rounded-xl p-3 sm:p-4 border transition-colors duration-150 motion-reduce:transition-none bg-card cursor-pointer",
             filtroStatus === "todos" && filtroRapido === "todos" && categoriaFiltro !== "acessorio"
               ? "border-cyan-500/50 bg-cyan-500/10"
-              : "border-white/10 hover:border-white/20"
+              : "border-border hover:border-white/20"
           )}
         >
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
-              Em Estoque
+            <span className="text-xs font-medium text-muted-foreground">
+              Em estoque
             </span>
             <Smartphone className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
           </div>
-          <p className="text-base sm:text-xl font-bold text-white tabular-nums mt-0.5 leading-tight">
+          <p className="text-base sm:text-xl break-words font-bold text-foreground tabular-nums mt-0.5 leading-tight">
             {resumoEstoque.totalUnidades}
           </p>
-          <p className="hidden sm:block text-xs text-slate-400 truncate">
-            {resumoEstoque.novos} novos • {resumoEstoque.seminovos} semi
+          <p className="mt-1 text-xs text-muted-foreground">
+            {resumoEstoque.novos} novos • {resumoEstoque.seminovos} seminovos
           </p>
         </button>
 
         {!ocultarCustos ? (
-          <div className="text-left rounded-2xl px-2.5 py-2 sm:p-3.5 border bg-slate-900/60 border-white/10 backdrop-blur-xl">
+          <div className="text-left rounded-xl p-3 sm:p-4 border bg-card border-border">
             <div className="flex items-center justify-between gap-1.5">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
-                {resumoEstoque.valorTotalVenda > 0 ? "Valor Venda" : "Capital Custo"}
+              <span className="text-xs font-medium text-muted-foreground">
+                {resumoEstoque.valorTotalVenda > 0 ? "Valor de venda" : "Custo total"}
               </span>
               <DollarSign className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             </div>
-            <p className="text-base sm:text-xl font-bold text-white tabular-nums truncate mt-0.5 leading-tight">
+            <p className="text-base sm:text-xl break-words font-bold text-foreground tabular-nums mt-0.5 leading-tight">
               {formatarMoedaKpi(
                 resumoEstoque.valorTotalVenda > 0
                   ? resumoEstoque.valorTotalVenda
                   : resumoEstoque.valorTotalCusto
               )}
             </p>
-            <p className="hidden sm:block text-xs text-slate-400 truncate">
+            <p className="mt-1 text-xs text-muted-foreground">
               {resumoEstoque.valorTotalCusto > 0 && resumoEstoque.valorTotalVenda > 0
                 ? `Custo: ${formatarMoedaKpi(resumoEstoque.valorTotalCusto)}`
                 : resumoEstoque.valorTotalAtacado > 0
@@ -1970,22 +1970,22 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
             type="button"
             onClick={() => setViewMode("grouped")}
             className={cn(
-              "text-left rounded-2xl px-2.5 py-2 sm:p-3.5 border transition-all duration-200 bg-slate-900/60 backdrop-blur-xl cursor-pointer",
+              "text-left rounded-xl p-3 sm:p-4 border transition-colors duration-150 motion-reduce:transition-none bg-card cursor-pointer",
               viewMode === "grouped"
                 ? "border-emerald-500/50 bg-emerald-500/10"
-                : "border-white/10 hover:border-white/20"
+                : "border-border hover:border-white/20"
             )}
           >
             <div className="flex items-center justify-between gap-1.5">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
+              <span className="text-xs font-medium text-muted-foreground">
                 Na Loja
               </span>
               <FolderKanban className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             </div>
-            <p className="text-base sm:text-xl font-bold text-white tabular-nums mt-0.5 leading-tight">
+            <p className="text-base sm:text-xl break-words font-bold text-foreground tabular-nums mt-0.5 leading-tight">
               {resumoEstoque.naLoja}
             </p>
-            <p className="hidden sm:block text-xs text-slate-400 truncate">
+            <p className="mt-1 text-xs text-muted-foreground">
               {resumoEstoque.modelosUnicos} modelos
             </p>
           </button>
@@ -2001,24 +2001,24 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
             }
           }}
           className={cn(
-            "text-left rounded-2xl px-2.5 py-2 sm:p-3.5 border transition-all duration-200 bg-slate-900/60 backdrop-blur-xl cursor-pointer",
+            "text-left rounded-xl p-3 sm:p-4 border transition-colors duration-150 motion-reduce:transition-none bg-card cursor-pointer",
             filtroRapido === "sem_preco"
               ? "border-amber-500/60 bg-amber-500/15"
               : resumoEstoque.semPreco > 0
                 ? "border-amber-500/35 hover:border-amber-500/55"
-                : "border-white/10 hover:border-white/20"
+                : "border-border hover:border-white/20"
           )}
         >
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
+            <span className="text-xs font-medium text-muted-foreground">
               Sem Preço
             </span>
             <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           </div>
-          <p className="text-base sm:text-xl font-bold text-white tabular-nums mt-0.5 leading-tight">
+          <p className="text-base sm:text-xl break-words font-bold text-foreground tabular-nums mt-0.5 leading-tight">
             {resumoEstoque.semPreco}
           </p>
-          <p className="hidden sm:block text-xs text-slate-400 truncate">
+          <p className="mt-1 text-xs text-muted-foreground">
             {resumoEstoque.semPreco > 0 ? "Precificar itens" : "Tudo precificado"}
           </p>
         </button>
@@ -2039,17 +2039,17 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
             }
           }}
           className={cn(
-            "text-left rounded-2xl px-2.5 py-2 sm:p-3.5 border transition-all duration-200 bg-slate-900/60 backdrop-blur-xl cursor-pointer",
+            "text-left rounded-xl p-3 sm:p-4 border transition-colors duration-150 motion-reduce:transition-none bg-card cursor-pointer",
             filtroStatus === "manutencao" || filtroRapido === "parados_30d"
               ? "border-blue-500/60 bg-blue-500/15"
-              : "border-white/10 hover:border-white/20"
+              : "border-border hover:border-white/20"
           )}
         >
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
+            <span className="text-xs font-medium text-muted-foreground">
               {resumoEstoque.emManutencao > 0 || resumoEstoque.parados30d === 0
-                ? "Com Técnico"
-                : "Parados +30d"}
+                ? "Com técnico"
+                : "Estoque parado"}
             </span>
             {resumoEstoque.emManutencao > 0 || resumoEstoque.parados30d === 0 ? (
               <Wrench className="w-3.5 h-3.5 text-blue-400 shrink-0" />
@@ -2057,35 +2057,35 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
               <Clock className="w-3.5 h-3.5 text-blue-400 shrink-0" />
             )}
           </div>
-          <p className="text-base sm:text-xl font-bold text-white tabular-nums mt-0.5 leading-tight">
+          <p className="text-base sm:text-xl break-words font-bold text-foreground tabular-nums mt-0.5 leading-tight">
             {resumoEstoque.emManutencao > 0 || resumoEstoque.parados30d === 0
               ? resumoEstoque.emManutencao
               : resumoEstoque.parados30d}
           </p>
-          <p className="hidden sm:block text-xs text-slate-400 truncate">
+          <p className="mt-1 text-xs text-muted-foreground">
             {resumoEstoque.emManutencao > 0
               ? `${resumoEstoque.parados30d} parados +30d`
               : resumoEstoque.parados30d > 0
-                ? "Há mais de 30 dias"
+                ? "30 dias ou mais"
                 : "Em manutenção"}
           </p>
         </button>
       </div>
 
       {/* Área Principal do Estoque */}
-      <GlassCard className="rounded-3xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-3 sm:p-5">
+      <GlassCard className="rounded-xl border border-border bg-card p-3 sm:p-5">
         <div className="space-y-3">
           {/* Barra de Busca destacada + Scanner IMEI em destaque ciano */}
           <div className="flex flex-col lg:flex-row gap-2">
-            <div className="flex items-center gap-2 flex-1 min-w-0">
-              <div className="flex-1 min-w-0 flex items-center gap-2 rounded-2xl bg-slate-900/75 border border-white/10 px-3 h-11 focus-within:border-cyan-500/60 focus-within:ring-2 focus-within:ring-cyan-500/20 transition-all">
+            <div className="flex items-center gap-2 flex-1 min-w-0 flex-wrap">
+              <div className="flex-1 min-w-0 basis-full min-[480px]:basis-0 flex items-center gap-2 rounded-lg bg-background border border-input px-3 h-11 focus-within:border-cyan-500/60 focus-within:ring-2 focus-within:ring-cyan-500/20 transition-colors motion-reduce:transition-none">
                 <Search className="w-4 h-4 text-slate-400 shrink-0 pointer-events-none" />
                 <input
                   type="text"
-                  placeholder="Buscar modelo, IMEI, cor, capacidade ou código..."
+                  aria-label="Buscar modelo, IMEI, cor, capacidade ou código" placeholder="Modelo, IMEI ou cor"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="bg-transparent border-0 outline-none flex-1 min-w-0 text-xs sm:text-sm text-white placeholder:text-slate-400"
+                  className="bg-transparent border-0 outline-none flex-1 min-w-0 text-base sm:text-sm text-foreground placeholder:text-slate-400"
                 />
                 {searchTerm && (
                   <button
@@ -2104,10 +2104,10 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
                 onClick={() => setShowScanner(true)}
                 title="Escanear IMEI ou código de barras com a câmera"
                 aria-label="Escanear IMEI ou código de barras"
-                className="h-11 px-3 sm:px-3.5 rounded-2xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 font-semibold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-all active:scale-95"
+                className="h-11 px-3 sm:px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors motion-reduce:transition-none "
               >
-                <Camera className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-300" />
-                <span className="hidden sm:inline">IMEI</span>
+                <Camera className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+                <span className="inline">Ler IMEI</span>
               </button>
 
               <button
@@ -2116,7 +2116,7 @@ export function AparelhosTab({ onGerarEtiquetas }: { onGerarEtiquetas?: (ids: st
                 aria-expanded={filtrosMobileAbertos}
                 aria-label="Mostrar ou ocultar filtros"
                 className={cn(
-                  "md:hidden h-11 px-3 rounded-2xl border font-semibold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-all",
+                  "md:hidden h-11 px-3 rounded-lg border font-semibold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors motion-reduce:transition-none",
                   filtrosMobileAbertos || filtrosAtivosCount > 0
                     ? "bg-blue-600/20 border-blue-500/50 text-blue-200"
                     : "bg-slate-900/75 border-white/10 text-slate-300 hover:text-white"

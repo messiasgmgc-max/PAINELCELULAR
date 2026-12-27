@@ -115,17 +115,17 @@ function Modal({ titulo, onClose, children }: { titulo: string; onClose: () => v
 
 function Kpi({ titulo, valor, detalhe, tom }: { titulo: string; valor: string; detalhe?: string; tom: 'verde' | 'vermelho' | 'azul' | 'ambar' }) {
   const cores = {
-    verde: 'border-l-emerald-500 text-emerald-500',
-    vermelho: 'border-l-red-500 text-red-500',
-    azul: 'border-l-cyan-500 text-cyan-500',
-    ambar: 'border-l-amber-500 text-amber-500',
+    verde: 'text-emerald-500',
+    vermelho: 'text-red-500',
+    azul: 'text-foreground',
+    ambar: 'text-foreground',
   }[tom];
   return (
-    <GlassCard className={cn('p-4 border-l-4 rounded-2xl', cores.split(' ')[0])}>
+    <div className="min-w-0 rounded-xl border border-border bg-card p-3 sm:p-4">
       <p className="text-xs sm:text-sm text-muted-foreground">{titulo}</p>
-      <p className={cn('text-xl sm:text-2xl font-bold tabular-nums', cores.split(' ')[1])}>{valor}</p>
-      {detalhe && <p className="text-[11px] text-muted-foreground mt-0.5">{detalhe}</p>}
-    </GlassCard>
+      <p className={cn('mt-1 break-words text-base sm:text-xl font-bold tabular-nums', cores)}>{valor}</p>
+      {detalhe && <p className="text-xs text-muted-foreground mt-0.5">{detalhe}</p>}
+    </div>
   );
 }
 
@@ -243,15 +243,15 @@ function SecaoResumo({ fin, mes, onVerContas }: { fin: Financeiro; mes: string; 
           detalhe={dre.margem === null ? 'Sem vendas no mês' : `Margem de ${dre.margem.toLocaleString('pt-BR')}% sobre a receita`}
           tom={dre.resultado < 0 ? 'vermelho' : 'verde'}
         />
-        <Kpi titulo="Despesas pagas" valor={formatarReais(dre.despesas)} detalhe={`${dre.despesasPorCategoria.length} categoria(s)`} tom="ambar" />
+        <Kpi titulo="Despesas pagas" valor={formatarReais(dre.despesas)} detalhe={`${dre.despesasPorCategoria.length} ${dre.despesasPorCategoria.length === 1 ? 'categoria' : 'categorias'}`} tom="ambar" />
         <Kpi
-          titulo="A pagar em aberto"
+          titulo="A pagar"
           valor={formatarReais(contas.pagarAberto)}
           detalhe={contas.pagarVencido > 0 ? `${formatarReais(contas.pagarVencido)} vencido` : `${formatarReais(contas.pagarProximos7Dias)} até 7 dias`}
           tom={contas.pagarVencido > 0 ? 'vermelho' : 'azul'}
         />
         <Kpi
-          titulo="A receber em aberto"
+          titulo="A receber"
           valor={formatarReais(contas.receberAberto)}
           detalhe={contas.receberVencido > 0 ? `${formatarReais(contas.receberVencido)} atrasado` : 'Contas lançadas aqui'}
           tom="azul"
@@ -260,9 +260,9 @@ function SecaoResumo({ fin, mes, onVerContas }: { fin: Financeiro; mes: string; 
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <GlassCard className="rounded-2xl p-4 sm:p-6">
-          <h3 className="font-bold text-foreground">DRE — {nomeDoMes(mes)}</h3>
+          <h3 className="font-bold text-foreground">DRE · {nomeDoMes(mes)}</h3>
           <p className="text-xs text-muted-foreground mb-2">
-            {dre.quantidadeVendas} venda(s) e {dre.quantidadeOs} OS entregue(s); despesas pela data em que foram pagas.
+            {dre.quantidadeVendas} {dre.quantidadeVendas === 1 ? "venda" : "vendas"} · {dre.quantidadeOs} OS · Despesas pela data do pagamento.
           </p>
           <LinhaDre rotulo="Receita de vendas" valor={dre.receitaVendas} />
           <LinhaDre rotulo="Custo dos produtos vendidos" valor={dre.custoMercadoria} sinal="-" />

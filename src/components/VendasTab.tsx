@@ -3470,15 +3470,15 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
     });
 
   return (
-    <div className="panel-shell relative min-h-[calc(100dvh-12.625rem)] sm:min-h-[calc(100dvh-13.125rem)] space-y-3 pt-1 pb-40 sm:pb-8 transition-all duration-300">
+    <div className="panel-shell relative min-h-[calc(100dvh-12.625rem)] sm:min-h-[calc(100dvh-13.125rem)] space-y-3 pt-1 pb-40 sm:pb-8">
       {/* Cabeçalho mobile compacto e limpo */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 min-w-0">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
               Vendas
             </h1>
-            <span className="shrink-0 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 tabular-nums">
+            <span className="shrink-0 text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 tabular-nums">
               {resumoVendasPeriodo.totalValidas}{' '}
               {filtroPeriodo === 'mes' ? 'no mês' : 'total'}
             </span>
@@ -3489,10 +3489,10 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
               openPOSModal();
               if (editingId) setEditingId(null);
             }}
-            className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold rounded-xl px-3.5 h-9 text-xs sm:text-sm shadow-lg shadow-emerald-950/30 flex items-center gap-1.5 border border-emerald-300/30 transition-all active:scale-[0.98] shrink-0 whitespace-nowrap cursor-pointer"
+            className="h-11 gap-1.5 rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700 motion-reduce:transition-none"
           >
             <Plus className="h-4 w-4 stroke-[2.5]" />
-            <span>Nova Venda</span>
+            <span>Nova venda</span>
           </Button>
         </div>
 
@@ -3598,14 +3598,14 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
             setFiltroStatus('');
           }}
           className={cn(
-            'relative overflow-hidden text-left rounded-2xl p-2.5 sm:p-3 border transition-all duration-200 backdrop-blur-xl cursor-pointer',
+            'relative overflow-hidden text-left rounded-xl p-3 sm:p-4 border transition-colors duration-150 motion-reduce:transition-none cursor-pointer',
             filtroCanal === 'todos' && !filtroStatus
-              ? 'bg-slate-900/80 border-cyan-500/50 shadow-md shadow-cyan-950/20'
-              : 'bg-slate-900/60 border-white/10 hover:border-white/20'
+              ? 'bg-blue-500/10 border-cyan-500/50 shadow-md shadow-cyan-950/20'
+              : 'bg-card border-border hover:border-white/20'
           )}
         >
           <div className="flex items-center justify-between gap-1 mb-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
+            <span className="text-xs font-medium text-muted-foreground">
               {ocultarLucro ? 'Realizadas' : 'Faturamento'}
             </span>
             <div className="w-6 h-6 rounded-lg bg-cyan-500/15 text-cyan-400 flex items-center justify-center shrink-0">
@@ -3616,12 +3616,12 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
               )}
             </div>
           </div>
-          <p className="text-base sm:text-xl font-black text-white tabular-nums truncate leading-tight">
+          <p className="text-base sm:text-xl break-words font-bold text-foreground tabular-nums leading-tight">
             {ocultarLucro
               ? resumoVendasPeriodo.totalValidas
               : formatarMoedaVendaKpi(resumoVendasPeriodo.faturamentoTotal)}
           </p>
-          <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+          <p className="text-xs text-muted-foreground mt-1">
             {ocultarLucro
               ? `${resumoVendasPeriodo.totalVarejo} var. • ${resumoVendasPeriodo.totalAtacado} atac.`
               : `${resumoVendasPeriodo.totalValidas} vendas • Ticket ${formatarMoedaVendaKpi(resumoVendasPeriodo.ticketMedio)}`}
@@ -3629,10 +3629,10 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
         </button>
 
         {!ocultarLucro ? (
-          <div className="text-left rounded-2xl p-2.5 sm:p-3 border bg-slate-900/60 border-white/10 backdrop-blur-xl">
+          <div className="text-left rounded-xl p-3 sm:p-4 border bg-card border-border">
             <div className="flex items-center justify-between gap-1 mb-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
-                Lucro Líq.
+              <span className="text-xs font-medium text-muted-foreground">
+                Lucro líquido
               </span>
               <div className="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
                 <TrendingUp className="w-3.5 h-3.5" />
@@ -3640,7 +3640,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
             </div>
             <p
               className={cn(
-                'text-base sm:text-xl font-black tabular-nums truncate leading-tight',
+                'text-base sm:text-xl break-words font-bold tabular-nums leading-tight',
                 resumoVendasPeriodo.lucroTotal >= 0
                   ? 'text-emerald-300'
                   : 'text-rose-400'
@@ -3648,7 +3648,7 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
             >
               {formatarMoedaVendaKpi(resumoVendasPeriodo.lucroTotal)}
             </p>
-            <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+            <p className="text-xs text-muted-foreground mt-1">
               Margem {resumoVendasPeriodo.margemMedia.toFixed(1)}%
             </p>
           </div>
@@ -3660,24 +3660,24 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
               setFiltroStatus((prev) => (prev === 'pago' ? '' : 'pago'));
             }}
             className={cn(
-              'text-left rounded-2xl p-2.5 sm:p-3 border transition-all duration-200 backdrop-blur-xl cursor-pointer',
+              'text-left rounded-xl p-3 sm:p-4 border transition-colors duration-150 motion-reduce:transition-none cursor-pointer',
               filtroStatus === 'pago'
-                ? 'bg-slate-900/80 border-emerald-500/50 shadow-md shadow-emerald-950/20'
-                : 'bg-slate-900/60 border-white/10 hover:border-white/20'
+                ? 'bg-blue-500/10 border-emerald-500/50 shadow-md shadow-emerald-950/20'
+                : 'bg-card border-border hover:border-white/20'
             )}
           >
             <div className="flex items-center justify-between gap-1 mb-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
+              <span className="text-xs font-medium text-muted-foreground">
                 Pagas
               </span>
               <div className="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-3.5 h-3.5" />
               </div>
             </div>
-            <p className="text-base sm:text-xl font-black text-white tabular-nums leading-tight">
+            <p className="text-base sm:text-xl break-words font-bold text-foreground tabular-nums leading-tight">
               {resumoVendasPeriodo.vendasPagas}
             </p>
-            <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+            <p className="text-xs text-muted-foreground mt-1">
               {resumoVendasPeriodo.vendasEmAberto} em aberto
             </p>
           </button>
@@ -3689,16 +3689,16 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
             setFiltroCanal((prev) => (prev === 'pendentes' ? 'varejo' : 'pendentes'))
           }
           className={cn(
-            'text-left rounded-2xl p-2.5 sm:p-3 border transition-all duration-200 backdrop-blur-xl cursor-pointer',
+            'text-left rounded-xl p-3 sm:p-4 border transition-colors duration-150 motion-reduce:transition-none cursor-pointer',
             filtroCanal === 'pendentes'
-              ? 'bg-slate-900/80 border-amber-500/50 shadow-md shadow-amber-950/20'
+              ? 'bg-blue-500/10 border-amber-500/50 shadow-md shadow-amber-950/20'
               : contagemCanais.pendentes > 0
-                ? 'bg-slate-900/60 border-amber-500/30 hover:border-amber-500/50'
-                : 'bg-slate-900/60 border-white/10 hover:border-white/20'
+                ? 'bg-card border-amber-500/30 hover:border-amber-500/50'
+                : 'bg-card border-border hover:border-white/20'
           )}
         >
           <div className="flex items-center justify-between gap-1 mb-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
+            <span className="text-xs font-medium text-muted-foreground">
               Pendentes
             </span>
             <div className="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
@@ -3706,14 +3706,14 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
             </div>
           </div>
           <p className={cn(
-            'text-base sm:text-xl font-black tabular-nums leading-tight',
-            contagemCanais.pendentes > 0 ? 'text-amber-300' : 'text-white'
+            'text-base sm:text-xl break-words font-bold tabular-nums leading-tight',
+            contagemCanais.pendentes > 0 ? 'text-amber-300' : 'text-foreground'
           )}>
             {contagemCanais.pendentes}
           </p>
-          <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+          <p className="text-xs text-muted-foreground mt-1">
             {contagemCanais.pendentes > 0
-              ? 'Notinhas p/ completar'
+              ? 'Notinhas incompletas'
               : 'Tudo completo'}
           </p>
         </button>
@@ -3732,14 +3732,14 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
             }
           }}
           className={cn(
-            'text-left rounded-2xl p-2.5 sm:p-3 border transition-all duration-200 backdrop-blur-xl cursor-pointer',
+            'text-left rounded-xl p-3 sm:p-4 border transition-colors duration-150 motion-reduce:transition-none cursor-pointer',
             filtroStatus === 'pendente' || filtroStatus === 'cancelado'
-              ? 'bg-slate-900/80 border-blue-500/50 shadow-md shadow-blue-950/20'
-              : 'bg-slate-900/60 border-white/10 hover:border-white/20'
+              ? 'bg-blue-500/10 border-blue-500/50 shadow-md shadow-blue-950/20'
+              : 'bg-card border-border hover:border-white/20'
           )}
         >
           <div className="flex items-center justify-between gap-1 mb-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
+            <span className="text-xs font-medium text-muted-foreground">
               {resumoVendasPeriodo.vendasEmAberto > 0
                 ? 'Em Aberto'
                 : resumoVendasPeriodo.totalCanceladas > 0
@@ -3756,18 +3756,18 @@ export function VendasTab({ isSidebarCollapsed = false, setSidebarCollapsed }: V
               )}
             </div>
           </div>
-          <p className="text-base sm:text-xl font-black text-white tabular-nums leading-tight">
+          <p className="text-base sm:text-xl break-words font-bold text-foreground tabular-nums leading-tight">
             {resumoVendasPeriodo.vendasEmAberto > 0
               ? resumoVendasPeriodo.vendasEmAberto
               : resumoVendasPeriodo.totalCanceladas > 0
                 ? resumoVendasPeriodo.totalCanceladas
                 : resumoVendasPeriodo.totalAtacado}
           </p>
-          <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+          <p className="text-xs text-muted-foreground mt-1">
             {resumoVendasPeriodo.vendasEmAberto > 0
               ? !ocultarLucro && resumoVendasPeriodo.valorEmAberto > 0
                 ? `Receber ${formatarMoedaVendaKpi(resumoVendasPeriodo.valorEmAberto)}`
-                : 'Aguard. pagto'
+                : 'Aguardando pagamento'
               : resumoVendasPeriodo.totalCanceladas > 0
                 ? 'Fora do total'
                 : 'Lojistas'}

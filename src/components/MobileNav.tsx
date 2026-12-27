@@ -201,21 +201,21 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
       {/* Sidebar Vertical - Desktop */}
       <aside 
         className={cn(
-          "fixed left-0 top-0 h-screen z-40 hidden md:flex flex-col transition-all duration-300 ease-in-out",
-          "glass nav-surface border-r border-white/20 shadow-2xl",
+          "fixed left-0 top-0 h-dvh z-40 hidden md:flex flex-col transition-[width] duration-150 motion-reduce:transition-none",
+          "bg-card text-card-foreground border-r border-border",
           isCollapsed ? "w-20" : "w-64"
         )}
       >
-        <div className="p-6 flex items-center justify-between border-b border-white/10">
+        <div className="px-4 py-3 flex items-center justify-between border-b border-white/10">
           {!isCollapsed && (
             <div className="flex flex-col">
-              <span className="font-bold text-lg text-cyan-400">Menu</span>
+              <span className="font-bold text-lg text-foreground">Phone Center</span>
               <span className="text-[10px] uppercase tracking-wider text-gray-500">Navegação</span>
             </div>
           )}
           <button 
             type="button"
-            onClick={onToggleCollapse}
+            aria-label={isCollapsed ? "Expandir menu" : "Recolher menu"} onClick={onToggleCollapse}
             className={cn(
               "p-2 hover:bg-white/10 rounded-xl transition-colors text-gray-400 cursor-pointer",
               isCollapsed && "mx-auto"
@@ -229,7 +229,7 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
           {gruposDoMenu.map((grupo, indice) => (
             <div key={grupo.id} className={cn(indice > 0 && (isModoLite ? "mt-0.5" : isCollapsed ? "mt-2 pt-2 border-t border-white/10" : "mt-4"))}>
               {!isCollapsed && !isModoLite && (
-                <p className="px-3 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 select-none">{grupo.rotulo}</p>
+                <p className="px-3 mb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground select-none">{grupo.rotulo}</p>
               )}
               <div className="space-y-0.5">
           {grupo.abas.map((tab) => (
@@ -237,22 +237,22 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
               key={tab.id}
               type="button"
               onClick={() => onTabChange(tab.id)}
-              title={isCollapsed ? tab.label : undefined}
+              aria-current={currentTab === tab.id ? "page" : undefined} aria-label={tab.label} title={isCollapsed ? tab.label : undefined}
               className={cn(
-                "w-full flex items-center gap-3 px-3 py-2 rounded-xl transition-all duration-200 group relative overflow-hidden cursor-pointer",
+                "w-full flex items-center gap-3 px-3 py-2 rounded-xl transition-colors duration-150 motion-reduce:transition-none group relative overflow-hidden cursor-pointer",
                 currentTab === tab.id
-                  ? "bg-cyan-600 text-white shadow-lg shadow-cyan-900/30 backdrop-blur-md border border-cyan-400/30 font-bold"
-                  : "text-slate-400 hover:bg-white/10 hover:text-white border border-transparent"
+                  ? "bg-blue-600 text-white border border-blue-600 font-semibold"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground border border-transparent"
               )}
             >
               <div className={cn(
-                "flex-shrink-0 transition-transform duration-200 group-hover:scale-110",
-                currentTab === tab.id ? "text-white" : "text-slate-400 group-hover:text-cyan-400"
+                "flex-shrink-0 ",
+                currentTab === tab.id ? "text-white" : "text-muted-foreground group-hover:text-foreground"
               )}>
                 {tab.icon}
               </div>
               {!isCollapsed && (
-                <span className="text-sm whitespace-nowrap">{tab.label}</span>
+                <span className="text-sm text-left">{tab.label}</span>
               )}
               {!isCollapsed && currentTab === tab.id && (
                 <div className="ml-auto w-1.5 h-1.5 rounded-full bg-cyan-300" />
@@ -394,21 +394,21 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
               const isActive = currentTab === item.id && !isOpen;
               return (
                 <button
-                  key={item.id}
+                  key={item.id} aria-current={isActive ? "page" : undefined}
                   type="button"
                   onClick={() => {
                     setIsOpen(false);
                     onTabChange(item.id);
                   }}
                   className={cn(
-                    'flex flex-col items-center justify-center gap-0.5 flex-1 min-w-0 h-12 min-h-[44px] rounded-xl transition-all active:scale-95 cursor-pointer select-none',
+                    'flex flex-col items-center justify-center gap-0.5 flex-1 min-w-0 h-12 min-h-[44px] rounded-xl transition-colors motion-reduce:transition-none cursor-pointer select-none',
                     isActive
-                      ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/35 border border-blue-400/40 font-extrabold'
+                      ? 'bg-blue-600 text-white font-semibold'
                       : 'text-slate-400 hover:text-white hover:bg-slate-800/60 font-semibold'
                   )}
                 >
                   <Icon className="w-[17px] h-[17px]" />
-                  <span className="text-[9.5px] tracking-tight whitespace-nowrap truncate max-w-full px-0.5">
+                  <span className="text-[11px] whitespace-nowrap truncate max-w-full px-0.5">
                     {item.label}
                   </span>
                 </button>
@@ -417,17 +417,17 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
 
             <button
               type="button"
-              onClick={openDrawer}
+              aria-expanded={isOpen} onClick={openDrawer}
               className={cn(
-                'flex flex-col items-center justify-center gap-0.5 flex-1 min-w-0 h-12 min-h-[44px] rounded-xl transition-all active:scale-95 cursor-pointer select-none',
+                'flex flex-col items-center justify-center gap-0.5 flex-1 min-w-0 h-12 min-h-[44px] rounded-xl transition-colors motion-reduce:transition-none cursor-pointer select-none',
                 isOpen
-                  ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/35 border border-blue-400/40 font-extrabold'
+                  ? 'bg-blue-600 text-white font-semibold'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/60 font-semibold'
               )}
               aria-label="Abrir mais módulos"
             >
               <Menu className="w-[17px] h-[17px]" />
-              <span className="text-[9.5px] tracking-tight">Mais</span>
+              <span className="text-[11px]">Mais</span>
             </button>
           </nav>
         </div>

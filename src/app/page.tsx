@@ -327,7 +327,7 @@ export default function Home() {
     <div className="min-h-screen flex flex-col">
       {/* Header - Mobile optimized */}
       <header className={cn(
-        "relative z-30 h-20 transition-all duration-300 flex items-center px-3 sm:px-4 md:px-6",
+        "relative z-30 h-20 transition-[margin-left] duration-150 motion-reduce:transition-none flex items-center px-3 sm:px-4 md:px-6",
         isSidebarCollapsed ? "md:ml-20" : "md:ml-64"
       )}>
         <div className="app-content-shell">
@@ -396,11 +396,11 @@ export default function Home() {
 
       {/* Main Content - flex-1 para ocupar espaço */}
       <main className={cn(
-        "flex-1 px-4 py-4 sm:px-6 sm:py-6 pb-[calc(110px+env(safe-area-inset-bottom))] sm:pb-6 transition-all duration-300",
+        "flex-1 px-4 py-4 sm:px-6 sm:py-6 pb-[calc(110px+env(safe-area-inset-bottom))] sm:pb-6 transition-[margin-left] duration-150 motion-reduce:transition-none",
         isSidebarCollapsed ? "md:ml-20" : "md:ml-64"
       )}>
         <div className="app-content-shell">
-          <div key={currentTab} className="animate-in fade-in slide-in-from-bottom-2 zoom-in-95 duration-300 will-change-transform">
+          <div key={currentTab} className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">
             {renderCurrentTab()}
           </div>
         </div>

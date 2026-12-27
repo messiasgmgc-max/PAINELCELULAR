@@ -787,19 +787,19 @@ export function PhoneCenterLiveButton() {
       <audio ref={audioElementRef} autoPlay playsInline className="hidden" />
 
       {isOpen && (
-        <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+140px)] left-4 right-4 sm:left-auto sm:right-5 sm:w-80 md:bottom-[132px] z-[999] max-w-[calc(100vw-2rem)] rounded-2xl border border-white/15 bg-slate-900/95 backdrop-blur-2xl shadow-2xl overflow-hidden">
-          <div className="flex items-center justify-between bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-3 text-white">
+        <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+140px)] left-4 right-4 sm:left-auto sm:right-5 sm:w-96 md:bottom-[132px] z-[999] max-w-[calc(100vw-2rem)] rounded-2xl border border-white/15 bg-card text-card-foreground shadow-lg max-h-[calc(100dvh-11rem)] overflow-y-auto motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">
+          <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-semibold leading-none">IA PhoneCenter</p>
-                <p className="text-[11px] text-violet-100 mt-0.5 truncate">{statusLabel}</p>
+                <p className="text-sm font-semibold leading-none">Phone Center · IA Live</p>
+                <p className="text-xs text-muted-foreground mt-0.5 truncate">{statusLabel}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={endCall}
-              className="rounded-lg p-1 text-white/80 hover:bg-white/15 hover:text-white transition"
+              className="grid size-11 place-items-center rounded-lg hover:bg-muted"
               title="Fechar"
               aria-label="Fechar chamada de voz"
             >
@@ -810,9 +810,9 @@ export function PhoneCenterLiveButton() {
           <div className="p-4 space-y-3">
             <div className="flex items-center justify-center py-2">
               <div
-                className={`flex h-14 w-14 items-center justify-center rounded-full transition-all ${
+                className={`flex h-14 w-14 items-center justify-center rounded-full transition-colors motion-reduce:transition-none ${
                   status === 'speaking'
-                    ? 'bg-violet-100 text-violet-600 ring-4 ring-violet-400/40 animate-pulse dark:bg-violet-950 dark:text-violet-300'
+                    ? 'bg-violet-100 text-violet-600 ring-4 ring-violet-400/40 motion-safe:animate-pulse dark:bg-violet-950 dark:text-violet-300'
                     : status === 'listening'
                       ? 'bg-emerald-100 text-emerald-600 ring-4 ring-emerald-400/30 dark:bg-emerald-950 dark:text-emerald-300'
                       : status === 'connecting'
@@ -823,7 +823,7 @@ export function PhoneCenterLiveButton() {
                 }`}
               >
                 {status === 'connecting' ? (
-                  <Loader2 className="h-6 w-6 animate-spin" />
+                  <Loader2 className="h-6 w-6 motion-safe:animate-spin" />
                 ) : status === 'speaking' ? (
                   <Volume2 className="h-6 w-6" />
                 ) : isMuted ? (
@@ -851,14 +851,14 @@ export function PhoneCenterLiveButton() {
               </div>
             )}
 
-            <div className="max-h-40 overflow-y-auto space-y-2 rounded-xl bg-slate-50 p-2.5 text-xs dark:bg-slate-950/60">
+            <div className="max-h-52 overflow-y-auto space-y-3 rounded-xl bg-muted p-3 text-sm leading-relaxed">
               {transcripts.length === 0 ? (
                 <p className="text-center text-slate-400 py-3">
                   {status === 'connecting'
                     ? 'Preparando áudio em tempo real...'
                     : status === 'error'
                       ? 'Clique em "Tentar novamente" para reconectar.'
-                      : 'Fale para consultar OS, aparelhos, vendas ou follow-ups.'}
+                      : 'Pergunte, por exemplo, “Quais aparelhos estão há mais tempo no estoque?”'}
                 </p>
               ) : (
                 transcripts.map((line) => (
@@ -866,8 +866,8 @@ export function PhoneCenterLiveButton() {
                     key={line.id}
                     className={`rounded-lg px-2.5 py-1.5 ${
                       line.source === 'user'
-                        ? 'bg-indigo-50 text-indigo-900 ml-4 dark:bg-indigo-950/60 dark:text-indigo-200'
-                        : 'bg-white text-slate-800 mr-4 border border-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-800'
+                        ? 'bg-blue-600 text-white ml-6'
+                        : 'bg-card text-card-foreground mr-6 border border-border'
                     }`}
                   >
                     <span className="font-semibold">
@@ -884,7 +884,7 @@ export function PhoneCenterLiveButton() {
                 <button
                   type="button"
                   onClick={() => void startCall()}
-                  className="flex items-center gap-1.5 rounded-full bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-700 transition"
+                  className="flex items-center gap-1.5 rounded-full bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 transition"
                 >
                   <RotateCcw className="h-4 w-4" />
                   Tentar novamente
@@ -892,23 +892,23 @@ export function PhoneCenterLiveButton() {
               ) : (
                 <button
                   type="button"
-                  onClick={toggleMute}
+                  aria-pressed={isMuted} onClick={toggleMute}
                   disabled={status !== 'listening' && status !== 'speaking'}
-                  className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium transition disabled:opacity-40 ${
+                  className={`flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-40 ${
                     isMuted
                       ? 'bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-950 dark:text-amber-200'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
                   }`}
                 >
                   {isMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                  {isMuted ? 'Desmutar' : 'Mutar'}
+                  {isMuted ? 'Ativar mic.' : 'Silenciar'}
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={endCall}
-                className="flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-xs font-medium text-white hover:bg-red-700 transition"
+                className="flex items-center gap-1.5 min-h-11 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 transition"
               >
                 <PhoneOff className="h-4 w-4" />
                 {status === 'error' || status === 'idle' ? 'Fechar' : 'Encerrar'}
