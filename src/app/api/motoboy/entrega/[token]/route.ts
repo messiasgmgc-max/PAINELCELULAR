@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/integrations/supabase/server';
-import { validarImeiBasico } from '@/lib/motoboy/entregas';
-import { notificarClienteEmRota } from '@/lib/motoboy/notificar';
+import {
+  extrairConfirmacaoDeEventos,
+  gerarLinkMapsConfirmacao,
+  validarCoordenadas,
+} from '@/lib/motoboy/confirmacao';
+import { extrairInfoChegadaCliente, validarImeiBasico } from '@/lib/motoboy/entregas';
+import { notificarClienteEmRota, notificarClienteMotoboyChegou } from '@/lib/motoboy/notificar';
 
 export const runtime = 'nodejs';
 
@@ -68,9 +73,30 @@ export async function GET(
       }),
     );
 
+    const infoChegada = extrairInfoChegadaCliente(
+      entrega.eventos,
+      (entrega as { chegou_em?: string | null }).chegou_em,
+    );
+    const confirmacao = extrairConfirmacaoDeEventos(entrega.eventos);
+
     return NextResponse.json({
       ok: true,
-      entrega: { ...entrega, fotos: fotosComUrl, motoboy_nome: motoboyNome, loja_nome: lojaNome },
+      chegou_em: infoChegada.chegou_em,
+      confirmacao,
+      endereco_confirmado_em: confirmacao.endereco_confirmado_em,
+      entrega_confirmada_cliente_em: confirmacao.entrega_confirmada_cliente_em,
+      entrega: {
+        ...entrega,
+        fotos: fotosComUrl,
+        motoboy_nome: motoboyNome,
+        loja_nome: lojaNome,
+        chegou_em: infoChegada.chegou_em,
+        chegada_whatsapp_enviado: infoChegada.whatsappEnviado,
+        chegada_whatsapp_erro: infoChegada.whatsappErro,
+        confirmacao,
+        endereco_confirmado_em: confirmacao.endereco_confirmado_em,
+        entrega_confirmada_cliente_em: confirmacao.entrega_confirmada_cliente_em,
+      },
     });
   } catch (err: any) {
     return NextResponse.json(
@@ -219,6 +245,74 @@ export async function POST(
       return NextResponse.json({ ok: true, entrega: data });
     }
 
+    if (acao === 'atualizar_endereco') {
+      if (entrega.status === 'entregue' || entrega.status === 'cancelada') {
+        return NextResponse.json(
+          { ok: false, error: 'Não é possível alterar o endereço de uma entrega já concluída ou cancelada.' },
+          { status: 400 },
+        );
+      }
+
+      const endereco = String(body.endereco ?? body.endereco_entrega ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 300);
+      if (endereco.length < 5) {
+        return NextResponse.json(
+          { ok: false, error: 'Informe um endereço completo para a entrega.' },
+          { status: 400 },
+        );
+      }
+
+      const referencia =
+        String(body.referencia ?? body.referencia_entrega ?? '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 200) || null;
+
+      const coords = validarCoordenadas(body.lat ?? body.latitude, body.lng ?? body.longitude);
+      const mapsUrl = gerarLinkMapsConfirmacao(endereco, coords);
+
+      eventosAtuais.push({
+        tipo: 'motoboy_atualizou_endereco',
+        acao: 'Motoboy ajustou o endereço de entrega',
+        autor: motoboyNome,
+        em: agoraIso,
+        dados: {
+          endereco,
+          referencia,
+          lat: coords?.lat ?? null,
+          lng: coords?.lng ?? null,
+          maps_url: mapsUrl,
+        },
+      });
+
+      const { data, error } = await supabaseAdmin
+        .from('entregas_motoboy')
+        .update({
+          endereco_entrega: endereco,
+          referencia_entrega: referencia,
+          maps_url: mapsUrl,
+          eventos: eventosAtuais,
+          updated_at: agoraIso,
+        })
+        .eq('id', entrega.id)
+        .select('*')
+        .single();
+      if (error) throw error;
+
+      const confirmacao = extrairConfirmacaoDeEventos(data.eventos);
+      return NextResponse.json({
+        ok: true,
+        entrega: {
+          ...data,
+          confirmacao,
+          endereco_confirmado_em: confirmacao.endereco_confirmado_em,
+          entrega_confirmada_cliente_em: confirmacao.entrega_confirmada_cliente_em,
+        },
+      });
+    }
+
     if (acao === 'iniciar_rota') {
       eventosAtuais.push({
         acao: 'Saiu em rota para o cliente',
@@ -247,11 +341,84 @@ export async function POST(
         aparelhoDescricao: entrega.aparelho_descricao,
         motoboyNome,
         vendaId: entrega.venda_id,
+        token: entrega.token || token,
         origin,
         lojaId: entrega.loja_id,
       });
 
       return NextResponse.json({ ok: true, entrega: data, avisoCliente });
+    }
+
+    if (acao === 'avisar_chegada') {
+      if (entrega.status === 'entregue' || entrega.status === 'cancelada') {
+        return NextResponse.json(
+          { ok: false, error: 'Não é possível avisar chegada para uma entrega já concluída ou cancelada.' },
+          { status: 400 },
+        );
+      }
+
+      let lojaNome = 'Phone Center';
+      if (entrega.loja_id) {
+        const { data: loja } = await supabaseAdmin
+          .from('lojas')
+          .select('nome')
+          .eq('id', entrega.loja_id)
+          .maybeSingle();
+        if (loja?.nome) lojaNome = loja.nome;
+      }
+
+      const numeroVenda = String(entrega.venda_id || '').slice(-4);
+      const origin = originDaReq(request);
+      const aviso = await notificarClienteMotoboyChegou({
+        telefoneCliente: entrega.cliente_telefone,
+        clienteNome: entrega.cliente_nome,
+        motoboyNome,
+        aparelhoDescricao: entrega.aparelho_descricao,
+        numeroVenda,
+        enderecoEntrega: entrega.endereco_entrega,
+        lojaNome,
+        lojaId: entrega.loja_id,
+        token: entrega.token || token,
+        origin,
+      });
+
+      const whatsappEnviado = aviso.ok;
+      const whatsappErro = aviso.ok ? undefined : (aviso.motivo || 'Não foi possível enviar o WhatsApp automático.');
+
+      eventosAtuais.push({
+        tipo: 'chegada_cliente',
+        acao: whatsappEnviado
+          ? 'Motoboy chegou no cliente (avisado no WhatsApp)'
+          : 'Motoboy chegou no cliente (WhatsApp automático indisponível)',
+        autor: motoboyNome,
+        em: agoraIso,
+        whatsapp_enviado: whatsappEnviado,
+        ...(whatsappErro ? { whatsapp_erro: whatsappErro } : {}),
+      });
+
+      const { data, error } = await supabaseAdmin
+        .from('entregas_motoboy')
+        .update({
+          eventos: eventosAtuais,
+          updated_at: agoraIso,
+        })
+        .eq('id', entrega.id)
+        .select('*')
+        .single();
+      if (error) throw error;
+
+      return NextResponse.json({
+        ok: true,
+        chegou_em: agoraIso,
+        whatsappEnviado,
+        ...(whatsappErro ? { whatsappErro } : {}),
+        entrega: {
+          ...data,
+          chegou_em: agoraIso,
+          chegada_whatsapp_enviado: whatsappEnviado,
+          chegada_whatsapp_erro: whatsappErro ?? null,
+        },
+      });
     }
 
     if (acao === 'registrar_upgrade') {

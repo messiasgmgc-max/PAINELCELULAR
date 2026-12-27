@@ -220,6 +220,137 @@ describe('montarVendaSimples', () => {
     assert.equal(custoZero.tradeIn?.condicao, 'novo');
     assert.match(String(custoZero.tradeIn?.observacoes), /CUSTO_PENDENTE/);
   });
+
+  it('permite dois upgrades mais Pix com dados e valores independentes', () => {
+    const e = entrada({
+      pagamentos: [
+        { id: 't1', metodo: 'trade_in', valor: 1800, parcelas: 1 },
+        { id: 't2', metodo: 'trade_in', valor: 1200, parcelas: 1 },
+        { id: 'p1', metodo: 'pix', valor: 1100, parcelas: 1 },
+      ],
+      upgrades: {
+        t1: {
+          modelo: 'iPhone 13',
+          capacidade: '128GB',
+          cor: 'Azul',
+          imei: '351111222233334',
+          bateria: '87',
+          observacoes: 'Tela ok',
+          entrarNoEstoque: true,
+        },
+        t2: {
+          modelo: 'Galaxy S22',
+          capacidade: '256GB',
+          cor: 'Preto',
+          imei: '359999888877776',
+          bateria: '91',
+          observacoes: 'Com caixa',
+          entrarNoEstoque: true,
+        },
+      },
+    });
+    assert.equal(validarVendaSimples(e), null);
+
+    const { venda, tradeIn } = montarVendaSimples(e);
+    assert.equal(venda.valor, 4100);
+    assert.equal(venda.status, 'pago');
+    assert.equal(venda.metodo, 'pix');
+    assert.match(
+      String(venda.descricao),
+      /Upgrade: iPhone 13 128GB Azul \(IMEI: 351111222233334\) \(Avaliado em R\$ 1800,00\) \+ Galaxy S22 256GB Preto \(IMEI: 359999888877776\) \(Avaliado em R\$ 1200,00\)/
+    );
+    assert.deepEqual(venda.pagamentos, [
+      {
+        id: 't1',
+        metodo: 'trade_in',
+        valor: 1800,
+        parcelas: 1,
+        descricao: 'iPhone 13 128GB Azul',
+        imei: '351111222233334',
+        bateria: '87%',
+        observacao: 'Tela ok',
+      },
+      {
+        id: 't2',
+        metodo: 'trade_in',
+        valor: 1200,
+        parcelas: 1,
+        descricao: 'Galaxy S22 256GB Preto',
+        imei: '359999888877776',
+        bateria: '91%',
+        observacao: 'Com caixa',
+      },
+      { id: 'p1', metodo: 'pix', valor: 1100, parcelas: 1 },
+    ]);
+    assert.equal(tradeIn?.modelo, 'iPhone 13');
+    assert.equal(tradeIn?.custo, 1800);
+    const adicionais = tradeIn?.adicionais as Array<Record<string, unknown>>;
+    assert.equal(Array.isArray(adicionais), true);
+    assert.equal(adicionais.length, 1);
+    assert.equal(adicionais[0].marca, 'Samsung');
+    assert.equal(adicionais[0].modelo, 'Galaxy S22');
+    assert.equal(adicionais[0].custo, 1200);
+    assert.equal(adicionais[0].saude_bateria, '91%');
+  });
+
+  it('mantem venda pendente quando um dos upgrades esta sem valor avaliado e separa a volta em Pix', () => {
+    const e = entrada({
+      pagamentos: [
+        { id: 't1', metodo: 'trade_in', valor: 1500, parcelas: 1 },
+        { id: 't2', metodo: 'trade_in', valor: 0, parcelas: 1 },
+        { id: 'p1', metodo: 'pix', valor: 1000, parcelas: 1 },
+      ],
+      upgrades: {
+        t1: { modelo: 'iPhone 12', entrarNoEstoque: true },
+        t2: { modelo: 'iPhone 11', bateria: '82', entrarNoEstoque: true },
+      },
+    });
+    assert.equal(validarVendaSimples(e), null);
+    const { venda, tradeIn } = montarVendaSimples(e);
+    assert.equal(venda.status, 'pendente');
+    assert.equal(venda.metodo, 'pix');
+    assert.equal((venda.pagamentos as Array<Record<string, unknown>>).length, 3);
+    assert.equal(tradeIn?.custo, 1500);
+    const adicionais = tradeIn?.adicionais as Array<Record<string, unknown>>;
+    assert.equal(adicionais.length, 1);
+    assert.equal(adicionais[0].modelo, 'iPhone 11');
+    assert.equal(adicionais[0].custo, 0);
+    assert.match(String(adicionais[0].observacoes), /CUSTO_PENDENTE/);
+  });
+
+  it('valida modelo e bateria de cada aparelho em vendas com multiplos upgrades', () => {
+    assert.match(
+      validarVendaSimples(
+        entrada({
+          pagamentos: [
+            { id: 't1', metodo: 'trade_in', valor: 1000, parcelas: 1 },
+            { id: 't2', metodo: 'trade_in', valor: 1000, parcelas: 1 },
+          ],
+          upgrades: {
+            t1: { modelo: 'iPhone 13' },
+            t2: { modelo: ' ' },
+          },
+        })
+      ) || '',
+      /aparelho 2/i
+    );
+    assert.match(
+      validarVendaSimples(
+        entrada({
+          pagamentos: [
+            { id: 't1', metodo: 'trade_in', valor: 1000, parcelas: 1 },
+            { id: 't2', metodo: 'trade_in', valor: 1000, parcelas: 1 },
+            { id: 'p1', metodo: 'pix', valor: 2500, parcelas: 1 },
+          ],
+          upgrades: {
+            t1: { modelo: 'iPhone 13' },
+            t2: { modelo: 'iPhone 12' },
+          },
+        })
+      ) || '',
+      /passa do total/i
+    );
+  });
 });
 
 describe('garantiasDaVenda', () => {

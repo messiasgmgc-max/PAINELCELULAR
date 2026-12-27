@@ -43,6 +43,7 @@ import {
   type UpgradeVendaSimples,
 } from '@/lib/vendas/vendaSimples';
 import { AREA, BOTAO_PRIMARIO, BOTAO_SECUNDARIO, CAMPO, Modal, ROTULO_CAMPO } from '@/components/contador/comum';
+import { AutocompleteEndereco } from '@/components/endereco/AutocompleteEndereco';
 
 const PASSOS = ['O que vendeu', 'Cliente', 'Pagamento', 'Fotos'] as const;
 
@@ -189,8 +190,8 @@ export function LancarVenda({
   const [buscaCliente, setBuscaCliente] = useState('');
   const [novoCliente, setNovoCliente] = useState<{ nome: string; telefone: string; cpf: string } | null>(null);
   const [pagamentos, setPagamentos] = useState<Array<PagamentoPdv & { texto: string }>>([]);
-  const [upgrade, setUpgrade] = useState<UpgradeVendaSimples>(UPGRADE_VAZIO);
-  const [comCameraUpgrade, setComCameraUpgrade] = useState(false);
+  const [upgrades, setUpgrades] = useState<Record<string, UpgradeVendaSimples>>({});
+  const [cameraUpgradeId, setCameraUpgradeId] = useState<string | null>(null);
   const [vendido, setVendido] = useState<File[]>([]);
   const [fotosUpgrade, setFotosUpgrade] = useState<File[]>([]);
   const [previewsUpgrade, setPreviewsUpgrade] = useState<string[]>([]);
@@ -269,7 +270,8 @@ export function LancarVenda({
       });
   }, [lojaId]);
 
-  // Uma forma só acompanha o total (exceto Upgrade); com Upgrade + 1 outra forma, ajusta o restante.
+  // Uma forma só acompanha o total (exceto Upgrade); com 1 ou mais Upgrades + 1 outra forma,
+  // mantém o Pix/outra forma separado quando o vendedor já definiu o valor e só ajusta quando o total muda e estava fechado.
   useEffect(() => {
     if (total === totalAnterior.current) return;
     const totalAnteriorPrev = totalAnterior.current;
@@ -280,14 +282,13 @@ export function LancarVenda({
         if (ehTroca(atual[0])) return atual;
         return [{ ...atual[0], valor: total, texto: total ? String(total).replace('.', ',') : '' }];
       }
-      if (atual.length === 2) {
-        const troca = atual.find(ehTroca);
-        const outra = atual.find((p) => !ehTroca(p));
-        if (troca && outra && Math.abs(troca.valor + outra.valor - totalAnteriorPrev) < 0.01) {
-          const rest = Math.max(0, Math.round((total - troca.valor) * 100) / 100);
-          const textoRest = rest ? String(rest).replace('.', ',') : '';
-          return atual.map((p) => (p.id === outra.id ? { ...p, valor: rest, texto: textoRest } : p));
-        }
+      const trocas = atual.filter(ehTroca);
+      const outras = atual.filter((p) => !ehTroca(p));
+      if (trocas.length >= 1 && outras.length === 1 && Math.abs(somaPagamentos(atual) - totalAnteriorPrev) < 0.01) {
+        const totalTrocas = somaPagamentos(trocas);
+        const rest = Math.max(0, Math.round((total - totalTrocas) * 100) / 100);
+        const textoRest = rest ? String(rest).replace('.', ',') : '';
+        return atual.map((p) => (p.id === outras[0].id ? { ...p, valor: rest, texto: textoRest } : p));
       }
       return atual;
     });
@@ -396,39 +397,36 @@ export function LancarVenda({
     setBuscaCliente('');
   };
 
-  const mudarPagamento = (id: string, mudanca: Partial<PagamentoPdv & { texto: string }>) =>
-    setPagamentos((atual) => {
-      const anterior = atual.find((p) => p.id === id);
-      if (!anterior) return atual;
-      const novoMetodo = mudanca.metodo ?? anterior.metodo;
-      const novoValor = mudanca.texto !== undefined ? lerValorDigitado(mudanca.texto) || 0 : undefined;
-      const ehLinhaTroca = novoMetodo === METODO_TROCA;
+  const obterUpgrade = (id: string): UpgradeVendaSimples => upgrades[id] || UPGRADE_VAZIO;
+  const atualizarUpgrade = (id: string, fn: (atual: UpgradeVendaSimples) => UpgradeVendaSimples) =>
+    setUpgrades((prev) => ({ ...prev, [id]: fn(prev[id] || { ...UPGRADE_VAZIO }) }));
 
-      let ajustarOutro: { id: string; valor: number; texto: string } | null = null;
-      if (ehLinhaTroca && novoValor !== undefined && atual.length === 2) {
-        const outro = atual.find((p) => p.id !== id && !ehTroca(p));
-        if (outro && Math.abs(outro.valor + anterior.valor - total) < 0.01) {
-          const rest = Math.max(0, Math.round((total - novoValor) * 100) / 100);
-          ajustarOutro = { id: outro.id, valor: rest, texto: rest ? String(rest).replace('.', ',') : '' };
-        }
-      }
+  const mudarPagamento = (id: string, mudanca: Partial<PagamentoPdv & { texto: string }>) => {
+    const anterior = pagamentos.find((p) => p.id === id);
+    const proximoMetodo = mudanca.metodo ?? anterior?.metodo;
+    if (proximoMetodo === METODO_TROCA && !upgrades[id]) {
+      setUpgrades((prev) => ({ ...prev, [id]: { ...UPGRADE_VAZIO } }));
+    }
+    if (anterior && ehTroca(anterior) && proximoMetodo !== METODO_TROCA && cameraUpgradeId === id) {
+      setCameraUpgradeId(null);
+    }
 
-      return atual.map((p) => {
-        if (p.id === id) {
-          const proximoValor = novoValor !== undefined ? novoValor : mudanca.valor ?? p.valor;
-          return {
-            ...p,
-            ...mudanca,
-            valor: proximoValor,
-            parcelas: ehLinhaTroca ? 1 : (mudanca.parcelas ?? p.parcelas),
-          };
-        }
-        if (ajustarOutro && p.id === ajustarOutro.id) {
-          return { ...p, valor: ajustarOutro.valor, texto: ajustarOutro.texto };
-        }
-        return p;
-      });
-    });
+    setPagamentos((atual) =>
+      atual.map((p) => {
+        if (p.id !== id) return p;
+        const novoMetodo = mudanca.metodo ?? p.metodo;
+        const novoValor = mudanca.texto !== undefined ? lerValorDigitado(mudanca.texto) || 0 : undefined;
+        const ehLinhaTroca = novoMetodo === METODO_TROCA;
+        const proximoValor = novoValor !== undefined ? novoValor : mudanca.valor ?? p.valor;
+        return {
+          ...p,
+          ...mudanca,
+          valor: proximoValor,
+          parcelas: ehLinhaTroca ? 1 : (mudanca.parcelas ?? p.parcelas),
+        };
+      })
+    );
+  };
 
   const outraForma = () =>
     setPagamentos((atual) => {
@@ -437,18 +435,30 @@ export function LancarVenda({
       return [...atual, { id: novoId(), metodo, valor: faltaAtual, parcelas: 1, texto: faltaAtual ? String(faltaAtual).replace('.', ',') : '' }];
     });
 
-  const adicionarUpgrade = () =>
+  const adicionarUpgrade = () => {
+    const id = novoId();
+    setUpgrades((prev) => ({ ...prev, [id]: { ...UPGRADE_VAZIO } }));
     setPagamentos((atual) => {
-      if (atual.some(ehTroca)) return atual;
       const faltaAtual = restante(atual, total);
-      return [...atual, { id: novoId(), metodo: METODO_TROCA, valor: faltaAtual, parcelas: 1, texto: faltaAtual ? String(faltaAtual).replace('.', ',') : '' }];
+      return [...atual, { id, metodo: METODO_TROCA, valor: faltaAtual, parcelas: 1, texto: faltaAtual ? String(faltaAtual).replace('.', ',') : '' }];
     });
+  };
 
-  const temUpgrade = pagamentos.some(ehTroca);
-  const bateriaUpgrade = String(upgrade.bateria || '').replace(/\D/g, '');
-  const upgradeValido =
-    !temUpgrade ||
-    (Boolean(upgrade.modelo.trim()) && (!bateriaUpgrade || (Number(bateriaUpgrade) >= 1 && Number(bateriaUpgrade) <= 100)));
+  const linhasUpgrade = pagamentos.filter(ehTroca);
+  const temUpgrade = linhasUpgrade.length > 0;
+  const totalUpgrades = somaPagamentos(linhasUpgrade);
+  const linhasOutras = pagamentos.filter((p) => !ehTroca(p));
+  const totalOutras = somaPagamentos(linhasOutras);
+  const upgradesPendentesValor = linhasUpgrade.filter((p) => !(Number(p.valor) > 0)).length;
+  const upgradesValidas = linhasUpgrade.every((p) => {
+    const u = obterUpgrade(p.id);
+    const bat = String(u.bateria || '').replace(/\D/g, '');
+    return Boolean(u.modelo.trim()) && (!bat || (Number(bat) >= 1 && Number(bat) <= 100));
+  });
+  const resumoUpgrades = linhasUpgrade
+    .map((p) => descricaoDoUpgrade(obterUpgrade(p.id)))
+    .filter(Boolean)
+    .join(' + ');
 
   const usandoLinkCliente = modoPdv === 'facilitado' && clientePeloLink && !cliente;
 
@@ -462,7 +472,7 @@ export function LancarVenda({
     pagamentos,
     lojaId,
     origemVenda,
-    upgrade: temUpgrade ? upgrade : null,
+    upgrades: temUpgrade ? upgrades : null,
     garantiaDias,
   };
   const pago = somaPagamentos(pagamentos);
@@ -474,7 +484,7 @@ export function LancarVenda({
       : passo === 1
         ? Boolean((cliente || usandoLinkCliente) && origemVenda)
         : passo === 2
-          ? pago <= total + 0.009 && upgradeValido
+          ? pago <= total + 0.009 && upgradesValidas
           : true;
 
   const dispararLinkAtivacaoWhatsApp = async (vendaIdAlvo: string, telefoneAlvo: string) => {
@@ -515,7 +525,9 @@ export function LancarVenda({
       arquivos: vendido, definir: setVendido, previews: previewsVenda,
     }] : []),
     ...(temUpgrade ? [{
-      tipo: 'upgrade' as const, titulo: 'Fotos do aparelho recebido no upgrade', detalhe: descricaoDoUpgrade(upgrade),
+      tipo: 'upgrade' as const,
+      titulo: linhasUpgrade.length > 1 ? `Fotos dos aparelhos recebidos no upgrade (${linhasUpgrade.length})` : 'Fotos do aparelho recebido no upgrade',
+      detalhe: resumoUpgrades,
       arquivos: fotosUpgrade, definir: setFotosUpgrade, previews: previewsUpgrade,
     }] : []),
   ];
@@ -554,7 +566,7 @@ export function LancarVenda({
       const avisar = (texto: string) => setAvisos((atual) => (atual.includes(texto) ? atual : [...atual, texto]));
       setAvisos([]);
       const linkAtivacao = `${typeof window !== 'undefined' ? window.location.origin : ''}/recibo/${salva.id}`;
-      const descUpgrade = temUpgrade ? descricaoDoUpgrade(upgrade) : null;
+      const descUpgrade = temUpgrade ? resumoUpgrades || null : null;
       setQrCodeUrl(null);
       setLinkWaEnviado(false);
       setTelefoneEnvioLink(telefoneClienteLink);
@@ -659,7 +671,7 @@ export function LancarVenda({
                   imeiVenda: firstAparelho?.imei || '',
                   valorCorrida: valorCorridaNum,
                   temUpgrade,
-                  upgradeModelo: temUpgrade ? upgrade.modelo : '',
+                  upgradeModelo: temUpgrade ? resumoUpgrades : '',
                 }),
               });
               const jsonEnt = await resEnt.json().catch(() => null);
@@ -1260,11 +1272,12 @@ export function LancarVenda({
                       value={entregaFornecedorNome}
                       onChange={(e) => setEntregaFornecedorNome(e.target.value)}
                     />
-                    <input
+                    <AutocompleteEndereco
                       className={CAMPO}
                       placeholder="Endereço do fornecedor (opcional)"
+                      ariaLabel="Endereço do fornecedor"
                       value={entregaFornecedorEndereco}
-                      onChange={(e) => setEntregaFornecedorEndereco(e.target.value)}
+                      onChange={setEntregaFornecedorEndereco}
                     />
                     <input
                       className={CAMPO}
@@ -1276,11 +1289,12 @@ export function LancarVenda({
                   </div>
                 )}
 
-                <input
+                <AutocompleteEndereco
                   className={CAMPO}
                   placeholder="Endereço de entrega do cliente"
+                  ariaLabel="Endereço de entrega do cliente"
                   value={entregaEndereco}
-                  onChange={(e) => setEntregaEndereco(e.target.value)}
+                  onChange={setEntregaEndereco}
                 />
                 <input
                   className={CAMPO}
@@ -1378,6 +1392,10 @@ export function LancarVenda({
         <div className="space-y-3">
           {pagamentos.map((p) => {
             const ehLinhaUpgrade = ehTroca(p);
+            const indiceUpgrade = ehLinhaUpgrade ? linhasUpgrade.findIndex((x) => x.id === p.id) + 1 : 0;
+            const dadosUpgrade = ehLinhaUpgrade ? obterUpgrade(p.id) : UPGRADE_VAZIO;
+            const bateriaLinha = String(dadosUpgrade.bateria || '').replace(/\D/g, '');
+            const comCameraLinha = cameraUpgradeId === p.id;
             return (
               <div key={p.id} className={cn('rounded-2xl border p-3 space-y-2.5', ehLinhaUpgrade ? 'border-cyan-500/40 bg-cyan-500/5' : 'border-slate-700')}>
                 <div className="grid grid-cols-2 gap-2">
@@ -1388,17 +1406,13 @@ export function LancarVenda({
                     onChange={(e) => mudarPagamento(p.id, { metodo: e.target.value, parcelas: 1 })}
                   >
                     {FORMAS.map((f) => (
-                      <option
-                        key={f.id}
-                        value={f.id}
-                        disabled={f.id === METODO_TROCA && temUpgrade && !ehLinhaUpgrade}
-                      >
+                      <option key={f.id} value={f.id}>
                         {f.rotulo}
                       </option>
                     ))}
                   </select>
                   <input
-                    aria-label={ehLinhaUpgrade ? 'Valor avaliado no upgrade' : 'Valor'}
+                    aria-label={ehLinhaUpgrade ? `Valor avaliado no upgrade ${indiceUpgrade}` : 'Valor'}
                     className={CAMPO}
                     inputMode="decimal"
                     placeholder={ehLinhaUpgrade ? 'Valor avaliado (R$)' : 'Valor (R$)'}
@@ -1410,15 +1424,18 @@ export function LancarVenda({
                 {ehLinhaUpgrade && (
                   <div className="pt-2 border-t border-slate-700/70 space-y-2">
                     <p className="text-xs font-bold text-cyan-400 flex items-center gap-1.5">
-                      <Repeat className="w-3.5 h-3.5" /> Aparelho que entra no upgrade
+                      <Repeat className="w-3.5 h-3.5" />
+                      {linhasUpgrade.length > 1
+                        ? `Aparelho ${indiceUpgrade} que entra no upgrade`
+                        : 'Aparelho que entra no upgrade'}
                     </p>
                     <div>
                       <label className={ROTULO_CAMPO}>Modelo *</label>
                       <input
                         className={CAMPO}
                         placeholder="Ex.: iPhone 13 Pro"
-                        value={upgrade.modelo}
-                        onChange={(e) => setUpgrade((u) => ({ ...u, modelo: e.target.value }))}
+                        value={dadosUpgrade.modelo}
+                        onChange={(e) => atualizarUpgrade(p.id, (u) => ({ ...u, modelo: e.target.value }))}
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-2">
@@ -1427,8 +1444,8 @@ export function LancarVenda({
                         <input
                           className={CAMPO}
                           placeholder="128GB"
-                          value={upgrade.capacidade || ''}
-                          onChange={(e) => setUpgrade((u) => ({ ...u, capacidade: e.target.value }))}
+                          value={dadosUpgrade.capacidade || ''}
+                          onChange={(e) => atualizarUpgrade(p.id, (u) => ({ ...u, capacidade: e.target.value }))}
                         />
                       </div>
                       <div>
@@ -1436,8 +1453,8 @@ export function LancarVenda({
                         <input
                           className={CAMPO}
                           placeholder="Preto"
-                          value={upgrade.cor || ''}
-                          onChange={(e) => setUpgrade((u) => ({ ...u, cor: e.target.value }))}
+                          value={dadosUpgrade.cor || ''}
+                          onChange={(e) => atualizarUpgrade(p.id, (u) => ({ ...u, cor: e.target.value }))}
                         />
                       </div>
                     </div>
@@ -1448,25 +1465,25 @@ export function LancarVenda({
                           className={CAMPO}
                           inputMode="numeric"
                           placeholder="15 dígitos ou final do IMEI"
-                          value={upgrade.imei || ''}
-                          onChange={(e) => setUpgrade((u) => ({ ...u, imei: e.target.value }))}
+                          value={dadosUpgrade.imei || ''}
+                          onChange={(e) => atualizarUpgrade(p.id, (u) => ({ ...u, imei: e.target.value }))}
                         />
                         <button
                           type="button"
-                          className={cn(BOTAO_SECUNDARIO, 'px-3', comCameraUpgrade && 'border-cyan-500 text-cyan-400')}
-                          aria-label="Ler IMEI do upgrade com a câmera"
-                          onClick={() => setComCameraUpgrade(!comCameraUpgrade)}
+                          className={cn(BOTAO_SECUNDARIO, 'px-3', comCameraLinha && 'border-cyan-500 text-cyan-400')}
+                          aria-label={`Ler IMEI do upgrade ${indiceUpgrade} com a câmera`}
+                          onClick={() => setCameraUpgradeId(comCameraLinha ? null : p.id)}
                         >
                           <Camera className="w-4 h-4" />
                         </button>
                       </div>
-                      {comCameraUpgrade && (
+                      {comCameraLinha && (
                         <div className="mt-2">
                           <ConferenciaScannerView
                             flashColor="none"
                             onScan={(codigo) => {
-                              setUpgrade((u) => ({ ...u, imei: codigo.replace(/\D/g, '') || codigo }));
-                              setComCameraUpgrade(false);
+                              atualizarUpgrade(p.id, (u) => ({ ...u, imei: codigo.replace(/\D/g, '') || codigo }));
+                              setCameraUpgradeId(null);
                             }}
                           />
                         </div>
@@ -1480,13 +1497,20 @@ export function LancarVenda({
                           inputMode="numeric"
                           placeholder="88"
                           maxLength={3}
-                          value={upgrade.bateria || ''}
-                          onChange={(e) => setUpgrade((u) => ({ ...u, bateria: e.target.value.replace(/\D/g, '').slice(0, 3) }))}
+                          value={dadosUpgrade.bateria || ''}
+                          onChange={(e) =>
+                            atualizarUpgrade(p.id, (u) => ({ ...u, bateria: e.target.value.replace(/\D/g, '').slice(0, 3) }))
+                          }
                         />
                       </div>
                       <label className={ROTULO_CAMPO}>Condição do upgrade
-                        <select className={CAMPO} value={upgrade.condicao || 'seminovo'}
-                          onChange={e => setUpgrade(u => ({ ...u, condicao: e.target.value === 'novo' ? 'novo' : 'seminovo' }))}>
+                        <select
+                          className={CAMPO}
+                          value={dadosUpgrade.condicao || 'seminovo'}
+                          onChange={(e) =>
+                            atualizarUpgrade(p.id, (u) => ({ ...u, condicao: e.target.value === 'novo' ? 'novo' : 'seminovo' }))
+                          }
+                        >
                           <option value="seminovo">Seminovo</option>
                           <option value="novo">Novo lacrado</option>
                         </select>
@@ -1498,18 +1522,18 @@ export function LancarVenda({
                       <input
                         className={CAMPO}
                         placeholder="Ex.: tela ok, marcas leves, com caixa"
-                        value={upgrade.observacoes || ''}
-                        onChange={(e) => setUpgrade((u) => ({ ...u, observacoes: e.target.value }))}
+                        value={dadosUpgrade.observacoes || ''}
+                        onChange={(e) => atualizarUpgrade(p.id, (u) => ({ ...u, observacoes: e.target.value }))}
                       />
                     </div>
-                    {!upgrade.modelo.trim() && (
+                    {!dadosUpgrade.modelo.trim() && (
                       <p className="text-[11px] text-amber-300">Informe o modelo do aparelho que entrou para continuar.</p>
                     )}
-                    {bateriaUpgrade && (Number(bateriaUpgrade) < 1 || Number(bateriaUpgrade) > 100) && (
+                    {bateriaLinha && (Number(bateriaLinha) < 1 || Number(bateriaLinha) > 100) && (
                       <p className="text-[11px] text-red-400">A bateria vai de 1 a 100%.</p>
                     )}
                     {p.valor === 0 && (
-                      <p className="text-[11px] text-slate-400">Sem valor abatido: o aparelho entra com custo pendente para o gestor definir.</p>
+                      <p className="text-[11px] text-slate-400">Sem valor abatido (avaliação pendente): o aparelho entra com custo pendente para o gestor definir.</p>
                     )}
                   </div>
                 )}
@@ -1526,6 +1550,17 @@ export function LancarVenda({
                         ))}
                       </select>
                     </label>
+                  ) : !ehLinhaUpgrade && falta > 0.009 ? (
+                    <button
+                      type="button"
+                      className="text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer"
+                      onClick={() => {
+                        const novoVal = Math.round(((Number(p.valor) || 0) + falta) * 100) / 100;
+                        mudarPagamento(p.id, { valor: novoVal, texto: String(novoVal).replace('.', ',') });
+                      }}
+                    >
+                      Completar +{formatarReais(falta)}
+                    </button>
                   ) : (
                     <span />
                   )}
@@ -1534,7 +1569,14 @@ export function LancarVenda({
                       type="button"
                       className="text-xs font-semibold text-red-400 cursor-pointer"
                       onClick={() => {
-                        if (ehLinhaUpgrade) setComCameraUpgrade(false);
+                        if (ehLinhaUpgrade) {
+                          if (cameraUpgradeId === p.id) setCameraUpgradeId(null);
+                          setUpgrades((prev) => {
+                            const copia = { ...prev };
+                            delete copia[p.id];
+                            return copia;
+                          });
+                        }
                         setPagamentos((atual) => atual.filter((x) => x.id !== p.id));
                       }}
                     >
@@ -1549,12 +1591,35 @@ export function LancarVenda({
             <button type="button" className="text-xs font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer inline-flex items-center gap-1" onClick={outraForma}>
               <Plus className="w-3.5 h-3.5" /> Outra forma de pagamento
             </button>
-            {!temUpgrade && (
-              <button type="button" className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer inline-flex items-center gap-1" onClick={adicionarUpgrade}>
-                <Repeat className="w-3.5 h-3.5" /> Adicionar upgrade
-              </button>
-            )}
+            <button type="button" className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer inline-flex items-center gap-1" onClick={adicionarUpgrade}>
+              <Repeat className="w-3.5 h-3.5" /> {temUpgrade ? 'Adicionar outro upgrade' : 'Adicionar upgrade'}
+            </button>
           </div>
+          {temUpgrade && (
+            <div className="rounded-xl border border-slate-700/80 bg-slate-900/60 p-3 space-y-1 text-xs">
+              <div className="flex items-center justify-between text-slate-300">
+                <span>Total da venda</span>
+                <span className="font-semibold tabular-nums">{formatarReais(total)}</span>
+              </div>
+              <div className="flex items-center justify-between text-cyan-300">
+                <span>
+                  Upgrade ({linhasUpgrade.length} {linhasUpgrade.length === 1 ? 'aparelho' : 'aparelhos'})
+                  {upgradesPendentesValor > 0 ? ` · ${upgradesPendentesValor} pendente` : ''}
+                </span>
+                <span className="font-semibold tabular-nums">{formatarReais(totalUpgrades)}</span>
+              </div>
+              {linhasOutras.length > 0 && (
+                <div className="flex items-center justify-between text-emerald-300">
+                  <span>Outras formas (volta)</span>
+                  <span className="font-semibold tabular-nums">{formatarReais(totalOutras)}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between pt-1 border-t border-slate-700/80 font-bold text-white">
+                <span>Total abatido / recebido</span>
+                <span className="tabular-nums">{formatarReais(pago)}</span>
+              </div>
+            </div>
+          )}
           {pago > total + 0.009 ? (
             <p className="text-xs text-red-400">O valor recebido passa do total em {formatarReais(pago - total)}.</p>
           ) : falta > 0 ? (

@@ -1,0 +1,119 @@
+{
+  "name": "Phone Center | Follow-up automático de notinhas pendentes",
+  "nodes": [
+    {
+      "id": "b6d9f0c2-3b61-4f48-9b70-4c9c3a7d1001",
+      "name": "Agendamento diário (10:00)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -220,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 10,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b6d9f0c2-3b61-4f48-9b70-4c9c3a7d1002",
+      "name": "Disparar follow-up de notinhas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        60,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://app.phonecenter.tech/api/crm-bridge/followup-notinhas",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"todasLojas\": true,\n  \"dryRun\": false,\n  \"limit\": 50\n}",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Phone Center — CRM Bridge"
+        }
+      }
+    },
+    {
+      "id": "b6d9f0c2-3b61-4f48-9b70-4c9c3a7d1003",
+      "name": "Consolidar resumo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        340,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const resp = $input.first().json || {};\nconst erros = Array.isArray(resp.erros) ? resp.erros : [];\nconst lojas = Array.isArray(resp.lojas) ? resp.lojas : [];\nreturn [{\n  json: {\n    ok: Boolean(resp.ok),\n    executadoEm: resp.executadoEm || new Date().toISOString(),\n    totalLojasAtivas: lojas.length,\n    processadas: Number(resp.processadas || 0),\n    enviadas: Number(resp.enviadas || 0),\n    ignoradas: Number(resp.ignoradas || 0),\n    totalErros: erros.length,\n    erro: resp.error || null,\n  }\n}];"
+      }
+    },
+    {
+      "id": "b6d9f0c2-3b61-4f48-9b70-4c9c3a7d1004",
+      "name": "Instruções de configuração",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -240
+      ],
+      "parameters": {
+        "content": "## Phone Center — Follow-up automático de notinhas pendentes\n\n1. Crie a credencial **Header Auth** chamada `Phone Center — CRM Bridge`:\n   - **Name:** `x-crm-bridge-token`\n   - **Value:** valor da variável `CRM_BRIDGE_SECRET` do painel.\n2. Ajuste o fuso horário do workflow para `America/Sao_Paulo`.\n3. Este agendamento roda diariamente às 10:00 e respeita automaticamente cada loja:\n   - Apenas lojas com **Follow-up de Notinhas** ativado em *Configurações → Vendas e pós-venda*.\n   - Frequência **A cada 1 dia** (24h) ou **A cada 1 semana** (7 dias) controlada por venda.\n   - Janela de horário comercial e limite máximo de tentativas.",
+        "height": 210,
+        "width": 720
+      }
+    }
+  ],
+  "connections": {
+    "Agendamento diário (10:00)": {
+      "main": [
+        [
+          {
+            "node": "Disparar follow-up de notinhas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disparar follow-up de notinhas": {
+      "main": [
+        [
+          {
+            "node": "Consolidar resumo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": false
+  }
+}

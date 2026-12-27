@@ -145,7 +145,7 @@ export async function POST(request: Request) {
       }).length;
 
       const osAbertas = ((resOs.data || []) as Record<string, any>[]).filter(
-        (o) => !/entregue|cancelad/i.test(String(o.status || '')),
+        (o) => o.ativo !== false && !/entregue|cancelad/i.test(String(o.status || '')),
       ).length;
 
       return NextResponse.json({
@@ -166,7 +166,10 @@ export async function POST(request: Request) {
     // 2. CONSULTAR APARELHOS (COLUNAS REAIS + CONTAGEM EXATA + COFRE)
     if (name === 'consultar_aparelhos') {
       const limite = Math.min(Math.max(Number(args.limite) || 10, 1), 20);
-      const busca = String(args.busca || '').trim();
+      const busca = String(args.busca || '')
+        .replace(/[,()]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
       const condicao = String(args.condicao || '').trim().toLowerCase();
       const incluirVendidos = Boolean(args.incluir_vendidos);
 
@@ -362,7 +365,10 @@ export async function POST(request: Request) {
 
     // 5. CONSULTAR CLIENTES
     if (name === 'consultar_clientes') {
-      const busca = String(args.busca || '').trim();
+      const busca = String(args.busca || '')
+        .replace(/[,()]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
       const limite = Math.min(Math.max(Number(args.limite) || 5, 1), 15);
       if (!busca) {
         return NextResponse.json({ ok: false, error: 'Informe nome, telefone ou CPF para buscar cliente.' });

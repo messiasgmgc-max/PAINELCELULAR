@@ -40,6 +40,21 @@ export interface UpgradeMotoboyInput {
   observacoes?: string;
 }
 
+export interface EventoEntregaMotoboy {
+  acao: string;
+  autor: string;
+  em: string;
+  tipo?: string;
+  whatsapp_enviado?: boolean;
+  whatsapp_erro?: string | null;
+}
+
+export interface InfoChegadaCliente {
+  chegou_em: string | null;
+  whatsappEnviado: boolean | null;
+  whatsappErro: string | null;
+}
+
 export function formatarReaisEntrega(valor: number): string {
   const n = Number.isFinite(valor) ? valor : 0;
   const [i, d] = n.toFixed(2).split('.');
@@ -139,15 +154,101 @@ export function textoClienteEmRota(params: {
   aparelhoDescricao?: string | null;
   motoboyNome?: string | null;
   reciboLink: string;
+  confirmacaoLink?: string | null;
 }): string {
   const primeiroNome = String(params.clienteNome || '').trim().split(/\s+/)[0] || 'Cliente';
   const motoboy = params.motoboyNome ? ` com *${params.motoboyNome}*` : '';
-  return [
+  const confirmacaoLimpa = String(params.confirmacaoLink || '').trim();
+  const linhas = [
     `Olá ${primeiroNome}! Seu pedido *#${params.numeroVenda}*${params.aparelhoDescricao ? ` (${params.aparelhoDescricao})` : ''} *saiu para entrega*${motoboy}! 🛵`,
     '',
     `Aproveite para concluir os dados da sua notinha — é só assim que a *garantia começa a valer de verdade a partir da data da compra*.`,
     params.reciboLink,
-  ].join('\n');
+  ];
+  if (confirmacaoLimpa) {
+    linhas.push(
+      '',
+      'Confirme seu *endereço/localização* (e o recebimento quando o aparelho chegar) em 1 toque:',
+      confirmacaoLimpa,
+    );
+  }
+  return linhas.join('\n');
+}
+
+export function mensagemMotoboyChegouParaCliente(params: {
+  clienteNome?: string | null;
+  motoboyNome?: string | null;
+  aparelhoDescricao?: string | null;
+  numeroVenda?: string | null;
+  enderecoEntrega?: string | null;
+  lojaNome?: string | null;
+  confirmacaoLink?: string | null;
+}): string {
+  const primeiroNome = String(params.clienteNome || '').trim().split(/\s+/)[0] || 'Cliente';
+  const motoboyLimpo = String(params.motoboyNome || '').trim();
+  const motoboyTexto = motoboyLimpo ? `O motoboy *${motoboyLimpo}*` : 'Nosso motoboy';
+  const aparelhoLimpo = String(params.aparelhoDescricao || '').trim();
+  const numeroLimpo = String(params.numeroVenda || '').trim();
+  const pedidoParte = [
+    numeroLimpo ? `o pedido *#${numeroLimpo}*` : 'sua entrega',
+    aparelhoLimpo ? `(${aparelhoLimpo})` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const linhas = [
+    `Olá ${primeiroNome}! 🛵📍`,
+    `${motoboyTexto} *acabou de chegar no endereço* com ${pedidoParte}.`,
+  ];
+
+  const enderecoLimpo = String(params.enderecoEntrega || '').trim();
+  if (enderecoLimpo) {
+    linhas.push(`Endereço: ${enderecoLimpo}`);
+  }
+
+  linhas.push('', 'Por favor, venha receber sua entrega assim que puder. Qualquer dúvida, estamos à disposição!');
+
+  const confirmacaoLimpa = String(params.confirmacaoLink || '').trim();
+  if (confirmacaoLimpa) {
+    linhas.push('', 'Quando estiver com o aparelho em mãos, confirme o recebimento por aqui:', confirmacaoLimpa);
+  }
+
+  return linhas.join('\n');
+}
+
+export function extrairInfoChegadaCliente(
+  eventos: unknown,
+  chegouEmDireto?: string | null,
+): InfoChegadaCliente {
+  if (Array.isArray(eventos)) {
+    for (let i = eventos.length - 1; i >= 0; i -= 1) {
+      const ev = eventos[i];
+      if (!ev || typeof ev !== 'object') continue;
+      const tipo = typeof (ev as Record<string, unknown>).tipo === 'string'
+        ? String((ev as Record<string, unknown>).tipo)
+        : '';
+      const acao = typeof (ev as Record<string, unknown>).acao === 'string'
+        ? String((ev as Record<string, unknown>).acao)
+        : '';
+      if (tipo === 'chegada_cliente' || /chegou no cliente/i.test(acao)) {
+        const emRaw = (ev as Record<string, unknown>).em;
+        const em = typeof emRaw === 'string' && emRaw.trim() ? emRaw : null;
+        const enviadoRaw = (ev as Record<string, unknown>).whatsapp_enviado;
+        const erroRaw = (ev as Record<string, unknown>).whatsapp_erro;
+        return {
+          chegou_em: em || (typeof chegouEmDireto === 'string' && chegouEmDireto.trim() ? chegouEmDireto : null),
+          whatsappEnviado: typeof enviadoRaw === 'boolean' ? enviadoRaw : null,
+          whatsappErro: typeof erroRaw === 'string' && erroRaw.trim() ? erroRaw : null,
+        };
+      }
+    }
+  }
+
+  return {
+    chegou_em: typeof chegouEmDireto === 'string' && chegouEmDireto.trim() ? chegouEmDireto : null,
+    whatsappEnviado: null,
+    whatsappErro: null,
+  };
 }
 
 export function validarImeiBasico(raw: unknown): string | null {

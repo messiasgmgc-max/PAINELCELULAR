@@ -191,52 +191,173 @@ const LIVE_TOOLS = [
   },
 ];
 
+function classificarErroSessaoGemini(err: unknown): {
+  status: number;
+  code: string;
+  error: string;
+} {
+  const e = err as {
+    status?: number;
+    statusCode?: number;
+    httpStatus?: number;
+    code?: string;
+    name?: string;
+    message?: string;
+  };
+  const rawMessage = String(e?.message || '');
+  const upper = rawMessage.toUpperCase();
+  const httpStatus = Number(e?.status ?? e?.statusCode ?? e?.httpStatus ?? 0);
+
+  if (
+    httpStatus === 429 ||
+    upper.includes('RESOURCE_EXHAUSTED') ||
+    upper.includes('QUOTA') ||
+    upper.includes('RATE_LIMIT') ||
+    upper.includes('TOO_MANY_REQUESTS')
+  ) {
+    return {
+      status: 429,
+      code: 'GEMINI_QUOTA',
+      error:
+        'Limite temporário de chamadas de voz da IA atingido (sessões simultâneas ou cota). Aguarde alguns segundos e tente novamente.',
+    };
+  }
+
+  if (
+    httpStatus === 401 ||
+    httpStatus === 403 ||
+    upper.includes('API_KEY_INVALID') ||
+    upper.includes('PERMISSION_DENIED') ||
+    upper.includes('UNAUTHENTICATED')
+  ) {
+    return {
+      status: 502,
+      code: 'GEMINI_AUTH',
+      error: 'Chave da API Gemini inválida ou sem permissão para sessões de voz (Live API).',
+    };
+  }
+
+  if (httpStatus === 400 || upper.includes('INVALID_ARGUMENT')) {
+    return {
+      status: 502,
+      code: 'GEMINI_BAD_CONFIG',
+      error: 'Configuração da sessão de voz rejeitada pela API Gemini.',
+    };
+  }
+
+  if (httpStatus === 404 || upper.includes('NOT_FOUND')) {
+    return {
+      status: 502,
+      code: 'GEMINI_MODEL_UNAVAILABLE',
+      error: 'Modelo de voz gemini-live-1 indisponível no endpoint v1beta.',
+    };
+  }
+
+  if (
+    e?.name === 'AbortError' ||
+    upper.includes('TIMEOUT') ||
+    upper.includes('TIMED OUT') ||
+    upper.includes('ETIMEDOUT')
+  ) {
+    return {
+      status: 504,
+      code: 'GEMINI_TIMEOUT',
+      error: 'Tempo esgotado ao criar a sessão de voz com o servidor Gemini. Tente novamente.',
+    };
+  }
+
+  return {
+    status: 502,
+    code: 'GEMINI_SESSION_ERROR',
+    error: rawMessage
+      ? `Erro ao iniciar sessão de voz com a IA: ${rawMessage.slice(0, 180)}`
+      : 'Erro ao iniciar sessão com a IA PhoneCenter.',
+  };
+}
+
 export async function POST(request: Request) {
   const acesso = await exigirAcesso(request);
   if (!acesso.ok) return acesso.resposta;
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     return NextResponse.json(
-      { error: 'GEMINI_API_KEY não configurada no servidor.' },
+      { code: 'MISSING_API_KEY', error: 'GEMINI_API_KEY não configurada no servidor.' },
       { status: 500 },
     );
   }
 
+  const serverAi = new GoogleGenAI({
+    apiKey,
+    apiVersion: 'v1beta',
+  });
+
+  let createdInteractionId: string | null = null;
+
   try {
-    const serverAi = new GoogleGenAI({
-      apiKey,
-      apiVersion: 'v1beta',
-    });
-
-    const interaction = await (serverAi as any).interactions.create({
-      model: 'gemini-live-1',
-      store: false,
-      system_instruction: SYSTEM_INSTRUCTION,
-      tools: LIVE_TOOLS,
-      generation_config: {
-        thinking_level: 'minimal',
-        speech_config: [{ voice: 'Fola', language: 'pt-BR' }],
+    const interaction = await serverAi.interactions.create(
+      {
+        model: 'gemini-live-1',
+        store: false,
+        system_instruction: SYSTEM_INSTRUCTION,
+        tools: LIVE_TOOLS,
+        generation_config: {
+          thinking_level: 'minimal',
+          speech_config: [{ voice: 'Fola', language: 'pt-BR' }],
+        },
+        api_version: 'v1beta',
       },
-      api_version: 'v1beta',
-    });
+      { timeout_ms: 15_000 },
+    );
 
-    const { auth_token } = await (serverAi as any).interactions.authTokens.create(
+    if (!interaction?.id) {
+      return NextResponse.json(
+        {
+          code: 'GEMINI_EMPTY_INTERACTION',
+          error: 'A API Gemini não retornou um identificador de sessão de voz.',
+        },
+        { status: 502 },
+      );
+    }
+
+    createdInteractionId = interaction.id;
+
+    const tokenResponse = await serverAi.interactions.authTokens.create(
       interaction.id,
       { api_version: 'v1beta' },
+      { timeout_ms: 15_000 },
     );
+
+    const authToken = tokenResponse?.auth_token;
+    if (!authToken || !authToken.startsWith('auth_tokens/')) {
+      throw new Error('Token efêmero inválido retornado pela API Gemini.');
+    }
 
     return NextResponse.json({
       interactionId: interaction.id,
-      authToken: auth_token,
+      authToken,
+      expiresAt: tokenResponse.expires_at ?? null,
     });
-  } catch (err: any) {
-    console.error('[AI Live Session] Erro ao criar sessão:', err);
+  } catch (err: unknown) {
+    if (createdInteractionId) {
+      await serverAi.interactions
+        .delete(createdInteractionId, { api_version: 'v1beta' })
+        .catch(() => undefined);
+    }
+
+    const mapped = classificarErroSessaoGemini(err);
+    console.error('[AI Live Session] Erro ao criar sessão:', {
+      code: mapped.code,
+      status: mapped.status,
+      message: err instanceof Error ? err.message : String(err),
+    });
+
     return NextResponse.json(
       {
-        error: err?.message || 'Erro ao iniciar sessão com a IA PhoneCenter.',
+        code: mapped.code,
+        error: mapped.error,
       },
-      { status: 500 },
+      { status: mapped.status },
     );
   }
 }

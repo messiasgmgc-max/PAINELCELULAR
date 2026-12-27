@@ -73,55 +73,57 @@ export function RankingVendedoresCard({
   const ranking = useMemo(() => calcularRankingVendedores(vendas, metaMensal).slice(0, limite), [vendas, metaMensal, limite]);
 
   return (
-    <GlassCard className="rounded-2xl p-4 sm:p-5 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Trophy className="w-4 h-4 text-amber-400" />
-          <h3 className="font-bold text-sm sm:text-base text-foreground">{titulo}</h3>
+    <GlassCard className="rounded-2xl p-0">
+      <div className="space-y-3 min-w-0 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
+            <h3 className="font-bold text-sm sm:text-base text-foreground truncate">{titulo}</h3>
+          </div>
+          <span className="text-[11px] text-muted-foreground inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+            <TrendingUp className="w-3.5 h-3.5" /> Meta {formatarReais(metaMensal)}
+          </span>
         </div>
-        <span className="text-[11px] text-muted-foreground inline-flex items-center gap-1">
-          <TrendingUp className="w-3.5 h-3.5" /> Meta {formatarReais(metaMensal)}
-        </span>
-      </div>
 
-      {ranking.length === 0 ? (
-        <p className="text-xs text-muted-foreground">Sem vendas registradas no período.</p>
-      ) : (
-        <ul className="space-y-2.5">
-          {ranking.map((item, idx) => (
-            <li key={item.vendedor} className="space-y-1">
-              <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
-                <span className="min-w-0 flex items-center gap-2 truncate">
-                  <span className={cn('font-black w-5 text-center tabular-nums', MEDALHAS[idx] || 'text-muted-foreground')}>
-                    {idx + 1}º
-                  </span>
-                  <span className="font-semibold text-foreground truncate">{item.vendedor}</span>
-                  <span className="text-[11px] text-muted-foreground whitespace-nowrap">
-                    {item.vendas} un · TM {formatarReais(item.ticketMedio)}
-                  </span>
-                </span>
-                <span className="font-bold tabular-nums text-foreground whitespace-nowrap">
-                  {formatarReais(item.faturamento)}
-                  {mostrarLucro && (
-                    <span className="ml-1.5 text-[11px] font-medium text-emerald-500">
-                      (+{formatarReais(item.lucro)})
+        {ranking.length === 0 ? (
+          <p className="text-xs text-muted-foreground">Sem vendas registradas no período.</p>
+        ) : (
+          <ul className="space-y-2.5">
+            {ranking.map((item, idx) => (
+              <li key={item.vendedor} className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs sm:text-sm">
+                  <span className="min-w-0 flex items-center gap-2">
+                    <span className={cn('font-black w-5 text-center tabular-nums shrink-0', MEDALHAS[idx] || 'text-muted-foreground')}>
+                      {idx + 1}º
                     </span>
-                  )}
-                </span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-muted/60 overflow-hidden">
-                <div
-                  className={cn(
-                    'h-full rounded-full transition-all',
-                    idx === 0 ? 'bg-amber-400' : idx === 1 ? 'bg-cyan-400' : 'bg-emerald-500'
-                  )}
-                  style={{ width: `${item.progressoMeta}%` }}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+                    <span className="font-semibold text-foreground truncate">{item.vendedor}</span>
+                    <span className="text-[11px] text-muted-foreground whitespace-nowrap shrink-0">
+                      {item.vendas} un · TM {formatarReais(item.ticketMedio)}
+                    </span>
+                  </span>
+                  <span className="font-bold tabular-nums text-foreground whitespace-nowrap shrink-0">
+                    {formatarReais(item.faturamento)}
+                    {mostrarLucro && (
+                      <span className="ml-1.5 text-[11px] font-medium text-emerald-500">
+                        (+{formatarReais(item.lucro)})
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-muted/60 overflow-hidden">
+                  <div
+                    className={cn(
+                      'h-full rounded-full transition-all',
+                      idx === 0 ? 'bg-amber-400' : idx === 1 ? 'bg-cyan-400' : 'bg-emerald-500'
+                    )}
+                    style={{ width: `${item.progressoMeta}%` }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </GlassCard>
   );
 }

@@ -4,23 +4,38 @@ import React, { use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
+  AlertTriangle,
   ArrowLeft,
+  BellRing,
   Bike,
   Camera,
   CheckCircle2,
   Clock,
   Copy,
+  Link2,
   Loader2,
   MapPin,
   MessageCircle,
   Navigation,
+  PackageCheck,
+  Pencil,
   RefreshCw,
   Repeat,
   Save,
+  Send,
   Smartphone,
   Store,
+  X,
 } from 'lucide-react';
 import { reduzirImagemParaEnvio } from '@/lib/imagens/reduzirImagem';
+import { AutocompleteEndereco } from '@/components/endereco/AutocompleteEndereco';
+import type { SugestaoEndereco } from '@/lib/endereco/sugestoes';
+import {
+  extrairConfirmacaoDeEventos,
+  mensagemPedirConfirmacaoCliente,
+  urlConfirmacaoEntrega,
+  type ResumoConfirmacaoCliente,
+} from '@/lib/motoboy/confirmacao';
 
 const ROTULO_STATUS: Record<string, { label: string; cls: string }> = {
   aguardando_retirada: { label: 'Aguardando retirada', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
@@ -57,6 +72,20 @@ function waUrl(tel: string, msg: string): string {
   if (dig.length < 10) return '#';
   const norm = dig.length <= 11 ? `55${dig}` : dig;
   return `https://wa.me/${norm}?text=${encodeURIComponent(msg)}`;
+}
+
+function mensagemChegadaManual(entrega: any, confirmacaoLink?: string): string {
+  const primeiroNome = String(entrega?.cliente_nome || '').trim().split(/\s+/)[0] || 'Cliente';
+  const motoboy = String(entrega?.motoboy_nome || '').trim();
+  const motoboyTexto = motoboy ? `O motoboy ${motoboy}` : 'Nosso motoboy';
+  const aparelho = String(entrega?.aparelho_descricao || '').trim();
+  const numeroVenda = String(entrega?.venda_id || '').slice(-4);
+  const pedido = [numeroVenda ? `pedido #${numeroVenda}` : 'sua entrega', aparelho ? `(${aparelho})` : '']
+    .filter(Boolean)
+    .join(' ');
+  const base = `Olá ${primeiroNome}! ${motoboyTexto} acabou de chegar no endereço com ${pedido}. Por favor, venha receber sua entrega assim que puder!`;
+  if (!confirmacaoLink) return base;
+  return `${base}\n\nQuando estiver com o aparelho em mãos, confirme o recebimento por aqui:\n${confirmacaoLink}`;
 }
 
 async function comprimirFoto(file: File): Promise<File> {
@@ -104,6 +133,7 @@ export default function EntregaMotoboyPage({
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [enviandoChegada, setEnviandoChegada] = useState(false);
 
   const [imeiRetirada, setImeiRetirada] = useState('');
   const [upModelo, setUpModelo] = useState('');
@@ -112,6 +142,16 @@ export default function EntregaMotoboyPage({
   const [upImei, setUpImei] = useState('');
   const [upBateria, setUpBateria] = useState('');
   const [upEstado, setUpEstado] = useState('');
+
+  const [appOrigin, setAppOrigin] = useState('');
+  const [editandoEndereco, setEditandoEndereco] = useState(false);
+  const [novoEndereco, setNovoEndereco] = useState('');
+  const [novaReferencia, setNovaReferencia] = useState('');
+  const [novoEndCoords, setNovoEndCoords] = useState<{ lat: number; lng: number } | null>(null);
+
+  useEffect(() => {
+    setAppOrigin(window.location.origin);
+  }, []);
 
   const mesclarFotos = (antigas: FotoEntrega[] = [], novas: FotoEntrega[] = []): FotoEntrega[] => {
     const mapaUrl = new Map<string, string>();
@@ -127,6 +167,9 @@ export default function EntregaMotoboyPage({
       if (!res.ok || !json?.ok) throw new Error(json?.error || 'Entrega não encontrada.');
       setEntrega(json.entrega);
       setImeiRetirada(json.entrega.imei_venda_confirmado || '');
+      setNovoEndereco(json.entrega.endereco_entrega || '');
+      setNovaReferencia(json.entrega.referencia_entrega || '');
+      setNovoEndCoords(null);
       if (json.entrega.upgrade_dados) {
         const u = json.entrega.upgrade_dados;
         setUpModelo(u.modelo || '');
@@ -166,9 +209,89 @@ export default function EntregaMotoboyPage({
       if (json?.avisoCliente?.enviado) {
         toast.success('Cliente avisado no WhatsApp que você está em rota de entrega!');
       }
+      return true;
     } catch (e: any) {
       toast.error(e?.message || 'Falha na ação.');
+      return false;
     } finally {
+      setOcupado(false);
+    }
+  };
+
+  const copiarLinkConfirmacao = async (url: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      toast.success('Link de confirmação copiado!');
+    } catch {
+      toast.error('Não foi possível copiar o link.');
+    }
+  };
+
+  const salvarEnderecoEditado = async () => {
+    if (novoEndereco.trim().length < 5) {
+      toast.error('Informe o endereço completo.');
+      return;
+    }
+    const ok = await executar(
+      {
+        acao: 'atualizar_endereco',
+        endereco: novoEndereco.trim(),
+        referencia: novaReferencia.trim(),
+        lat: novoEndCoords?.lat ?? null,
+        lng: novoEndCoords?.lng ?? null,
+      },
+      'Endereço de entrega atualizado!',
+    );
+    if (ok) {
+      setEditandoEndereco(false);
+      setNovoEndCoords(null);
+    }
+  };
+
+  const avisarChegada = async () => {
+    setEnviandoChegada(true);
+    setOcupado(true);
+    try {
+      const res = await fetch(`/api/motoboy/entrega/${encodeURIComponent(token)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'avisar_chegada' }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.ok) throw new Error(json?.error || 'Erro ao avisar chegada.');
+
+      setEntrega((prev: any) => ({
+        ...prev,
+        ...(json.entrega || {}),
+        chegou_em: json.chegou_em || json.entrega?.chegou_em || prev?.chegou_em || null,
+        chegada_whatsapp_enviado: Boolean(json.whatsappEnviado),
+        chegada_whatsapp_erro: json.whatsappErro || null,
+        fotos: mesclarFotos(prev?.fotos, json.entrega?.fotos || prev?.fotos),
+      }));
+
+      const hora = fmtHora(json.chegou_em);
+      if (json.whatsappEnviado) {
+        toast.success(`Aviso de chegada enviado às ${hora || 'agora'} no WhatsApp do cliente!`);
+      } else {
+        toast.warning(
+          `Chegada registrada às ${hora || 'agora'}, mas o WhatsApp automático falhou. Use o botão manual abaixo.`,
+        );
+      }
+    } catch (e: any) {
+      toast.error(e?.message || 'Falha ao avisar chegada.');
+    } finally {
+      setEnviandoChegada(false);
       setOcupado(false);
     }
   };
@@ -237,9 +360,51 @@ export default function EntregaMotoboyPage({
   const fotosRetirada = fotos.filter((f) => f.tipo === 'retirada');
   const fotosUpgrade = fotos.filter((f) => f.tipo === 'upgrade');
   const fotosComprovante = fotos.filter((f) => f.tipo === 'comprovante');
-  const eventos: Array<{ acao: string; autor: string; em: string }> = Array.isArray(entrega.eventos) ? entrega.eventos : [];
+  const eventos: Array<{
+    acao: string;
+    autor: string;
+    em: string;
+    tipo?: string;
+    whatsapp_enviado?: boolean;
+    whatsapp_erro?: string | null;
+  }> = Array.isArray(entrega.eventos) ? entrega.eventos : [];
   const numeroVenda = String(entrega.venda_id || '').slice(-4);
   const emRota = entrega.status === 'em_rota';
+  const entregaAtiva = entrega.status !== 'entregue' && entrega.status !== 'cancelada';
+  const ultimoEventoChegada = [...eventos]
+    .reverse()
+    .find((ev) => ev?.tipo === 'chegada_cliente' || /chegou no cliente/i.test(String(ev?.acao || '')));
+  const chegouEm: string | null = entrega.chegou_em || ultimoEventoChegada?.em || null;
+  const chegadaWhatsappEnviado: boolean | null =
+    typeof entrega.chegada_whatsapp_enviado === 'boolean'
+      ? entrega.chegada_whatsapp_enviado
+      : typeof ultimoEventoChegada?.whatsapp_enviado === 'boolean'
+        ? ultimoEventoChegada.whatsapp_enviado
+        : null;
+  const chegadaWhatsappErro: string | null =
+    entrega.chegada_whatsapp_erro || ultimoEventoChegada?.whatsapp_erro || null;
+  const confirmacao: ResumoConfirmacaoCliente =
+    eventos.length > 0
+      ? extrairConfirmacaoDeEventos(eventos)
+      : entrega.confirmacao || extrairConfirmacaoDeEventos(eventos);
+  const linkConfirmacao = urlConfirmacaoEntrega(entrega.token || token, appOrigin || undefined);
+  const urlWhatsAppChegada = entrega.cliente_telefone
+    ? waUrl(entrega.cliente_telefone, mensagemChegadaManual(entrega, appOrigin ? linkConfirmacao : undefined))
+    : '#';
+  const urlWhatsAppPedirConfirmacao = entrega.cliente_telefone
+    ? waUrl(
+        entrega.cliente_telefone,
+        mensagemPedirConfirmacaoCliente({
+          clienteNome: entrega.cliente_nome,
+          lojaNome: entrega.loja_nome,
+          numeroVenda,
+          aparelhoDescricao: entrega.aparelho_descricao,
+          motoboyNome: entrega.motoboy_nome,
+          token: entrega.token || token,
+          baseUrl: appOrigin || undefined,
+        }),
+      )
+    : '#';
 
   return (
     <div
@@ -452,15 +617,122 @@ export default function EntregaMotoboyPage({
 
         {/* DESTINO: CLIENTE */}
         <div className="rounded-3xl bg-slate-900/70 border border-white/10 p-4 space-y-2.5">
-          <p className="text-[10px] font-extrabold uppercase text-blue-300 flex items-center gap-1">
-            <Navigation className="w-3.5 h-3.5" />
-            {entrega.origem_aparelho === 'fornecedor' ? 'Parada 2 · Entregar ao cliente' : 'Destino · Cliente'}
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-extrabold uppercase text-blue-300 flex items-center gap-1">
+              <Navigation className="w-3.5 h-3.5" />
+              {entrega.origem_aparelho === 'fornecedor' ? 'Parada 2 · Entregar ao cliente' : 'Destino · Cliente'}
+            </p>
+            {entregaAtiva && !editandoEndereco && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNovoEndereco(entrega.endereco_entrega || '');
+                  setNovaReferencia(entrega.referencia_entrega || '');
+                  setNovoEndCoords(null);
+                  setEditandoEndereco(true);
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-white/10 text-[10px] font-bold text-slate-300 hover:text-white cursor-pointer"
+              >
+                <Pencil className="w-3 h-3" /> Ajustar endereço
+              </button>
+            )}
+          </div>
+
           <p className="text-base font-bold text-white">{entrega.cliente_nome || 'Cliente'}</p>
-          <p className="text-xs text-slate-300">{entrega.endereco_entrega}</p>
-          {entrega.referencia_entrega && (
-            <p className="text-[11px] text-slate-400">Ref.: {entrega.referencia_entrega}</p>
+
+          {/* Badges de confirmação do cliente (endereço/GPS e recebimento) */}
+          {(confirmacao.endereco_confirmado || confirmacao.entrega_confirmada) && (
+            <div className="flex flex-wrap gap-1.5">
+              {confirmacao.endereco_confirmado && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                  Endereço confirmado
+                  {confirmacao.endereco?.lat !== null && confirmacao.endereco?.lng !== null ? ' (GPS)' : ''}
+                  {confirmacao.endereco_confirmado_em ? ` · ${fmtHora(confirmacao.endereco_confirmado_em)}` : ''}
+                </span>
+              )}
+              {confirmacao.entrega_confirmada && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-full bg-teal-500/15 text-teal-200 border border-teal-400/35">
+                  <PackageCheck className="w-3 h-3 shrink-0" />
+                  Recebido por {confirmacao.entrega?.recebido_por || 'cliente'}
+                  {confirmacao.entrega_confirmada_cliente_em
+                    ? ` · ${fmtHora(confirmacao.entrega_confirmada_cliente_em)}`
+                    : ''}
+                </span>
+              )}
+            </div>
           )}
+
+          {editandoEndereco ? (
+            <div className="rounded-2xl bg-slate-950/70 border border-cyan-500/30 p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-cyan-300">Corrigir endereço de entrega</span>
+                <button
+                  type="button"
+                  onClick={() => setEditandoEndereco(false)}
+                  aria-label="Cancelar edição de endereço"
+                  className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <AutocompleteEndereco
+                value={novoEndereco}
+                onChange={(val) => {
+                  setNovoEndereco(val);
+                  setNovoEndCoords(null);
+                }}
+                onSelect={(s: SugestaoEndereco) => {
+                  if (
+                    typeof s.lat === 'number' &&
+                    typeof s.lng === 'number' &&
+                    Number.isFinite(s.lat) &&
+                    Number.isFinite(s.lng)
+                  ) {
+                    setNovoEndCoords({ lat: s.lat, lng: s.lng });
+                  }
+                }}
+                disabled={ocupado}
+                placeholder="Digite rua, número, bairro ou CEP"
+                ariaLabel="Novo endereço de entrega"
+                className="h-10 rounded-xl bg-slate-900/90 border-white/15 text-xs text-white"
+              />
+              <input
+                type="text"
+                value={novaReferencia}
+                onChange={(e) => setNovaReferencia(e.target.value)}
+                disabled={ocupado}
+                placeholder="Ponto de referência (opcional)"
+                className="w-full h-10 px-3 rounded-xl bg-slate-900/90 border border-white/15 text-xs text-white placeholder:text-slate-500"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={ocupado}
+                  onClick={() => setEditandoEndereco(false)}
+                  className="h-9 rounded-xl bg-slate-800/80 border border-white/10 text-xs font-bold text-slate-300 hover:text-white cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={ocupado}
+                  onClick={() => void salvarEnderecoEditado()}
+                  className="h-9 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-xs font-extrabold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" /> Salvar endereço
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p className="text-xs text-slate-300">{entrega.endereco_entrega}</p>
+              {entrega.referencia_entrega && (
+                <p className="text-[11px] text-slate-400">Ref.: {entrega.referencia_entrega}</p>
+              )}
+            </>
+          )}
+
           <div className="grid grid-cols-2 gap-2 pt-1">
             <a
               href={entrega.maps_url || mapsUrl(entrega.endereco_entrega)}
@@ -481,6 +753,38 @@ export default function EntregaMotoboyPage({
               </a>
             )}
           </div>
+
+          {/* Ação prática: Pedir confirmação de endereço/recebimento ao cliente */}
+          {entrega.status !== 'cancelada' && (
+            <div className="pt-2 border-t border-white/10 space-y-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                Confirmação do cliente (endereço / entrega)
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {urlWhatsAppPedirConfirmacao !== '#' ? (
+                  <a
+                    href={urlWhatsAppPedirConfirmacao}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-9 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 px-2 text-center"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 shrink-0" /> Pedir confirmação
+                  </a>
+                ) : (
+                  <span className="h-9 rounded-xl bg-slate-800/60 border border-white/5 text-slate-500 text-[11px] font-semibold inline-flex items-center justify-center px-2">
+                    Sem WhatsApp
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void copiarLinkConfirmacao(linkConfirmacao)}
+                  className="h-9 rounded-xl bg-slate-950/70 hover:bg-slate-950 border border-white/15 text-slate-200 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 px-2 cursor-pointer"
+                >
+                  <Link2 className="w-3.5 h-3.5 shrink-0" /> Copiar link
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* UPGRADE / TROCA */}
@@ -533,7 +837,7 @@ export default function EntregaMotoboyPage({
         )}
 
         {/* BOTÕES DE PROGRESSO */}
-        {entrega.status !== 'entregue' && entrega.status !== 'cancelada' && (
+        {entregaAtiva && (
           <div className="space-y-2.5">
             {!emRota && (
               <button
@@ -544,6 +848,98 @@ export default function EntregaMotoboyPage({
               >
                 <Navigation className="w-4 h-4" /> Iniciar rota de entrega (+ avisar cliente)
               </button>
+            )}
+
+            {/* AVISAR CHEGADA NO CLIENTE */}
+            {!chegouEm ? (
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={() => void avisarChegada()}
+                className="w-full min-h-12 px-4 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-50 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/30 inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {enviandoChegada ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" /> Avisando cliente...
+                  </>
+                ) : (
+                  <>
+                    <BellRing className="w-4 h-4" /> Cheguei no cliente (avisar WhatsApp)
+                  </>
+                )}
+              </button>
+            ) : (
+              <div
+                className={`rounded-2xl border p-3.5 space-y-2.5 ${
+                  chegadaWhatsappEnviado === false
+                    ? 'bg-amber-500/15 border-amber-400/45'
+                    : 'bg-emerald-500/15 border-emerald-400/40'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2 min-w-0">
+                    {chegadaWhatsappEnviado === false ? (
+                      <AlertTriangle className="w-4 h-4 text-amber-300 mt-0.5 shrink-0" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-300 mt-0.5 shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-white">
+                        Aviso de chegada enviado às {fmtHora(chegouEm) || 'agora'}
+                      </p>
+                      <p
+                        className={`text-[11px] mt-0.5 ${
+                          chegadaWhatsappEnviado === false ? 'text-amber-200' : 'text-emerald-200/90'
+                        }`}
+                      >
+                        {chegadaWhatsappEnviado === false
+                          ? `WhatsApp automático não enviado${chegadaWhatsappErro ? `: ${chegadaWhatsappErro}` : '.'}`
+                          : 'Cliente avisado automaticamente no WhatsApp.'}
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                      chegadaWhatsappEnviado === false
+                        ? 'bg-amber-500/20 text-amber-200 border-amber-400/40'
+                        : 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
+                    }`}
+                  >
+                    {chegadaWhatsappEnviado === false ? 'Falha no WhatsApp' : 'WhatsApp OK'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={ocupado}
+                    onClick={() => void avisarChegada()}
+                    className="h-9 rounded-xl bg-slate-950/60 hover:bg-slate-950/80 border border-white/15 disabled:opacity-50 text-[11px] font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {enviandoChegada ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5" />
+                    )}
+                    {chegadaWhatsappEnviado === false ? 'Tentar reenviar' : 'Reenviar aviso'}
+                  </button>
+                  {entrega.cliente_telefone && urlWhatsAppChegada !== '#' && (
+                    <a
+                      href={urlWhatsAppChegada}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`h-9 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5 ${
+                        chegadaWhatsappEnviado === false
+                          ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                          : 'bg-emerald-600/25 hover:bg-emerald-600/35 border border-emerald-400/40 text-emerald-200'
+                      }`}
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      {chegadaWhatsappEnviado === false ? 'WhatsApp manual' : 'Abrir WhatsApp'}
+                    </a>
+                  )}
+                </div>
+              </div>
             )}
             <label className="flex items-center justify-center gap-1.5 h-10 rounded-xl bg-slate-900/70 border border-dashed border-emerald-400/40 text-xs font-bold text-emerald-300 cursor-pointer">
               <Camera className="w-4 h-4" />
@@ -584,7 +980,10 @@ export default function EntregaMotoboyPage({
               <div key={i} className="text-[11px] flex items-start gap-2 text-slate-300">
                 <Clock className="w-3 h-3 text-cyan-400 mt-0.5 shrink-0" />
                 <span>
-                  <strong className="text-white">{ev.acao}</strong> <span className="text-slate-500">({ev.autor})</span>
+                  <strong className="text-white">{ev.acao}</strong>{' '}
+                  <span className="text-slate-500">
+                    ({ev.autor}{ev.em ? ` · ${fmtHora(ev.em)}` : ''})
+                  </span>
                 </span>
               </div>
             ))}

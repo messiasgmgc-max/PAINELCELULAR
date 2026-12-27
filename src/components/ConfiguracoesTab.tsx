@@ -13,6 +13,14 @@ import {
   salvarConfigPosVenda,
   type ConfigPosVenda,
 } from '@/lib/whatsapp/posVenda';
+import {
+  CONFIG_FOLLOWUP_NOTINHAS_PADRAO,
+  MENSAGEM_FOLLOWUP_NOTINHA_PADRAO,
+  VARIAVEIS_FOLLOWUP_NOTINHA,
+  lerConfigFollowupNotinhas,
+  salvarConfigFollowupNotinhas,
+  type ConfigFollowupNotinhas,
+} from '@/lib/whatsapp/followupNotinhas';
 import { lerModoPdvMinhaArea, salvarModoPdvMinhaArea, type ModoPdvMinhaArea } from '@/lib/vendas/configPdv';
 import { buscarTodasPaginas } from '@/lib/supabase/paginar';
 import { GlassCard } from '@/components/GlassCard';
@@ -40,7 +48,7 @@ const WhatsappLojaSection = dynamic(() => import('./configuracoes/WhatsappLojaSe
 
 const SECOES_CONFIG = [
   { id: 'empresa', nome: 'Minha loja', descricao: 'Identidade, dados da empresa, Pix e garantia.', busca: 'logo assinatura cnpj cpf telefone endereco notinha termo a4', Icon: Store },
-  { id: 'vendas', nome: 'Vendas e pós-venda', descricao: 'Modo do PDV Rápido, recibos e link de avaliação de troca.', busca: 'minha area ativação notinha pdf upgrade trade in troca', Icon: ShoppingCart },
+  { id: 'vendas', nome: 'Vendas e pós-venda', descricao: 'Modo do PDV Rápido, recibos, follow-up de notinhas e avaliação de troca.', busca: 'minha area ativação notinha pdf upgrade trade in troca followup follow-up n8n garantia diario semanal pendente', Icon: ShoppingCart },
   { id: 'whatsapp', nome: 'WhatsApp e bot', descricao: 'Conexão, grupos, atendimento e vendedor padrão das vendas do bot.', busca: 'evolution qr n8n mcp estoque atacado entradas historico conversa humano automacao', Icon: MessageSquare },
   { id: 'equipe', nome: 'Equipe e entregas', descricao: 'Colaboradores, acesso ao bot e cadastro de motoboys.', busca: 'responsavel socio whatsapp owner permissao gerente coleta', Icon: User },
   { id: 'notificacoes', nome: 'Notificações', descricao: 'Canais e eventos que geram avisos.', busca: 'email push lembrete financeiro estoque garantias agendamento', Icon: Bell },
@@ -148,6 +156,27 @@ export function ConfiguracoesTab() {
   const [posVendaConfig, setPosVendaConfig] = useState<ConfigPosVenda>(CONFIG_POS_VENDA_PADRAO);
   const [salvandoPosVenda, setSalvandoPosVenda] = useState(false);
 
+  // Follow-up automático de notinhas pendentes com integração n8n (lojas.configuracoes.followup_notinhas).
+  const [followupNotinhasConfig, setFollowupNotinhasConfig] = useState<ConfigFollowupNotinhas>(CONFIG_FOLLOWUP_NOTINHAS_PADRAO);
+  const [salvandoFollowupNotinhas, setSalvandoFollowupNotinhas] = useState(false);
+  const [testandoFollowupNotinhas, setTestandoFollowupNotinhas] = useState(false);
+  const [disparandoFollowupNotinhas, setDisparandoFollowupNotinhas] = useState(false);
+  const [previewFollowupNotinhas, setPreviewFollowupNotinhas] = useState<{
+    processadas: number;
+    ignoradas: number;
+    itens: Array<{
+      vendaId: string;
+      pedido: string;
+      clienteNome: string;
+      telefone: string;
+      aparelho: string;
+      linkRecibo: string;
+      tentativasEnviadas: number;
+      maxTentativas: number;
+      canalEnvio: 'n8n' | 'whatsapp';
+    }>;
+  } | null>(null);
+
   useEffect(() => {
     if (!usuario?.lojaId) return;
     const dataLoja = usuario.lojaId;
@@ -170,6 +199,7 @@ export function ConfiguracoesTab() {
         setVendedorBot(lerVendedorPadraoBot(data.configuracoes));
         setModoPdvMinhaArea(lerModoPdvMinhaArea(data.configuracoes));
         setPosVendaConfig(lerConfigPosVenda(data.configuracoes));
+        setFollowupNotinhasConfig(lerConfigFollowupNotinhas(data.configuracoes));
 
         const notifSalvas = configObj.notificacoes || {};
         if (typeof notifSalvas.email === 'boolean') setNotificacoesEmail(notifSalvas.email);
@@ -264,6 +294,110 @@ export function ConfiguracoesTab() {
       toast.error('Não foi possível salvar o pós-venda.', { description: err?.message });
     } finally {
       setSalvandoPosVenda(false);
+    }
+  };
+
+  const salvarFollowupNotinhas = async () => {
+    if (!usuario?.lojaId) return;
+    setSalvandoFollowupNotinhas(true);
+    try {
+      const { data, error } = await supabase.from('lojas').select('configuracoes').eq('id', usuario.lojaId).maybeSingle();
+      if (error) throw error;
+      const configuracoes = salvarConfigFollowupNotinhas(data?.configuracoes, followupNotinhasConfig);
+      const { error: erroUpdate } = await supabase.from('lojas').update({ configuracoes }).eq('id', usuario.lojaId);
+      if (erroUpdate) throw erroUpdate;
+      const normalizada = lerConfigFollowupNotinhas(configuracoes);
+      setFollowupNotinhasConfig(normalizada);
+      toast.success(
+        normalizada.ativo
+          ? `Follow-up automático de notinhas salvo (${normalizada.frequencia === 'semanal' ? 'a cada 1 semana' : 'a cada 1 dia'}).`
+          : 'Follow-up automático de notinhas salvo (desativado).'
+      );
+    } catch (err: any) {
+      toast.error('Não foi possível salvar o follow-up de notinhas.', { description: err?.message });
+    } finally {
+      setSalvandoFollowupNotinhas(false);
+    }
+  };
+
+  const testarFollowupNotinhas = async () => {
+    if (!usuario?.lojaId) return;
+    setTestandoFollowupNotinhas(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      const res = await fetch('/api/crm-bridge/followup-notinhas', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({
+          lojaId: usuario.lojaId,
+          dryRun: true,
+          ignorarJanela: true,
+          ignorarAtivo: true,
+          limit: 30,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Falha ao consultar notinhas pendentes.');
+      }
+      setPreviewFollowupNotinhas({
+        processadas: Number(data.processadas || 0),
+        ignoradas: Number(data.ignoradas || 0),
+        itens: Array.isArray(data.itens) ? data.itens : [],
+      });
+      if (Number(data.processadas || 0) === 0) {
+        toast.info('Nenhuma notinha pendente elegível para follow-up neste momento.');
+      } else {
+        toast.success(`${data.processadas} notinha(s) pendente(s) pronta(s) para follow-up (simulação).`);
+      }
+    } catch (err: any) {
+      toast.error('Erro ao testar follow-up de notinhas.', { description: err?.message });
+    } finally {
+      setTestandoFollowupNotinhas(false);
+    }
+  };
+
+  const dispararFollowupNotinhasAgora = async () => {
+    if (!usuario?.lojaId) return;
+    const qtd = previewFollowupNotinhas?.processadas || 0;
+    if (!window.confirm(`Enviar agora o lembrete de assinatura da notinha para ${qtd} cliente(s) pendente(s)?`)) {
+      return;
+    }
+    setDisparandoFollowupNotinhas(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      const res = await fetch('/api/crm-bridge/followup-notinhas', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({
+          lojaId: usuario.lojaId,
+          dryRun: false,
+          ignorarJanela: true,
+          ignorarAtivo: true,
+          limit: 30,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Falha ao disparar follow-up.');
+      }
+      const totalErros = Array.isArray(data.erros) ? data.erros.length : 0;
+      toast.success(
+        `Disparo concluído: ${data.enviadas || 0} enviada(s)${totalErros > 0 ? `, ${totalErros} erro(s)` : ''}.`
+      );
+      setPreviewFollowupNotinhas(null);
+    } catch (err: any) {
+      toast.error('Erro ao disparar follow-up de notinhas.', { description: err?.message });
+    } finally {
+      setDisparandoFollowupNotinhas(false);
     }
   };
 
@@ -1132,6 +1266,296 @@ export function ConfiguracoesTab() {
                 <Button type="button" size="sm" onClick={salvarPosVenda} disabled={salvandoPosVenda} className="font-bold bg-cyan-600 hover:bg-cyan-500">
                   {salvandoPosVenda ? 'Salvando…' : 'Salvar pós-venda'}
                 </Button>
+              </div>
+            </GlassCard>
+
+            {/* Follow-up Automático de Notinhas Pendentes (n8n) */}
+            <GlassCard className="border border-amber-500/30 bg-amber-950/10 rounded-xl">
+              <div className="pb-4 border-b border-white/10 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base sm:text-lg font-bold text-amber-300 flex items-center gap-2">
+                    <Bell className="w-5 h-5 text-amber-400" /> Follow-up Automático de Notinhas (n8n)
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+                    Lembra automaticamente clientes que ainda não completaram e assinaram a notinha e garantia pelo link público.
+                  </p>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={
+                    followupNotinhasConfig.ativo
+                      ? 'text-xs font-semibold text-amber-300 border-amber-500/40 bg-amber-500/15 w-fit'
+                      : 'text-xs font-semibold text-slate-400 border-white/15 bg-white/5 w-fit'
+                  }
+                >
+                  {followupNotinhasConfig.ativo
+                    ? `Ativo · ${followupNotinhasConfig.frequencia === 'semanal' ? 'Semanal' : 'Diário'}`
+                    : 'Desativado'}
+                </Badge>
+              </div>
+
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-white/10 bg-white/5">
+                  <div>
+                    <p className="text-sm font-semibold text-white">Ativar follow-up automático de notinhas pendentes</p>
+                    <p className="text-xs text-slate-400">
+                      Integrado diretamente ao workflow n8n (<span className="font-mono text-amber-200/90">/api/crm-bridge/followup-notinhas</span>)
+                    </p>
+                  </div>
+                  <Switch
+                    checked={followupNotinhasConfig.ativo}
+                    onCheckedChange={(checked) =>
+                      setFollowupNotinhasConfig((prev) => ({ ...prev, ativo: checked }))
+                    }
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-slate-300">Frequência dos lembretes</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setFollowupNotinhasConfig((prev) => ({ ...prev, frequencia: 'diario' }))}
+                      className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                        followupNotinhasConfig.frequencia === 'diario'
+                          ? 'border-amber-500 bg-amber-500/15 ring-1 ring-amber-500/40'
+                          : 'border-white/10 bg-white/5 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-sm font-bold text-white">A cada 1 dia</span>
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                            followupNotinhasConfig.frequencia === 'diario'
+                              ? 'bg-amber-500 text-slate-950'
+                              : 'bg-white/10 text-slate-400'
+                          }`}
+                        >
+                          {followupNotinhasConfig.frequencia === 'diario' ? 'Selecionado' : 'Diário'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300">
+                        Reenvia o link da notinha a cada 24h para clientes que ainda não assinaram.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setFollowupNotinhasConfig((prev) => ({ ...prev, frequencia: 'semanal' }))}
+                      className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                        followupNotinhasConfig.frequencia === 'semanal'
+                          ? 'border-amber-500 bg-amber-500/15 ring-1 ring-amber-500/40'
+                          : 'border-white/10 bg-white/5 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-sm font-bold text-white">A cada 1 semana</span>
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                            followupNotinhasConfig.frequencia === 'semanal'
+                              ? 'bg-amber-500 text-slate-950'
+                              : 'bg-white/10 text-slate-400'
+                          }`}
+                        >
+                          {followupNotinhasConfig.frequencia === 'semanal' ? 'Selecionado' : 'Semanal'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300">
+                        Reenvia o lembrete a cada 7 dias, ideal para follow-up mais suave sem incomodar.
+                      </p>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <label htmlFor="followup-notinha-inicio" className="text-xs font-semibold text-slate-300">
+                      Início da janela
+                    </label>
+                    <input
+                      id="followup-notinha-inicio"
+                      type="time"
+                      value={followupNotinhasConfig.janelaInicio}
+                      onChange={(e) =>
+                        setFollowupNotinhasConfig((prev) => ({ ...prev, janelaInicio: e.target.value }))
+                      }
+                      className="input-glass w-full h-10 px-3 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="followup-notinha-fim" className="text-xs font-semibold text-slate-300">
+                      Fim da janela
+                    </label>
+                    <input
+                      id="followup-notinha-fim"
+                      type="time"
+                      value={followupNotinhasConfig.janelaFim}
+                      onChange={(e) =>
+                        setFollowupNotinhasConfig((prev) => ({ ...prev, janelaFim: e.target.value }))
+                      }
+                      className="input-glass w-full h-10 px-3 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="followup-notinha-tentativas" className="text-xs font-semibold text-slate-300">
+                      Limite de tentativas
+                    </label>
+                    <input
+                      id="followup-notinha-tentativas"
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={followupNotinhasConfig.maxTentativas}
+                      onChange={(e) =>
+                        setFollowupNotinhasConfig((prev) => ({
+                          ...prev,
+                          maxTentativas: Math.min(30, Math.max(1, Number(e.target.value) || 1)),
+                        }))
+                      }
+                      className="input-glass w-full h-10 px-3 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="followup-notinha-webhook" className="text-xs font-semibold text-slate-300">
+                    URL do Webhook n8n (opcional)
+                  </label>
+                  <input
+                    id="followup-notinha-webhook"
+                    type="url"
+                    placeholder="https://n8n.seudominio.com/webhook/followup-notinhas"
+                    value={followupNotinhasConfig.n8nWebhookUrl}
+                    onChange={(e) =>
+                      setFollowupNotinhasConfig((prev) => ({ ...prev, n8nWebhookUrl: e.target.value }))
+                    }
+                    className="input-glass w-full h-10 px-3 text-sm"
+                  />
+                  <p className="text-[11px] text-slate-400">
+                    Se ficar em branco, o envio usa automaticamente o WhatsApp conectado da loja (via ponte Evolution/n8n) e funciona direto com o workflow agendado <span className="font-mono text-slate-300">phonecenter-followup-notinhas.json</span>.
+                  </p>
+                </div>
+
+                <details className="group rounded-xl border border-white/10 bg-white/5 p-3">
+                  <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-slate-200">
+                    <span>Personalizar mensagem do follow-up</span>
+                    <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="mt-3 space-y-2">
+                    <textarea
+                      id="followup-notinha-template"
+                      rows={5}
+                      maxLength={1500}
+                      value={followupNotinhasConfig.mensagemTemplate}
+                      onChange={(e) =>
+                        setFollowupNotinhasConfig((prev) => ({ ...prev, mensagemTemplate: e.target.value }))
+                      }
+                      className="input-glass w-full text-sm resize-y"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                      <span>Variáveis: {VARIAVEIS_FOLLOWUP_NOTINHA.join('  ')}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFollowupNotinhasConfig((prev) => ({
+                            ...prev,
+                            mensagemTemplate: MENSAGEM_FOLLOWUP_NOTINHA_PADRAO,
+                          }))
+                        }
+                        className="text-amber-300 underline hover:text-amber-200 cursor-pointer"
+                      >
+                        Restaurar padrão
+                      </button>
+                    </div>
+                  </div>
+                </details>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={salvarFollowupNotinhas}
+                    disabled={salvandoFollowupNotinhas}
+                    className="font-bold bg-amber-500 text-slate-950 hover:bg-amber-400"
+                  >
+                    {salvandoFollowupNotinhas ? 'Salvando…' : 'Salvar'}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={testarFollowupNotinhas}
+                    disabled={testandoFollowupNotinhas}
+                    className="border-amber-500/40 text-amber-200 hover:bg-amber-500/15"
+                  >
+                    {testandoFollowupNotinhas ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Consultando…
+                      </>
+                    ) : (
+                      'Testar envio / ver pendentes'
+                    )}
+                  </Button>
+                </div>
+
+                {previewFollowupNotinhas && (
+                  <div className="rounded-xl border border-amber-500/25 bg-slate-950/60 p-3.5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-amber-200">
+                        Simulação (dry-run): {previewFollowupNotinhas.processadas} pendente(s) elegível(is) ·{' '}
+                        {previewFollowupNotinhas.ignoradas} ignorada(s)
+                      </p>
+                      {previewFollowupNotinhas.processadas > 0 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={dispararFollowupNotinhasAgora}
+                          disabled={disparandoFollowupNotinhas}
+                          className="h-7 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white"
+                        >
+                          {disparandoFollowupNotinhas ? 'Enviando…' : `Disparar agora (${previewFollowupNotinhas.processadas})`}
+                        </Button>
+                      )}
+                    </div>
+
+                    {previewFollowupNotinhas.itens.length === 0 ? (
+                      <p className="text-xs text-slate-400">
+                        Nenhuma venda com notinha pendente aguardando disparo no momento.
+                      </p>
+                    ) : (
+                      <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                        {previewFollowupNotinhas.itens.slice(0, 8).map((item) => (
+                          <div
+                            key={item.vendaId}
+                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-white truncate">
+                                {item.clienteNome} · <span className="text-amber-300">#{item.pedido}</span>
+                              </p>
+                              <p className="text-[11px] text-slate-400 truncate">
+                                {item.aparelho} · +{item.telefone} · Tentativa {item.tentativasEnviadas + 1}/{item.maxTentativas} ({item.canalEnvio})
+                              </p>
+                            </div>
+                            <a
+                              href={item.linkRecibo}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300 hover:underline shrink-0"
+                            >
+                              Abrir notinha <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        ))}
+                        {previewFollowupNotinhas.itens.length > 8 && (
+                          <p className="text-[11px] text-slate-400">
+                            + {previewFollowupNotinhas.itens.length - 8} outra(s) notinha(s) na fila.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </GlassCard>
 
