@@ -45,7 +45,7 @@ import {
 import { AREA, BOTAO_PRIMARIO, BOTAO_SECUNDARIO, CAMPO, Modal, ROTULO_CAMPO } from '@/components/contador/comum';
 import { AutocompleteEndereco } from '@/components/endereco/AutocompleteEndereco';
 
-const PASSOS = ['O que vendeu', 'Cliente', 'Pagamento', 'Fotos'] as const;
+const PASSOS = ['Itens', 'Cliente', 'Pagamento', 'Fotos'] as const;
 
 const FORMAS: Array<{ id: string; rotulo: string }> = [
   { id: 'pix', rotulo: 'PIX' },
@@ -902,11 +902,11 @@ export function LancarVenda({
 
   return (
     <Modal titulo="Lançar venda" onClose={onClose}>
-      <ol className="grid grid-cols-4 gap-1.5">
+      <ol aria-label="Etapas da venda" className="grid grid-cols-4 gap-1.5">
         {PASSOS.map((nome, i) => (
-          <li key={nome} className="space-y-1">
-            <div className={cn('h-1.5 rounded-full', i <= passo ? 'bg-cyan-500' : 'bg-slate-700')} />
-            <p className={cn('text-[10px] sm:text-xs font-semibold truncate', i === passo ? 'text-white' : 'text-slate-500')}>
+          <li aria-current={passo === i ? "step" : undefined} key={nome} className="space-y-1">
+            <div className={cn('h-1.5 rounded-full', i <= passo ? 'bg-blue-500' : 'bg-slate-700')} />
+            <p className={cn('text-[11px] sm:text-xs font-medium', i === passo ? 'text-white' : 'text-slate-400')}>
               {i + 1}. {nome}
             </p>
           </li>
@@ -916,9 +916,9 @@ export function LancarVenda({
       {passo === 0 && (
         <div className="space-y-3">
           <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
-              <input className={cn(CAMPO, 'pl-9')} placeholder="Buscar no estoque: modelo, IMEI ou código" value={busca} onChange={(e) => setBusca(e.target.value)} autoFocus />
+            <div className="relative min-w-0 flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <input className={cn(CAMPO, 'pl-9')} aria-label="Buscar no estoque por modelo, IMEI ou código" placeholder="Modelo, IMEI ou código" value={busca} onChange={(e) => setBusca(e.target.value)} autoFocus />
             </div>
             <button className={cn(BOTAO_SECUNDARIO, 'px-3', comCamera && 'border-cyan-500 text-cyan-400')} aria-label="Ler o IMEI ou a etiqueta com a câmera" onClick={() => setComCamera(!comCamera)}>
               <Camera className="w-4 h-4" /> <span className="hidden sm:inline">Ler código</span>
@@ -929,10 +929,10 @@ export function LancarVenda({
             <ul className="rounded-2xl border border-slate-700 divide-y divide-slate-800 overflow-hidden">
               {achados.map((a) => (
                 <li key={a.id}>
-                  <button className="w-full text-left px-3 py-2 hover:bg-slate-800 cursor-pointer flex items-center justify-between gap-3" onClick={() => adicionar(a)}>
+                  <button className="w-full text-left px-3 py-3 hover:bg-slate-800 focus-visible:bg-slate-800 cursor-pointer flex items-center justify-between gap-3" onClick={() => adicionar(a)}>
                     <span className="min-w-0">
-                      <span className="block text-sm font-semibold truncate">{[a.modelo, a.capacidade, a.cor].filter(Boolean).join(' ')}</span>
-                      <span className="block text-[11px] text-slate-400 truncate">
+                      <span className="block text-sm font-semibold break-words">{[a.modelo, a.capacidade, a.cor].filter(Boolean).join(' ')}</span>
+                      <span className="block text-xs text-slate-400 break-words tabular-nums">
                         {ROTULO_CATEGORIA[itemDoEstoque(a, '').categoria]} · {a.imei ? `IMEI ${a.imei}` : `Cód. ${getAparelhoCodigo(a)}`}
                         {unidadesDisponiveis(a) > 1 ? ` · ${unidadesDisponiveis(a)} un.` : ''}
                       </span>
@@ -943,7 +943,7 @@ export function LancarVenda({
               ))}
             </ul>
           )}
-          {busca.trim().length >= 2 && achados.length === 0 && <p className="text-xs text-slate-400">Nada no estoque com esse nome. Adicione como item avulso.</p>}
+          {busca.trim().length >= 2 && achados.length === 0 && <p className="text-xs text-slate-400">Nenhum item encontrado. Adicione como item avulso.</p>}
 
           {avulso ? (
             <div className="rounded-2xl border border-slate-700 p-3 space-y-2">

@@ -85,8 +85,8 @@ function GerenciarLoja({
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-foreground">Gerenciar loja</h2>
-          <p className="text-sm text-muted-foreground">O financeiro da loja e a equipe, num lugar só.</p>
+          <h2 className="text-xl sm:text-2xl font-bold text-foreground">Financeiro e equipe</h2>
+          <p className="text-sm text-muted-foreground">Acompanhe o caixa, as contas e os pagamentos da equipe.</p>
         </div>
         {onMeuPainel && (
           <button className={cn(BOTAO_SECUNDARIO, 'self-start sm:self-auto')} onClick={onMeuPainel}>
@@ -95,15 +95,15 @@ function GerenciarLoja({
         )}
       </div>
 
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div className="scroll-row pb-1">
+      <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           {SECOES.map((s) => (
             <button
               key={s.id}
-              onClick={() => setSecao(s.id)}
+              aria-pressed={secao === s.id} onClick={() => setSecao(s.id)}
               className={cn(
-                'h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer',
-                secao === s.id ? 'bg-cyan-500/15 text-cyan-500 border-cyan-500/40' : 'bg-background/40 text-muted-foreground border-border hover:text-foreground'
+                'min-h-11 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors motion-reduce:transition-none cursor-pointer',
+                secao === s.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-background/40 text-muted-foreground border-border hover:text-foreground'
               )}
             >
               {s.rotulo}
@@ -114,11 +114,11 @@ function GerenciarLoja({
           ))}
         </div>
         {!SECOES_SEM_MES.includes(secao) && (
-          <div className="flex items-center gap-2 self-start lg:self-auto">
+          <div className="flex items-center gap-2 self-start max-w-full">
             <button onClick={() => setMes(mesAnterior(mes))} aria-label="Mês anterior" className={cn(BOTAO_SECUNDARIO, 'px-2.5')}>
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="min-w-[10.5rem] text-center text-sm font-bold text-foreground">{nomeDoMes(mes)}</span>
+            <span className="min-w-0 px-2 text-center text-sm font-bold text-foreground">{nomeDoMes(mes)}</span>
             <button onClick={() => setMes(mesAnterior(mes, -1))} disabled={mes >= mesAtual} aria-label="Próximo mês" className={cn(BOTAO_SECUNDARIO, 'px-2.5')}>
               <ChevronRight className="w-4 h-4" />
             </button>

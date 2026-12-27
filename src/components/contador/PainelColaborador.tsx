@@ -239,7 +239,7 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
       {/* Cabeçalho compacto + privacidade + toggle reversível */}
       <div className="flex items-center justify-between gap-2 min-w-0">
         <div className="min-w-0">
-          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white truncate">
+          <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-white truncate">
             Olá, {c.nome.split(' ')[0]}
           </h2>
           <p className="text-xs text-slate-400 truncate">
@@ -250,7 +250,7 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
           <button
             type="button"
             onClick={() => setOcultarValores((v) => !v)}
-            className="w-9 h-9 rounded-xl bg-slate-900/75 hover:bg-slate-800 border border-white/10 flex items-center justify-center text-slate-300 cursor-pointer"
+            className="size-11 rounded-xl bg-slate-900/75 hover:bg-slate-800 border border-white/10 flex items-center justify-center text-slate-300 cursor-pointer"
             title={ocultarValores ? 'Mostrar valores' : 'Ocultar valores'}
             aria-label={ocultarValores ? 'Mostrar valores' : 'Ocultar valores'}
           >
@@ -259,8 +259,8 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
           <button
             type="button"
             onClick={alternarLayout}
-            className="h-9 px-2.5 rounded-xl bg-slate-900/75 hover:bg-slate-800 border border-white/10 inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
-            title="Voltar para o visual clássico"
+            className="h-11 px-3 rounded-xl bg-slate-900/75 hover:bg-slate-800 border border-white/10 inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+            aria-label="Voltar para o visual clássico" title="Voltar para o visual clássico"
           >
             <LayoutGrid className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Clássico</span>
@@ -269,13 +269,13 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
       </div>
 
       {/* HERO COMPACTO: Faturamento + Comissão + A receber + Meta (dados reais!) */}
-      <GlassCard className="rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 w-full min-w-0">
+      <section aria-label="Resumo mensal" className="rounded-xl border border-border bg-card p-4 sm:p-5 w-full min-w-0">
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <span className="text-[10.5px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-400 truncate">
-            Você vendeu · {nomeDoMes(mes)}
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 truncate">
+            Vendas no mês
           </span>
           {d.posicao && d.totalVendedores > 1 && (
-            <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300">
+            <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300">
               <Trophy className="w-3 h-3 shrink-0" /> {d.posicao}º de {d.totalVendedores}
             </span>
           )}
@@ -285,28 +285,28 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
           <p className="text-2xl sm:text-[32px] font-black tracking-tight text-white tabular-nums leading-tight">
             {valor(d.faturamento)}
           </p>
-          <span className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[10.5px] sm:text-[11px] font-bold text-emerald-300 tabular-nums">
-            {d.quantidade} venda(s) · ticket {valor(d.ticketMedio)}
+          <span className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs font-bold text-emerald-300 tabular-nums">
+            {d.quantidade} {d.quantidade === 1 ? "venda" : "vendas"} · Ticket médio {valor(d.ticketMedio)}
           </span>
         </div>
 
         {/* Mini resumo em 3 chips compactos */}
         <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mt-3 min-w-0">
           <div className="min-w-0 rounded-xl sm:rounded-2xl bg-emerald-500/10 border border-emerald-500/20 px-2 sm:px-2.5 py-1.5 sm:py-2">
-            <p className="text-[9px] sm:text-[9.5px] font-bold uppercase text-emerald-300/80 truncate">Comissão</p>
-            <p className="text-[11px] sm:text-sm font-black text-emerald-300 tabular-nums mt-0.5 truncate">
+            <p className="text-xs font-medium text-emerald-300/80 truncate">Comissão</p>
+            <p className="text-xs sm:text-base font-semibold text-emerald-300 tabular-nums mt-0.5 break-words">
               {valor(d.comissaoPrevista)}
             </p>
           </div>
           <div className="min-w-0 rounded-xl sm:rounded-2xl bg-amber-500/10 border border-amber-500/20 px-2 sm:px-2.5 py-1.5 sm:py-2">
-            <p className="text-[9px] sm:text-[9.5px] font-bold uppercase text-amber-300/80 truncate">A receber</p>
-            <p className="text-[11px] sm:text-sm font-black text-amber-300 tabular-nums mt-0.5 truncate">
+            <p className="text-xs font-medium text-amber-300/80 truncate">A receber</p>
+            <p className="text-xs sm:text-base font-semibold text-amber-300 tabular-nums mt-0.5 break-words">
               {valor(totalAReceber)}
             </p>
           </div>
-          <div className="min-w-0 rounded-xl sm:rounded-2xl bg-violet-500/10 border border-violet-500/20 px-2 sm:px-2.5 py-1.5 sm:py-2">
-            <p className="text-[9px] sm:text-[9.5px] font-bold uppercase text-violet-300/80 truncate">Recebido</p>
-            <p className="text-[11px] sm:text-sm font-black text-violet-300 tabular-nums mt-0.5 truncate">
+          <div className="min-w-0 rounded-xl sm:rounded-2xl bg-muted border border-border px-2 sm:px-2.5 py-1.5 sm:py-2">
+            <p className="text-xs font-medium text-slate-200/80 truncate">Recebido</p>
+            <p className="text-xs sm:text-base font-semibold text-slate-200 tabular-nums mt-0.5 break-words">
               {valor(recebidoNoMes)}
             </p>
           </div>
@@ -322,8 +322,8 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
             <div className="h-2 rounded-full bg-slate-950/70 overflow-hidden">
               <div
                 className={cn(
-                  'h-full rounded-full transition-all duration-300',
-                  metaLargura >= 100 ? 'bg-emerald-500' : 'bg-gradient-to-r from-blue-600 via-cyan-500 to-emerald-400'
+                  'h-full rounded-full transition-[width] duration-150 motion-reduce:transition-none',
+                  metaLargura >= 100 ? 'bg-emerald-500' : 'bg-blue-500'
                 )}
                 style={{ width: `${metaLargura}%` }}
               />
@@ -332,7 +332,7 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
               <span>
                 {d.faltaParaMeta > 0 && d.diasRestantes > 0
                   ? `Faltam ${valor(d.faltaParaMeta)} (${valor(d.ritmoNecessario)}/dia)`
-                  : 'Meta batida! Daqui para frente é lucro.'}
+                  : d.faltaParaMeta > 0 ? `Faltaram ${valor(d.faltaParaMeta)}` : 'Meta atingida.'}
               </span>
               {d.metaDeHoje > 0 && (
                 <span className={cn('font-bold tabular-nums', d.faturamentoHoje >= d.metaDeHoje ? 'text-emerald-400' : 'text-slate-200')}>
@@ -346,21 +346,21 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
             Sem meta definida neste mês.{gestor ? ' Toque em "Metas da equipe" abaixo para definir.' : ' Peça ao gestor para definir.'}
           </p>
         )}
-      </GlassCard>
+      </section>
 
       {/* MINI POP-UPS / ATALHOS RÁPIDOS EM PILLS (integra as ações antigas com a nova estrutura!) */}
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full min-w-0">
         <button
           type="button"
           onClick={() => setLancando(true)}
-          className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 h-9 sm:h-10 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-[11px] sm:text-xs font-extrabold shadow-md shadow-blue-600/30 border border-blue-400/30 transition-all cursor-pointer shrink-0 whitespace-nowrap"
+          className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 h-11 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold border border-blue-400/30 transition-colors duration-150 motion-reduce:transition-none cursor-pointer shrink-0 whitespace-nowrap"
         >
           <ShoppingCart className="w-3.5 h-3.5 shrink-0" /> Lançar venda
         </button>
         <button
           type="button"
           onClick={() => setNovoPedido(true)}
-          className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 h-9 sm:h-10 rounded-xl bg-slate-900/75 hover:bg-slate-800 active:scale-95 text-slate-100 text-[11px] sm:text-xs font-bold border border-white/10 transition-all cursor-pointer shrink-0 whitespace-nowrap"
+          className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 h-11 rounded-xl bg-slate-900/75 hover:bg-slate-800 text-slate-100 text-xs sm:text-sm font-bold border border-white/10 transition-colors duration-150 motion-reduce:transition-none cursor-pointer shrink-0 whitespace-nowrap"
         >
           <Plus className="w-3.5 h-3.5 text-cyan-400 shrink-0" /> Novo pedido
         </button>
@@ -368,7 +368,7 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
           <button
             type="button"
             onClick={() => setDefinindoMetas(true)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 h-9 sm:h-10 rounded-xl bg-slate-900/75 hover:bg-slate-800 active:scale-95 text-slate-100 text-[11px] sm:text-xs font-bold border border-white/10 transition-all cursor-pointer shrink-0 whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 h-11 rounded-xl bg-slate-900/75 hover:bg-slate-800 text-slate-100 text-xs sm:text-sm font-bold border border-white/10 transition-colors duration-150 motion-reduce:transition-none cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Target className="w-3.5 h-3.5 text-amber-400 shrink-0" /> Metas da equipe
           </button>
@@ -380,8 +380,8 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
       <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 w-full min-w-0">
         {([
           { id: 'operacao', label: 'Dia a dia', icon: Sparkles },
-          { id: 'desempenho', label: 'Gráfico & Ranking', icon: TrendingUp },
-          { id: 'financeiro', label: 'Pagamentos & Pedidos', icon: Wallet },
+          { id: 'desempenho', label: 'Desempenho', icon: TrendingUp },
+          { id: 'financeiro', label: 'Pagamentos e pedidos', icon: Wallet },
           { id: 'tudo', label: 'Ver tudo', icon: LayoutGrid },
         ] as const).map((tab) => {
           const Icon = tab.icon;
@@ -390,16 +390,16 @@ export function PainelColaborador({ contador, dados, acoes, gestor = false }: { 
             <button
               key={tab.id}
               type="button"
-              onClick={() => setSecaoNova(tab.id)}
+              aria-pressed={ativo} onClick={() => setSecaoNova(tab.id)}
               className={cn(
-                'w-full sm:w-auto min-w-0 inline-flex items-center justify-center sm:justify-start gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-bold border transition-all cursor-pointer',
+                'w-full sm:w-auto min-w-0 inline-flex items-center justify-center sm:justify-start gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl text-xs sm:text-sm font-bold border transition-colors duration-150 motion-reduce:transition-none cursor-pointer',
                 ativo
                   ? 'bg-blue-600/20 text-blue-300 border-blue-500/40'
                   : 'bg-slate-900/60 text-slate-400 border-white/10 hover:text-white'
               )}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{tab.label}</span>
+              <span className="text-center">{tab.label}</span>
             </button>
           );
         })}

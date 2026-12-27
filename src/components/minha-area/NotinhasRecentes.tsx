@@ -21,7 +21,7 @@ interface Notinha {
 const dataVenda = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
 });
-const acao = 'inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:border-cyan-500/50 hover:text-foreground';
+const acao = 'inline-flex min-h-11 items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:border-cyan-500/50 hover:text-foreground';
 
 export function NotinhasRecentes({ versao, gestor, onEditou }: { versao: number; gestor: boolean; onEditou: () => void }) {
   const { usuario } = useAuth();
@@ -43,10 +43,10 @@ export function NotinhasRecentes({ versao, gestor, onEditou }: { versao: number;
   }, [lojaId, revisao, versao]);
 
   return (
-    <GlassCard className="rounded-2xl p-4 sm:p-6">
+    <GlassCard className="rounded-xl border border-border">
       <h3 className="flex items-center gap-2 font-bold text-foreground"><FileText className="size-4 text-cyan-500" aria-hidden /> Últimas notinhas</h3>
       {erro ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="alert">
+        <div className="mt-3 flex w-full flex-wrap items-center gap-2 sm:w-auto text-sm text-muted-foreground" role="alert">
           {erro} <button className={acao} onClick={atualizar}>Tentar novamente</button>
         </div>
       ) : !lista ? (
@@ -59,15 +59,15 @@ export function NotinhasRecentes({ versao, gestor, onEditou }: { versao: number;
             <li key={n.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="min-w-0 flex-1 basis-52">
                 <p className="text-sm font-semibold text-foreground">{n.cliente || 'Cliente a confirmar'} <span className="font-normal text-muted-foreground">· #{numeroDaVenda(n.id)}</span></p>
-                {n.itens.length > 0 && <p className="truncate text-sm text-muted-foreground">{n.itens.join(' · ')}</p>}
+                {n.itens.length > 0 && <p className="break-words text-sm text-muted-foreground">{n.itens.join(' · ')}</p>}
                 <p className="text-xs text-muted-foreground">
-                  {n.vendedor ? `Lançada por ${n.vendedor}` : 'Vendedor não registrado'}
+                  {n.vendedor ? `Por ${n.vendedor}` : 'Vendedor não registrado'}
                   {n.data && Number.isFinite(Date.parse(n.data)) ? ` · ${dataVenda.format(new Date(n.data))}` : ''}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-bold tabular-nums">{formatarReais(n.valor)}</span>
-                <a className={acao} href={`/recibo/${n.id}`} target="_blank" rel="noopener noreferrer">Abrir notinha</a>
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                <span className="mr-auto text-sm font-bold tabular-nums">{formatarReais(n.valor)}</span>
+                <a className={acao} href={`/recibo/${n.id}`} target="_blank" rel="noopener noreferrer" aria-label={`Abrir notinha ${numeroDaVenda(n.id)}`}>Abrir</a>
                 {n.assinada && (
                   <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400"><ShieldCheck className="size-3.5" aria-hidden /> Assinada</span>
                 )}

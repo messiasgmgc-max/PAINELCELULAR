@@ -51,7 +51,7 @@ export function UserAccountMenu({ onOpenMeuPlano, onNavigateSuperAdmin, currentT
   const { usuario, logout } = useAuth();
   const { planData } = useStorePlan();
   const { isModoLite, toggleModoLite } = usePanelMode();
-  const { colorTheme, setColorTheme } = useColorTheme();
+  const { colorTheme, toggleLight } = useColorTheme();
   const [showTicketsModal, setShowTicketsModal] = useState(false);
   const [showChatSuporte, setShowChatSuporte] = useState(false);
 
@@ -218,7 +218,7 @@ export function UserAccountMenu({ onOpenMeuPlano, onNavigateSuperAdmin, currentT
 
           {/* Alternar Visual White Clean / Dark */}
           <DropdownMenuItem 
-            onClick={() => setColorTheme(colorTheme === 'white-clean' ? 'padrao' : 'white-clean')}
+            onClick={toggleLight}
             className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-800 focus:bg-slate-800 text-xs font-medium cursor-pointer text-slate-200"
           >
             <div className="flex items-center gap-2">
@@ -230,7 +230,7 @@ export function UserAccountMenu({ onOpenMeuPlano, onNavigateSuperAdmin, currentT
               <span>Aparência:</span>
             </div>
             <Badge className={colorTheme === 'white-clean' ? "bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/30 text-[10px]" : "bg-blue-500/20 text-blue-300 border-blue-500/30 text-[10px]"}>
-              {colorTheme === 'white-clean' ? "White Clean" : "Dark"}
+              {colorTheme === 'white-clean' ? "White Clean" : colorTheme === "graphite" ? "Grafite" : "Dark"}
             </Badge>
           </DropdownMenuItem>
 
