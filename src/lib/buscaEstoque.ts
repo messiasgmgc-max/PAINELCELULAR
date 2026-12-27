@@ -26,7 +26,7 @@ const SINONIMOS_CORES: Record<string, string[]> = {
 };
 
 // Expansão de atalhos comuns de busca (ex: 15pm -> 15 pro max, 15p -> 15 pro)
-function expandirAtalhosBusca(termo: string): string {
+export function expandirAtalhosBusca(termo: string): string {
   let t = termo.toLowerCase().trim();
   
   // Substitui atalhos como 15pm, 15p, 14pm, 14p, 13pm, 13p, 12pm, 12p, 11pm, 11p, 13m
@@ -36,7 +36,7 @@ function expandirAtalhosBusca(termo: string): string {
   t = t.replace(/\b(\d{1,2})plus\b/g, '$1 plus');
   t = t.replace(/\bpromax\b/g, 'pro max');
   
-  return t;
+  return t.replace(/\b(s\d{2})u\b/g, '$1 ultra');
 }
 
 export function normalizarTexto(txt: string): string {

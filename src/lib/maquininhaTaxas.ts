@@ -50,3 +50,17 @@ export function calcularPerfilMaisProximo(
 
   return resultados[0] ?? null;
 }
+
+export const TAXAS_PADRAO_FALLBACK: Array<{ parcelas: number; porcentagem: number }> = [
+  { parcelas: 1, porcentagem: 3.49 },
+  { parcelas: 2, porcentagem: 4.59 },
+  { parcelas: 3, porcentagem: 5.49 },
+  { parcelas: 4, porcentagem: 6.39 },
+  { parcelas: 5, porcentagem: 7.29 },
+  { parcelas: 6, porcentagem: 8.19 },
+  { parcelas: 8, porcentagem: 9.89 },
+  { parcelas: 10, porcentagem: 11.49 },
+  { parcelas: 12, porcentagem: 12.99 },
+  { parcelas: 15, porcentagem: 15.99 },
+  { parcelas: 18, porcentagem: 18.49 },
+];

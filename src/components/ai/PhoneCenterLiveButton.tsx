@@ -54,6 +54,11 @@ const TOOL_LABELS: Record<string, string> = {
   consultar_clientes: 'Buscando cliente...',
   consultar_os: 'Consultando OS...',
   atualizar_status_os: 'Atualizando OS...',
+  consultar_entregas_motoboy: 'Consultando entregas...',
+  consultar_financeiro: 'Consultando financeiro...',
+  consultar_ranking_metas: 'Conferindo metas...',
+  consultar_garantias: 'Consultando garantias...',
+  simular_taxas_maquininha: 'Calculando taxas...',
   consultar_atacado: 'Consultando atacado...',
 };
 

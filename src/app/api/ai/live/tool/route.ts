@@ -1,3 +1,23 @@
+import { PAPEIS_GESTAO } from '@/lib/auth/acesso';
+import { buscarTodasPaginas } from '@/lib/supabase/paginar';
+import { diasNoEstoque } from '@/lib/estoque/antiEncalhe';
+import { pendenciasDaSaida, resumoFinanceiroDaFila } from '@/lib/atacado/saidas';
+import { hojeNaLoja, somarDias } from '@/lib/financeiro/regras';
+import {
+  corresponde,
+  detalhesVenda,
+  entregasLive,
+  financeiroLive,
+  garantiasLive,
+  ids,
+  lista as objetos,
+  ordem,
+  simular,
+  soma,
+  valida,
+  vendasLive,
+  type Ler,
+} from '@/lib/ai/liveQueries';
 import { NextResponse } from 'next/server';
 import { exigirAcesso } from '@/lib/auth/servidor';
 import { supabaseAdmin } from '@/integrations/supabase/server';
@@ -37,12 +57,6 @@ function normalizarTelefoneWa(raw: string): string {
   return d.length <= 11 ? `55${d}` : d;
 }
 
-function inicioDoDiaIso(): string {
-  const agora = new Date();
-  agora.setHours(0, 0, 0, 0);
-  return agora.toISOString();
-}
-
 function diasAtrasIso(dias: number): string {
   return new Date(Date.now() - dias * 86400 * 1000).toISOString();
 }
@@ -54,7 +68,6 @@ function originDaRequisicao(request: Request): string {
 }
 
 function resumoVenda(v: Record<string, any>): string {
-  if (v.descricao) return String(v.descricao);
   if (v.aparelhoDescricao) return String(v.aparelhoDescricao);
   if (Array.isArray(v.itens) && v.itens.length > 0) {
     return v.itens
@@ -63,7 +76,7 @@ function resumoVenda(v: Record<string, any>): string {
       .slice(0, 3)
       .join(' · ');
   }
-  return 'Venda';
+  return String(v.descricao || 'Venda');
 }
 
 function somaSaidaAtacado(itens: unknown): number {
@@ -81,6 +94,33 @@ export async function POST(request: Request) {
   const { usuario } = acesso;
   const lojaId = usuario.lojaId;
 
+  if (!lojaId) return NextResponse.json({ error: 'Selecione uma loja autorizada.' }, { status: 403 });
+  const gestao = usuario.superAdmin || PAPEIS_GESTAO.includes(usuario.role);
+  const ler: Ler = async (tabela, colunas = '*', filtros = {}, desde) => {
+    const filtrosAtivos = Object.entries(filtros);
+    if (filtrosAtivos.length > 1) throw new Error('Use apenas um filtro de lista por consulta.');
+    const [campo, valores] = filtrosAtivos[0] || [];
+    // Limita o tamanho da URL do PostgREST e a concorrência de consultas por loja.
+    const lotes = valores
+      ? Array.from({ length: Math.ceil(valores.length / 100) }, (_, i) => valores.slice(i * 100, i * 100 + 100))
+      : [[]];
+    const rows: Record<string, any>[] = [];
+    for (let i = 0; i < lotes.length; i += 4) {
+      const paginas = await Promise.all(
+        lotes.slice(i, i + 4).map((lote) =>
+          buscarTodasPaginas<Record<string, any>>((de, ate) => {
+            let q = supabaseAdmin.from(tabela).select(colunas).eq('loja_id', lojaId);
+            if (campo) q = q.in(campo, lote);
+            if (desde) q = q.gte(desde[0], desde[1]);
+            return q.order('id').range(de, ate);
+          }),
+        ),
+      );
+      for (const pagina of paginas) rows.push(...pagina);
+    }
+    return rows;
+  };
+
   let body: ToolPayload;
   try {
     body = await request.json();
@@ -96,46 +136,38 @@ export async function POST(request: Request) {
   }
 
   try {
-    // 1. RESUMO GERAL INSTANTÂNEO DA LOJA
+    const resposta = (result: unknown) => NextResponse.json({ ok: true, result });
+    if (name === 'consultar_vendas') return resposta(await vendasLive(ler, args, gestao, originDaRequisicao(request)));
+    if (name === 'consultar_entregas_motoboy') return resposta(await entregasLive(ler, args, gestao));
+    if (name === 'consultar_garantias') return resposta(await garantiasLive(ler, args));
+    if (name === 'simular_taxas_maquininha')
+      return resposta(simular(args, await ler('taxas_maquininha', 'id,nome,ativo,parcelas,porcentagem')));
+    if (name === 'consultar_financeiro' || name === 'consultar_ranking_metas') {
+      if (!gestao) return NextResponse.json({ error: 'Acesso restrito à gestão.' }, { status: 403 });
+      return resposta(await financeiroLive(ler, args, name === 'consultar_ranking_metas'));
+    }
     if (name === 'resumo_loja') {
-      const inicioMes = new Date();
-      inicioMes.setDate(1);
-      inicioMes.setHours(0, 0, 0, 0);
-      const inicioHoje = inicioDoDiaIso();
-
-      let qAp = supabaseAdmin
-        .from('aparelhos')
-        .select('id, ativo, status, condicao, categoria, data_saida, motivo_saida, quantidade')
-        .limit(1500);
-      let qVendas = supabaseAdmin
-        .from('vendas')
-        .select('id, valor, status, ativo, dataPagamento, anexos, dados_cliente_pendente')
-        .gte('dataPagamento', inicioMes.toISOString())
-        .order('dataPagamento', { ascending: false })
-        .limit(500);
-      let qOs = supabaseAdmin
-        .from('ordens_servico')
-        .select('id, status, ativo')
-        .limit(300);
-
-      if (lojaId) {
-        qAp = qAp.eq('loja_id', lojaId);
-        qVendas = qVendas.eq('loja_id', lojaId);
-        qOs = qOs.eq('loja_id', lojaId);
-      }
-
-      const [resAp, resVendas, resOs] = await Promise.all([qAp, qVendas, qOs]);
-      if (resAp.error) throw resAp.error;
-      if (resVendas.error) throw resVendas.error;
-      if (resOs.error) throw resOs.error;
-
-      const emEstoque = ((resAp.data || []) as Array<EstadoCicloAparelho & { quantidade?: number | null }>).filter(estaNoEstoque);
-      const unidadesEstoque = emEstoque.reduce((acc, a) => acc + Math.max(1, Math.floor(normalizarNumero(a.quantidade, 1))), 0);
-
-      const vendasValidas = ((resVendas.data || []) as Record<string, any>[]).filter(
-        (v) => v.ativo !== false && vendaConta({ status: v.status }),
+      const hoje = hojeNaLoja(),
+        mes = hoje.slice(0, 7);
+      const inicioHoje = hoje + 'T00:00:00-03:00';
+      const [aps, vendas, ordens, metas] = await Promise.all([
+        ler('aparelhos', 'id, ativo, status, condicao, categoria, data_saida, motivo_saida, quantidade'),
+        ler('vendas', 'id, valor, lucro, status, ativo, dataPagamento, anexos, dados_cliente_pendente', {}, [
+          'dataPagamento',
+          mes + '-01T00:00:00-03:00',
+        ]),
+        ler('ordens_servico', 'id,status,ativo'),
+        gestao ? ler('crm_metas_vendedores', 'id,meta_faturamento', { mes_referencia: [mes] }).catch(() => []) : [],
+      ]);
+      const meta = soma(metas, 'meta_faturamento');
+      const emEstoque = aps.filter((a) => estaNoEstoque(a as EstadoCicloAparelho));
+      const unidadesEstoque = emEstoque.reduce(
+        (acc, a) => acc + Math.max(1, Math.floor(normalizarNumero(a.quantidade, 1))),
+        0,
       );
-      const vendasHoje = vendasValidas.filter((v) => String(v.dataPagamento || '') >= inicioHoje);
+
+      const vendasValidas = vendas.filter((v) => v.ativo !== false && vendaConta({ status: v.status }));
+      const vendasHoje = vendasValidas.filter((v) => Date.parse(v.dataPagamento) >= Date.parse(inicioHoje));
       const faturamentoHoje = vendasHoje.reduce((acc, v) => acc + normalizarNumero(v.valor), 0);
       const faturamentoMes = vendasValidas.reduce((acc, v) => acc + normalizarNumero(v.valor), 0);
 
@@ -144,13 +176,20 @@ export async function POST(request: Request) {
         return !resumo.temAssinatura && Boolean(v.dados_cliente_pendente || resumo.total === 0);
       }).length;
 
-      const osAbertas = ((resOs.data || []) as Record<string, any>[]).filter(
+      const osAbertas = ordens.filter(
         (o) => o.ativo !== false && !/entregue|cancelad/i.test(String(o.status || '')),
       ).length;
 
       return NextResponse.json({
         ok: true,
         result: {
+          ...(gestao
+            ? {
+                lucroHoje: soma(vendasHoje, 'lucro'),
+                lucroMes: soma(vendasValidas, 'lucro'),
+                metaProgresso: meta ? Math.round((100 * faturamentoMes) / meta) : null,
+              }
+            : {}),
           estoqueUnidades: unidadesEstoque,
           estoqueItens: emEstoque.length,
           vendasHojeQtd: vendasHoje.length,
@@ -170,31 +209,14 @@ export async function POST(request: Request) {
         .replace(/[,()]/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
-      const condicao = String(args.condicao || '').trim().toLowerCase();
+      const condicao = String(args.condicao || '')
+        .trim()
+        .toLowerCase();
       const incluirVendidos = Boolean(args.incluir_vendidos);
 
-      let qAp = supabaseAdmin
-        .from('aparelhos')
-        .select('id, codigo, marca, modelo, capacidade, cor, condicao, status, ativo, preco, precoAtacado, saude_bateria, imei, quantidade, categoria, cofre_id, data_saida, motivo_saida')
-        .order('dataCadastro', { ascending: false })
-        .limit(1500);
-
-      let qCofres = supabaseAdmin.from('estoque_cofres').select('id, nome');
-
-      if (lojaId) {
-        qAp = qAp.eq('loja_id', lojaId);
-        qCofres = qCofres.eq('loja_id', lojaId);
-      }
-
-      const [resAp, resCofres] = await Promise.all([qAp, qCofres]);
-      if (resAp.error) throw resAp.error;
-
-      const cofresMap = new Map<string, string>();
-      for (const c of (resCofres.data || []) as Array<{ id: string; nome: string }>) {
-        cofresMap.set(c.id, c.nome);
-      }
-
-      let lista = (resAp.data || []) as Record<string, any>[];
+      const [aps, cofres] = await Promise.all([ler('aparelhos'), ler('estoque_cofres', 'id,nome')]);
+      const cofresMap = new Map(cofres.map((c) => [c.id, c.nome]));
+      let lista = aps.sort((x, y) => Date.parse(y.dataCadastro) - Date.parse(x.dataCadastro));
       if (!incluirVendidos) {
         lista = lista.filter((a) => estaNoEstoque(a as EstadoCicloAparelho));
       }
@@ -205,12 +227,41 @@ export async function POST(request: Request) {
         lista = filtrarESortearAparelhos(lista as any[], busca) as Record<string, any>[];
       }
 
+      lista = lista.filter(
+        (a) =>
+          (args.preco_min == null || Number(a.preco) >= args.preco_min) &&
+          (args.preco_max == null || (a.preco != null && Number(a.preco) <= args.preco_max)) &&
+          (args.bateria_min == null || parseFloat(a.saude_bateria ?? a.saudeBateria) >= args.bateria_min) &&
+          (args.dias_parado_min == null || diasNoEstoque(a) >= args.dias_parado_min) &&
+          corresponde(args.cofre, cofresMap.get(a.cofre_id) || 'Sem cofre', a.cofre_id),
+      );
+      if (/dias|antigo|parado/i.test(args.ordenar_por)) lista.sort((x, y) => diasNoEstoque(y) - diasNoEstoque(x));
+      if (/preco/.test(args.ordenar_por))
+        lista.sort((x, y) => (x.preco - y.preco) * (args.ordenar_por === 'preco_desc' ? -1 : 1));
+      if (args.ordenar_por === 'bateria')
+        lista.sort((x, y) => (parseFloat(y.saude_bateria) || 0) - (parseFloat(x.saude_bateria) || 0));
       const totalUnidades = lista.reduce(
         (acc, a) => acc + Math.max(1, Math.floor(normalizarNumero(a.quantidade, 1))),
         0,
       );
 
-      const aparelhos = lista.slice(0, limite).map((a) => ({
+      const pagina = lista.slice(0, limite);
+      const movimentos = await ler('movimentacoes_estoque', 'id,aparelho_id,lote_id,created_at', {
+        aparelho_id: ids(pagina, 'id'),
+      });
+      const compras = await ler('compras', 'id,lote_id,fornecedor_nome,status', {
+        lote_id: ids(movimentos, 'lote_id'),
+      });
+      const fornecedores = new Map(
+        compras.filter((c) => c.status === 'recebida').map((c) => [c.lote_id, c.fornecedor_nome]),
+      );
+      const porAparelho = new Map(
+        movimentos
+          .filter((m) => fornecedores.has(m.lote_id))
+          .sort((x, y) => Date.parse(x.created_at) - Date.parse(y.created_at))
+          .map((m) => [m.aparelho_id, fornecedores.get(m.lote_id)]),
+      );
+      const aparelhos = pagina.map((a) => ({
         codigo: a.codigo || String(a.id || '').slice(-4),
         modelo: a.modelo || '',
         capacidade: a.capacidade || '',
@@ -221,6 +272,12 @@ export async function POST(request: Request) {
         precoAtacado: a.precoAtacado != null ? normalizarNumero(a.precoAtacado) : null,
         quantidade: Math.max(1, Math.floor(normalizarNumero(a.quantidade, 1))),
         cofre: a.cofre_id ? cofresMap.get(a.cofre_id) || 'Sem cofre' : 'Sem cofre',
+        id: a.id,
+        imei: a.imei || null,
+        status: a.status,
+        fornecedor: a.fornecedor_nome || a.fornecedor || porAparelho.get(a.id) || null,
+        diasNoEstoque: diasNoEstoque(a),
+        ...(gestao ? { custo: a.custo ?? null } : {}),
         imeiFinal: a.imei ? String(a.imei).slice(-4) : '',
       }));
 
@@ -235,62 +292,6 @@ export async function POST(request: Request) {
       });
     }
 
-    // 3. CONSULTAR VENDAS (HISTÓRICO REAL + FATURAMENTO)
-    if (name === 'consultar_vendas') {
-      const dias = Math.min(Math.max(Number(args.dias) || 30, 1), 180);
-      const limite = Math.min(Math.max(Number(args.limite) || 10, 1), 25);
-      const busca = String(args.busca || '').trim().toLowerCase();
-      const desde = dias === 1 ? inicioDoDiaIso() : diasAtrasIso(dias);
-
-      let qVendas = supabaseAdmin
-        .from('vendas')
-        .select('id, clienteNome, descricao, itens, valor, metodo, vendedor, status, ativo, dataPagamento, anexos, dados_cliente_pendente')
-        .gte('dataPagamento', desde)
-        .order('dataPagamento', { ascending: false })
-        .limit(300);
-
-      if (lojaId) {
-        qVendas = qVendas.eq('loja_id', lojaId);
-      }
-
-      const { data, error } = await qVendas;
-      if (error) throw error;
-
-      let lista = ((data || []) as Record<string, any>[]).filter(
-        (v) => v.ativo !== false && vendaConta({ status: v.status }),
-      );
-
-      if (busca) {
-        lista = lista.filter((v) =>
-          [v.clienteNome, resumoVenda(v), v.vendedor, v.metodo]
-            .map((x) => String(x || '').toLowerCase())
-            .some((txt) => txt.includes(busca)),
-        );
-      }
-
-      const faturamento = lista.reduce((acc, v) => acc + normalizarNumero(v.valor), 0);
-
-      return NextResponse.json({
-        ok: true,
-        result: {
-          periodoDias: dias,
-          totalVendas: lista.length,
-          faturamentoTotal: Math.round(faturamento * 100) / 100,
-          vendas: lista.slice(0, limite).map((v) => ({
-            id: String(v.id || ''),
-            cliente: String(v.clienteNome || 'Cliente'),
-            aparelho: resumoVenda(v),
-            valor: normalizarNumero(v.valor),
-            metodo: String(v.metodo || ''),
-            vendedor: String(v.vendedor || 'Equipe'),
-            data: String(v.dataPagamento || '').slice(0, 10),
-            status: String(v.status || ''),
-            assinada: resumirAnexos(v.anexos).temAssinatura,
-          })),
-        },
-      });
-    }
-
     // 4. LISTAR FOLLOW-UPS PENDENTES (NOTINHA / ATIVAÇÃO DE GARANTIA)
     if (name === 'listar_followups_pendentes') {
       const dias = Math.min(Math.max(Number(args.dias) || 30, 1), 90);
@@ -300,15 +301,14 @@ export async function POST(request: Request) {
 
       let qVendas = supabaseAdmin
         .from('vendas')
-        .select('id, clienteNome, clienteId, descricao, itens, valor, vendedor, status, ativo, dataPagamento, anexos, dados_cliente_pendente')
+        .select(
+          'id, clienteNome, clienteId, descricao, itens, valor, vendedor, status, ativo, dataPagamento, anexos, dados_cliente_pendente',
+        )
         .gte('dataPagamento', desde)
         .order('dataPagamento', { ascending: false })
         .limit(300);
 
-      let qClientes = supabaseAdmin
-        .from('clientes')
-        .select('id, nome, telefone')
-        .limit(1000);
+      let qClientes = supabaseAdmin.from('clientes').select('id, nome, telefone').limit(1000);
 
       if (lojaId) {
         qVendas = qVendas.eq('loja_id', lojaId);
@@ -339,7 +339,10 @@ export async function POST(request: Request) {
         const telWa = normalizarTelefoneWa(tel);
         const link = `${origin}/recibo/${v.id}`;
         const desc = resumoVenda(v);
-        const primeiroNome = String(v.clienteNome || '').trim().split(' ')[0] || 'Cliente';
+        const primeiroNome =
+          String(v.clienteNome || '')
+            .trim()
+            .split(' ')[0] || 'Cliente';
         const mensagem = `Olá ${primeiroNome}! Notamos que os dados da sua notinha (${desc}) ainda não foram concluídos. É muito importante finalizar o cadastro no seu nome e CPF porque a sua garantia começa a valer de verdade a partir da data da compra após essa confirmação. Link rápido: ${link}`;
         return {
           vendaId: String(v.id),
@@ -374,80 +377,58 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: false, error: 'Informe nome, telefone ou CPF para buscar cliente.' });
       }
 
-      let q = supabaseAdmin
-        .from('clientes')
-        .select('id, nome, telefone, email, cpf, cidade')
-        .or(`nome.ilike.%${busca}%,telefone.ilike.%${busca}%,cpf.ilike.%${busca}%`)
-        .limit(limite);
-
-      if (lojaId) q = q.eq('loja_id', lojaId);
-      const { data, error } = await q;
-      if (error) throw error;
-
-      return NextResponse.json({
-        ok: true,
-        result: {
-          total: data?.length ?? 0,
-          clientes: data ?? [],
-        },
+      const clientes = (await ler('clientes', 'id,nome,telefone,email,cpf,cidade')).filter(
+        (c) =>
+          corresponde(busca, c.nome, c.telefone, c.cpf) ||
+          (/^[+().0-9 -]+$/.test(busca) &&
+            busca.replace(/\D/g, '').length >= 3 &&
+            [c.telefone, c.cpf].some((n) => String(n).replace(/\D/g, '').includes(busca.replace(/\D/g, '')))),
+      );
+      const pagina = clientes.slice(0, limite);
+      const filtro = { clienteId: ids(pagina, 'id') };
+      const [vs, os] = await Promise.all([
+        ler('vendas', 'id,clienteId,ativo,status,valor,dataPagamento,itens,descricao,saldoDevedor', filtro),
+        ler('ordens_servico', '*', filtro),
+      ]);
+      return resposta({
+        total: clientes.length,
+        clientes: pagina.map((c) => {
+          const vendas = vs
+            .filter((v) => valida(v) && v.clienteId === c.id)
+            .sort((x, y) => Date.parse(y.dataPagamento) - Date.parse(x.dataPagamento));
+          const ordens = os
+            .filter((o) => o.ativo !== false && o.clienteId === c.id)
+            .sort((x, y) => Date.parse(y.dataEntrada) - Date.parse(x.dataEntrada));
+          return {
+            ...c,
+            totalVendas: vendas.length,
+            saldoDevedor: soma(vendas, 'saldoDevedor'),
+            vendas: vendas.slice(0, 5).map((v) => {
+              const { aparelho, imei } = detalhesVenda(v, new Map());
+              return { id: v.id, valor: v.valor, data: v.dataPagamento, aparelho, imei };
+            }),
+            ordens: ordens.slice(0, 5).map((o) => ordem(o, gestao)),
+          };
+        }),
       });
     }
 
-    // 6. CONSULTAR OS (COLUNAS REAIS: numeroOS, clienteNome, aparelhoModelo, defeito, valorTotal, dataEntrada)
     if (name === 'consultar_os') {
-      const limite = Math.min(Math.max(Number(args.limite) || 8, 1), 20);
-      const statusFiltro = String(args.status || '').trim().toLowerCase();
-      const busca = String(args.busca || '').trim().toLowerCase();
-
-      let query = supabaseAdmin
-        .from('ordens_servico')
-        .select('*')
-        .limit(150);
-
-      if (lojaId) query = query.eq('loja_id', lojaId);
-
-      const { data, error } = await query;
-      if (error) throw error;
-
-      let lista = ((data || []) as Record<string, any>[]).filter((o) => o.ativo !== false);
-      if (statusFiltro) {
-        lista = lista.filter((o) => String(o.status || '').toLowerCase().includes(statusFiltro));
-      }
-      if (busca) {
-        lista = lista.filter((o) =>
-          [o.numeroOS, o.numero_os, o.clienteNome, o.cliente_nome, o.aparelhoModelo, o.aparelho, o.defeito, o.problema]
-            .map((x) => String(x || '').toLowerCase())
-            .some((txt) => txt.includes(busca)),
-        );
-      }
-
-      lista.sort((a, b) =>
-        String(b.dataEntrada || b.created_at || '').localeCompare(String(a.dataEntrada || a.created_at || '')),
-      );
-
-      return NextResponse.json({
-        ok: true,
-        result: {
-          total: lista.length,
-          ordens: lista.slice(0, limite).map((o) => ({
-            id: String(o.id || ''),
-            numeroOS: String(o.numeroOS ?? o.numero_os ?? ''),
-            cliente: String(o.clienteNome || o.cliente_nome || ''),
-            telefone: String(o.telefone || ''),
-            aparelho: String(o.aparelhoModelo || o.aparelho || ''),
-            defeito: String(o.defeito || o.problema || ''),
-            status: String(o.status || ''),
-            valorTotal:
-              o.valorTotal != null
-                ? normalizarNumero(o.valorTotal)
-                : o.precoVenda != null
-                  ? normalizarNumero(o.precoVenda)
-                  : o.valor_total != null
-                    ? normalizarNumero(o.valor_total)
-                    : null,
-            dataEntrada: String(o.dataEntrada || o.created_at || '').slice(0, 10),
-          })),
-        },
+      const ordens = (await ler('ordens_servico'))
+        .filter((o) => o.ativo !== false)
+        .map((o) => ordem(o, gestao))
+        .filter(
+          (o) =>
+            (!args.status ||
+              (/^abert/i.test(args.status)
+                ? !/entregue|cancelad/i.test(o.status)
+                : corresponde(args.status, o.status))) &&
+            corresponde(args.busca, o.numeroOS, o.cliente, o.aparelho, o.defeito, o.tecnicoNome, o.id),
+        )
+        .sort((x, y) => y.dataEntrada.localeCompare(x.dataEntrada));
+      return resposta({
+        total: ordens.length,
+        ordens: ordens.slice(0, Math.min(20, Math.max(1, Number(args.limite) || 8))),
       });
     }
 
@@ -456,18 +437,15 @@ export async function POST(request: Request) {
       const osId = String(args.os_id || '').trim();
       const novoStatus = String(args.novo_status || '').trim();
 
+      if (!['aguardando_pecas', 'em_andamento', 'concluido', 'aguardando_retirada', 'entregue'].includes(novoStatus)) {
+        return NextResponse.json({ ok: false, error: 'Status de OS inválido.' }, { status: 400 });
+      }
       if (!osId || !novoStatus) {
-        return NextResponse.json(
-          { ok: false, error: 'os_id e novo_status são obrigatórios.' },
-          { status: 400 },
-        );
+        return NextResponse.json({ ok: false, error: 'os_id e novo_status são obrigatórios.' }, { status: 400 });
       }
 
       const numeroOs = Number(osId);
-      let buscaQuery = supabaseAdmin
-        .from('ordens_servico')
-        .select('id, numeroOS, status, loja_id')
-        .limit(1);
+      let buscaQuery = supabaseAdmin.from('ordens_servico').select('id, numeroOS, status, loja_id').limit(1);
 
       if (Number.isInteger(numeroOs) && numeroOs > 0) {
         buscaQuery = buscaQuery.eq('numeroOS', numeroOs);
@@ -491,10 +469,7 @@ export async function POST(request: Request) {
         updatePayload.observacoes = String(args.observacao).trim();
       }
 
-      let updateQuery = supabaseAdmin
-        .from('ordens_servico')
-        .update(updatePayload)
-        .eq('id', encontrada.id);
+      let updateQuery = supabaseAdmin.from('ordens_servico').update(updatePayload).eq('id', encontrada.id);
       if (lojaId) updateQuery = updateQuery.eq('loja_id', lojaId);
 
       const { data: atualizada, error: erroUpdate } = await updateQuery
@@ -514,29 +489,48 @@ export async function POST(request: Request) {
     // 8. CONSULTAR ATACADO
     if (name === 'consultar_atacado') {
       const limite = Math.min(Math.max(Number(args.limite) || 10, 1), 20);
-      const statusFiltro = String(args.status || '').trim().toLowerCase();
+      const statusFiltro = String(args.status || '')
+        .trim()
+        .toLowerCase();
 
-      let q = supabaseAdmin
-        .from('saidas_atacado')
-        .select('id, lojista_nome, lojista_telefone, situacao, itens, observacao, created_at, venda_id')
-        .order('created_at', { ascending: false })
-        .limit(50);
-
-      if (lojaId) q = q.eq('loja_id', lojaId);
-      const { data, error } = await q;
-      if (error) throw error;
-
-      let lista = (data || []) as Record<string, any>[];
-      if (statusFiltro) {
-        lista = lista.filter((s) => String(s.situacao || '').toLowerCase().includes(statusFiltro));
-      }
-
+      const lista = (
+        await ler(
+          'saidas_atacado',
+          '*',
+          {},
+          args.dias > 0
+            ? ['created_at', somarDias(hojeNaLoja(), 1 - Math.min(3650, Math.floor(args.dias))) + 'T00:00:00-03:00']
+            : undefined,
+        )
+      )
+        .filter((s) => {
+          const pend = pendenciasDaSaida(s as any);
+          return (
+            corresponde(statusFiltro, s.situacao) &&
+            corresponde(args.lojista, s.lojista_nome) &&
+            corresponde(args.busca, s.lojista_nome, ...objetos(s.itens).flatMap((i) => [i.descricao, i.imei])) &&
+            (!args.sem_preco || pend.includes('sem_preco')) &&
+            (!args.sem_foto || pend.includes('sem_foto')) &&
+            (!args.paradas_dias || (s.situacao === 'aberta' && diasNoEstoque(s) >= args.paradas_dias))
+          );
+        })
+        .sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at));
       return NextResponse.json({
         ok: true,
         result: {
           total: lista.length,
+          ...(gestao ? { resumoFinanceiroDaFila: resumoFinanceiroDaFila(lista as any) } : {}),
           saidas: lista.slice(0, limite).map((s) => ({
             id: String(s.id || ''),
+            fotos: Array.isArray(s.fotos) ? s.fotos.length : 0,
+            itens: objetos(s.itens).map((i) => ({
+              descricao: i.descricao,
+              imei: i.imei,
+              situacao: i.situacao,
+              preco: i.preco,
+              categoria: i.categoria,
+              ...(gestao ? { custo: i.custo } : {}),
+            })),
             lojista: String(s.lojista_nome || 'Lojista'),
             telefone: s.lojista_telefone || null,
             situacao: String(s.situacao || ''),
@@ -549,15 +543,9 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json(
-      { ok: false, error: `Tool "${name}" não reconhecida.` },
-      { status: 400 },
-    );
+    return NextResponse.json({ ok: false, error: `Tool "${name}" não reconhecida.` }, { status: 400 });
   } catch (err: any) {
     console.error(`[AI Live Tool] Erro ao executar ${name}:`, err);
-    return NextResponse.json(
-      { ok: false, error: err?.message || 'Erro interno ao executar ferramenta.' },
-      { status: 500 },
-    );
+    return NextResponse.json({ ok: false, error: 'Erro interno ao executar ferramenta.' }, { status: 500 });
   }
 }
