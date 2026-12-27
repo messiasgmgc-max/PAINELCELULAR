@@ -9,6 +9,9 @@ import {
   pendenciasDaSaida,
   quandoBr,
   resumoDaSaida,
+  resumoFinanceiroDaFila,
+  textoCobrancaConferenciaParaGrupo,
+  textoDaDevolucaoParaGrupo,
   textoDaSaidaParaGrupo,
   validarFechamento,
   validarNovaSaida,
@@ -158,4 +161,103 @@ describe('textos', () => {
     assert.ok(texto.includes('1 aparelho(s) aguardando preço'));
     assert.ok(texto.includes('Sem foto anexada'));
   });
+  it('aviso de devolução no grupo distingue parcial de total e marca volta ao estoque', () => {
+    const base = saida();
+    const parcial = devolverItens(base, ['a1'], 'Ivan', '2026-12-08T15:00:00.000Z');
+    const textoParcial = textoDaDevolucaoParaGrupo(
+      { ...base, itens: parcial.itens, situacao: parcial.situacao },
+      parcial.devolvidos,
+      'Ivan',
+      '2026-12-08T15:00:00.000Z',
+      'Lucas Imports'
+    );
+    assert.ok(textoParcial.includes('DEVOLUÇÃO DE ATACADO #ABC123 - LUCAS IMPORTS'));
+    assert.ok(textoParcial.includes('Lojista: *Junior*'));
+    assert.ok(textoParcial.includes('08/12/2026 12:00 · devolvido por Ivan'));
+    assert.ok(textoParcial.includes('IMEI 356789012345678 · _voltou ao estoque_'));
+    assert.ok(textoParcial.includes('Ainda restam 1 item(ns) com o lojista'));
+
+    const avulso = itemAvulsoDaSaida({ descricao: 'Capa Silicone' });
+    const comAvulso = saida({ itens: [itemDaSaida(iphone13), avulso] });
+    const total = devolverItens(comAvulso, ['a1', avulso.aparelhoId], 'Maria', '2026-12-08T16:30:00.000Z');
+    const textoTotal = textoDaDevolucaoParaGrupo(
+      { ...comAvulso, itens: total.itens, situacao: total.situacao },
+      total.devolvidos,
+      'Maria',
+      '2026-12-08T16:30:00.000Z',
+      'Lucas Imports'
+    );
+    assert.ok(textoTotal.includes('Todos os itens dessa saída foram devolvidos'));
+    assert.ok(textoTotal.includes('Apple iPhone 13 128GB Preto · IMEI 356789012345678 · _voltou ao estoque_'));
+    assert.ok(!textoTotal.includes('Capa Silicone · _voltou ao estoque_'));
+  });
+  it('lembrete de conferência lista itens em aberto e orienta com ou sem preço pendente', () => {
+    const dev = devolverItens(saida(), ['a1'], 'Ivan', '2026-12-08T12:00:00.000Z');
+    const semPrecoTexto = textoCobrancaConferenciaParaGrupo(saida(), 'Lucas Imports');
+    assert.ok(semPrecoTexto.includes('CONFERÊNCIA PENDENTE #ABC123 - LUCAS IMPORTS'));
+    assert.ok(semPrecoTexto.includes('Lojista: *Junior*'));
+    assert.ok(semPrecoTexto.includes('Saiu em 07/12/2026 14:32'));
+    assert.ok(semPrecoTexto.includes('_falta preço_'));
+    assert.ok(semPrecoTexto.includes('definir o preço de 1 item(ns)'));
+
+    const comPrecoTexto = textoCobrancaConferenciaParaGrupo({ ...saida(), itens: dev.itens }, 'Lucas Imports');
+    assert.ok(!comPrecoTexto.includes('356789012345678'), 'item já devolvido não entra na cobrança');
+    assert.ok(comPrecoTexto.includes('R$ 5.000,00'));
+    assert.ok(comPrecoTexto.includes('Confirme se já foi pago, jogado no fiado ou devolvido'));
+  });
 });
+
+describe('resumoFinanceiroDaFila', () => {
+  it('consolida apenas saídas abertas com totais, pendências e custo em risco', () => {
+    const abertaParada = saida({
+      id: 's1',
+      created_at: '2026-12-01T12:00:00.000Z',
+      fotos: [],
+      itens: [itemDaSaida(iphone13), itemDaSaida(iphone15, 5000)],
+    });
+    const abertaRecenteComFoto = saida({
+      id: 's2',
+      created_at: '2026-12-07T10:00:00.000Z',
+      fotos: [{ caminho: 'f1.jpg', enviado_por: 'Ivan', em: '2026-12-07T10:05:00.000Z' }],
+      itens: [itemDaSaida({ id: 'a3', modelo: 'iPhone 14', custo: 3000 }, 3800)],
+    });
+    const fechada = saida({
+      id: 's3',
+      situacao: 'fechada',
+      itens: [itemDaSaida({ id: 'a4', modelo: 'iPhone 12', custo: 1800 }, 2400)],
+    });
+    const devolvida = saida({
+      id: 's4',
+      situacao: 'devolvida',
+      itens: [itemDaSaida({ id: 'a5', modelo: 'iPhone 11', custo: 1200 }, 1800)],
+    });
+
+    const resumo = resumoFinanceiroDaFila(
+      [abertaParada, abertaRecenteComFoto, fechada, devolvida],
+      new Date('2026-12-07T18:00:00.000Z')
+    );
+
+    assert.deepEqual(resumo, {
+      saidasAbertas: 2,
+      aparelhosFora: 3,
+      semPreco: 1,
+      semFoto: 1,
+      paradas: 1,
+      totalNaRua: 8800,
+      custoEmRisco: 9500,
+    });
+  });
+
+  it('retorna zeros quando não há saídas abertas', () => {
+    assert.deepEqual(resumoFinanceiroDaFila([saida({ situacao: 'fechada' })]), {
+      saidasAbertas: 0,
+      aparelhosFora: 0,
+      semPreco: 0,
+      semFoto: 0,
+      paradas: 0,
+      totalNaRua: 0,
+      custoEmRisco: 0,
+    });
+  });
+});
+

@@ -1,6 +1,9 @@
 import { NextRequest } from 'next/server';
 import { supabaseAdmin } from '@/integrations/supabase/server';
 import { crmBridgeJson, crmBridgeOptionsResponse } from '@/lib/crm-bridge/auth';
+import { obterConfigCrmLoja } from '@/lib/crm-bridge/lojaConfig';
+import { calcularTabelaParcelamento, TAXAS_PADRAO_FALLBACK } from '@/lib/crm-bridge/queries';
+import { formatarTelefoneWhatsApp } from '@/lib/whatsappService';
 
 export async function OPTIONS(req: NextRequest) {
   return crmBridgeOptionsResponse(req);
@@ -23,6 +26,12 @@ async function registrarAlertaPropostaNoChat(
   } catch {
     // Não bloqueia o cliente visualizando a proposta
   }
+}
+
+function propostaExpirada(validadeAte: unknown): boolean {
+  if (!validadeAte) return false;
+  const dt = new Date(String(validadeAte));
+  return !Number.isNaN(dt.getTime()) && dt.getTime() < Date.now();
 }
 
 export async function GET(
@@ -58,16 +67,42 @@ export async function GET(
     );
   }
 
-  const { data: loja } = await supabaseAdmin
-    .from('lojas')
-    .select('id, nome')
-    .eq('id', proposta.loja_id)
-    .maybeSingle();
+  const [lojaRes, cfgRes] = await Promise.all([
+    supabaseAdmin
+      .from('lojas')
+      .select('id, nome, telefone')
+      .eq('id', proposta.loja_id)
+      .maybeSingle(),
+    obterConfigCrmLoja(String(proposta.loja_id)).catch(() => ({ config: { whatsapp_bio_numero: '' } })),
+  ]);
+
+  const lojaData = lojaRes.data;
+  const waRaw = cfgRes.config.whatsapp_bio_numero || String(lojaData?.telefone || '');
+  const whatsapp = waRaw.replace(/\D/g, '').length >= 10 ? formatarTelefoneWhatsApp(waRaw) : '';
+
+  const saldoFinanciar = Number(proposta.saldo_financiar) || 0;
+  let parcelamento = Array.isArray(proposta.parcelamento) ? proposta.parcelamento : [];
+  if (parcelamento.length === 0 && saldoFinanciar > 0) {
+    const { data: taxasLoja } = await supabaseAdmin
+      .from('taxas_maquininha')
+      .select('parcelas, porcentagem')
+      .eq('loja_id', proposta.loja_id)
+      .order('parcelas', { ascending: true });
+    const taxas =
+      taxasLoja && taxasLoja.length > 0
+        ? taxasLoja.map((t) => ({ parcelas: Number(t.parcelas) || 0, porcentagem: Number(t.porcentagem) || 0 }))
+        : TAXAS_PADRAO_FALLBACK;
+    parcelamento = calcularTabelaParcelamento(saldoFinanciar, taxas);
+  }
 
   return crmBridgeJson(
     {
       ok: true,
-      loja: loja || { id: proposta.loja_id, nome: 'PhoneCenter' },
+      loja: {
+        id: lojaData?.id || proposta.loja_id,
+        nome: lojaData?.nome || 'PhoneCenter',
+        whatsapp,
+      },
       proposta: {
         protocolo: proposta.protocolo,
         cliente_nome: proposta.cliente_nome,
@@ -78,10 +113,11 @@ export async function GET(
         troca_capacidade: proposta.troca_capacidade,
         valor_troca: Number(proposta.valor_troca) || 0,
         entrada_pix: Number(proposta.entrada_pix) || 0,
-        saldo_financiar: Number(proposta.saldo_financiar) || 0,
-        parcelamento: proposta.parcelamento || [],
+        saldo_financiar: saldoFinanciar,
+        parcelamento,
         status: proposta.status,
         validade_ate: proposta.validade_ate,
+        expirada: proposta.status !== 'aceita' && propostaExpirada(proposta.validade_ate),
         aceita_em: proposta.aceita_em,
         created_at: proposta.created_at,
       },
@@ -103,15 +139,32 @@ export async function PATCH(
   try {
     const body = await req.json();
     const novoStatus = body?.status === 'recusada' ? 'recusada' : 'aceita';
+    const parcelaEscolhida = Number(body?.parcelas) > 0 ? Math.trunc(Number(body.parcelas)) : null;
 
     const { data: atual } = await supabaseAdmin
       .from('crm_propostas')
-      .select('id, loja_id, protocolo, cliente_nome, modelo_novo, status')
+      .select('id, loja_id, protocolo, cliente_nome, modelo_novo, status, validade_ate')
       .eq('token_publico', token)
       .maybeSingle();
 
     if (!atual) {
       return crmBridgeJson({ ok: false, error: 'Proposta não encontrada.' }, 404, req);
+    }
+
+    if (atual.status === 'aceita' || atual.status === 'recusada') {
+      return crmBridgeJson(
+        { ok: false, error: `Essa proposta já foi ${atual.status}.` },
+        409,
+        req
+      );
+    }
+
+    if (novoStatus === 'aceita' && propostaExpirada(atual.validade_ate)) {
+      return crmBridgeJson(
+        { ok: false, error: 'Essa proposta expirou. Peça uma nova simulação ao vendedor.' },
+        410,
+        req
+      );
     }
 
     const { data, error } = await supabaseAdmin
@@ -129,10 +182,11 @@ export async function PATCH(
       return crmBridgeJson({ ok: false, error: error.message }, 500, req);
     }
 
+    const detalheParcela = parcelaEscolhida ? ` (preferência: ${parcelaEscolhida}x no cartão)` : '';
     await registrarAlertaPropostaNoChat(
       String(atual.loja_id),
       novoStatus === 'aceita'
-        ? `🎉 PROPOSTA ACEITA! ${atual.cliente_nome || 'Cliente'} aceitou ${atual.protocolo} (${atual.modelo_novo})! Pode fechar a venda e emitir notinha.`
+        ? `🎉 PROPOSTA ACEITA! ${atual.cliente_nome || 'Cliente'} aceitou ${atual.protocolo} (${atual.modelo_novo})${detalheParcela}! Pode fechar a venda e emitir notinha.`
         : `⚠️ Proposta ${atual.protocolo} (${atual.modelo_novo}) foi recusada por ${atual.cliente_nome || 'Cliente'}.`,
       String(atual.protocolo || '')
     );

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import {
   CheckCircle2,
@@ -9,6 +9,8 @@ import {
   Smartphone,
   Clock,
   RefreshCw,
+  MessageCircle,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface Parcela {
@@ -32,6 +34,7 @@ interface PropostaPublica {
   parcelamento: Parcela[];
   status: string;
   validade_ate: string;
+  expirada?: boolean;
   aceita_em: string | null;
   created_at: string;
 }
@@ -44,9 +47,12 @@ export default function PropostaPublicaPage() {
   const token = params?.token || '';
 
   const [lojaNome, setLojaNome] = useState('PhoneCenter');
+  const [lojaWhatsapp, setLojaWhatsapp] = useState('');
   const [proposta, setProposta] = useState<PropostaPublica | null>(null);
+  const [parcelaSelecionada, setParcelaSelecionada] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  const [erroAcao, setErroAcao] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState(false);
 
   useEffect(() => {
@@ -60,32 +66,66 @@ export default function PropostaPublicaPage() {
           return;
         }
         if (d.loja?.nome) setLojaNome(d.loja.nome);
+        if (d.loja?.whatsapp) setLojaWhatsapp(String(d.loja.whatsapp));
         setProposta(d.proposta);
+        const lista = Array.isArray(d.proposta?.parcelamento) ? (d.proposta.parcelamento as Parcela[]) : [];
+        const padrao12 = lista.find((p) => p.parcelas === 12) || lista[lista.length - 1];
+        if (padrao12) setParcelaSelecionada(padrao12.parcelas);
       })
       .catch(() => setErro('Erro ao carregar proposta.'))
       .finally(() => setLoading(false));
   }, [token]);
 
+  const parcelaAtiva = useMemo(
+    () => proposta?.parcelamento.find((p) => p.parcelas === parcelaSelecionada) || null,
+    [proposta, parcelaSelecionada]
+  );
+
+  const economiaPercentual = useMemo(() => {
+    if (!proposta || proposta.valor_aparelho <= 0) return 0;
+    const desconto = Math.max(0, Number(proposta.valor_troca) || 0) + Math.max(0, Number(proposta.entrada_pix) || 0);
+    return Math.min(100, Math.round((desconto / proposta.valor_aparelho) * 100));
+  }, [proposta]);
+
   const aceitarProposta = async () => {
-    if (!token) return;
+    if (!token || !proposta) return;
     setConfirmando(true);
+    setErroAcao(null);
     try {
       const res = await fetch(`/api/publico/proposta/${encodeURIComponent(token)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'aceita' }),
+        body: JSON.stringify({ status: 'aceita', parcelas: parcelaSelecionada }),
       });
       const data = await res.json();
-      if (res.ok && data.ok && proposta) {
-        setProposta({
-          ...proposta,
-          status: 'aceita',
-          aceita_em: data.proposta?.aceita_em || new Date().toISOString(),
-        });
+      if (!res.ok || !data.ok) {
+        setErroAcao(data?.error || 'Não foi possível confirmar a proposta agora.');
+        return;
       }
+      setProposta({
+        ...proposta,
+        status: 'aceita',
+        expirada: false,
+        aceita_em: data.proposta?.aceita_em || new Date().toISOString(),
+      });
+    } catch {
+      setErroAcao('Falha de conexão ao confirmar a proposta.');
     } finally {
       setConfirmando(false);
     }
+  };
+
+  const abrirWhatsAppLoja = () => {
+    if (!proposta) return;
+    const numero = lojaWhatsapp.replace(/\D/g, '');
+    const base = numero ? `https://wa.me/${numero}` : 'https://wa.me/';
+    const resumoParcela = parcelaAtiva
+      ? `\nOpção preferida: *${parcelaAtiva.parcelas}x de ${formatBRL(parcelaAtiva.valorParcela)}*`
+      : '';
+    const msg =
+      `Olá ${lojaNome}! ${proposta.status === 'aceita' ? 'Acabei de aceitar' : 'Quero tirar uma dúvida sobre'} a proposta *${proposta.protocolo}* (${proposta.modelo_novo}).\n` +
+      `Saldo: *${formatBRL(proposta.saldo_financiar)}*${resumoParcela}`;
+    window.open(`${base}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };
 
   if (loading) {
@@ -108,6 +148,8 @@ export default function PropostaPublicaPage() {
   }
 
   const aceita = proposta.status === 'aceita';
+  const expirada = Boolean(proposta.expirada) && !aceita;
+  const recusada = proposta.status === 'recusada';
 
   return (
     <div className="min-h-screen bg-[#090d16] text-white py-8 px-4 print:bg-white print:text-black">
@@ -136,10 +178,12 @@ export default function PropostaPublicaPage() {
             className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${
               aceita
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                : 'bg-[#0066FF]/20 text-blue-200 border border-[#0066FF]/40'
+                : expirada || recusada
+                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                  : 'bg-[#0066FF]/20 text-blue-200 border border-[#0066FF]/40'
             }`}
           >
-            {aceita ? '✓ Aceita' : proposta.status}
+            {aceita ? '✓ Aceita' : expirada ? 'Expirada' : proposta.status}
           </span>
         </div>
 
@@ -155,7 +199,14 @@ export default function PropostaPublicaPage() {
             </div>
           </div>
 
-          {/* Aparelho + Resumo */}
+          {expirada && (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200 print:hidden">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              Esta proposta passou da validade. Fale com o vendedor no WhatsApp para atualizar os valores.
+            </div>
+          )}
+
+          {/* Comparativo visual da negociação */}
           <div className="rounded-2xl bg-[#090d16] border border-white/10 p-4 space-y-3 print:bg-slate-50 print:border-slate-300">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -177,7 +228,7 @@ export default function PropostaPublicaPage() {
               <div className="flex items-center justify-between pt-2 border-t border-white/10 text-sm">
                 <span className="flex items-center gap-1.5 text-amber-300 print:text-amber-700">
                   <RefreshCw className="w-4 h-4" />
-                  Aparelho na troca ({proposta.troca_modelo} {proposta.troca_capacidade})
+                  Seu usado na troca ({proposta.troca_modelo} {proposta.troca_capacidade})
                 </span>
                 <strong className="text-amber-300 print:text-amber-700">
                   - {formatBRL(proposta.valor_troca)}
@@ -194,6 +245,21 @@ export default function PropostaPublicaPage() {
               </div>
             )}
 
+            {economiaPercentual > 0 && (
+              <div className="space-y-1 pt-1">
+                <div className="flex justify-between text-[11px] text-slate-400">
+                  <span>Já coberto por troca / entrada</span>
+                  <span className="text-emerald-400 font-semibold">{economiaPercentual}% do valor</span>
+                </div>
+                <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400"
+                    style={{ width: `${economiaPercentual}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
             <div className="flex items-center justify-between pt-3 border-t border-white/15 text-base">
               <span className="font-bold">Saldo Restante</span>
               <strong className="text-2xl text-emerald-400 print:text-emerald-700">
@@ -202,28 +268,50 @@ export default function PropostaPublicaPage() {
             </div>
           </div>
 
-          {/* Tabela de Parcelamento */}
+          {/* Tabela de Parcelamento Interativa */}
           {proposta.parcelamento.length > 0 && (
             <div className="space-y-2">
-              <h2 className="text-sm font-bold text-white print:text-black">
-                Opções de Parcelamento no Cartão
-              </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {proposta.parcelamento.map((p) => (
-                  <div
-                    key={p.parcelas}
-                    className="p-3 rounded-xl bg-[#090d16] border border-white/10 print:bg-white print:border-slate-300"
-                  >
-                    <div className="text-xs text-slate-400">{p.parcelas}x no cartão</div>
-                    <div className="font-bold text-sm text-white print:text-black">
-                      {formatBRL(p.valorParcela)}
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      Total {formatBRL(p.totalComTaxa)}
-                    </div>
-                  </div>
-                ))}
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-white print:text-black">
+                  Escolha sua opção no cartão
+                </h2>
+                {parcelaAtiva && (
+                  <span className="text-xs text-blue-300 print:hidden">
+                    Selecionada: <strong>{parcelaAtiva.parcelas}x</strong>
+                  </span>
+                )}
               </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {proposta.parcelamento.map((p) => {
+                  const ativa = p.parcelas === parcelaSelecionada;
+                  return (
+                    <button
+                      type="button"
+                      key={p.parcelas}
+                      onClick={() => setParcelaSelecionada(p.parcelas)}
+                      className={`text-left p-3 rounded-xl border transition cursor-pointer print:bg-white print:border-slate-300 ${
+                        ativa
+                          ? 'bg-[#0066FF]/20 border-[#0066FF] ring-1 ring-[#0066FF]/60'
+                          : 'bg-[#090d16] border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="text-xs text-slate-400">{p.parcelas}x no cartão</div>
+                      <div className="font-bold text-sm text-white print:text-black tabular-nums">
+                        {formatBRL(p.valorParcela)}
+                      </div>
+                      <div className="text-[11px] text-slate-500 tabular-nums">
+                        Total {formatBRL(p.totalComTaxa)}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {erroAcao && (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200 print:hidden">
+              {erroAcao}
             </div>
           )}
 
@@ -237,26 +325,34 @@ export default function PropostaPublicaPage() {
 
           {/* Ações */}
           <div className="flex flex-wrap gap-3 pt-2 print:hidden">
-            {!aceita ? (
+            {!aceita && !expirada && !recusada && (
               <button
                 onClick={aceitarProposta}
                 disabled={confirmando}
-                className="flex-1 py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/25"
+                className="flex-1 py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/25 cursor-pointer"
               >
                 <CheckCircle2 className="w-5 h-5" />
-                {confirmando ? 'Confirmando...' : 'Aceitar Proposta e Reservar'}
+                {confirmando
+                  ? 'Confirmando...'
+                  : parcelaAtiva
+                    ? `Aceitar em ${parcelaAtiva.parcelas}x`
+                    : 'Aceitar Proposta e Reservar'}
               </button>
-            ) : (
-              <div className="flex-1 py-3 px-5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold text-sm flex items-center justify-center gap-2">
-                <CheckCircle2 className="w-5 h-5" />
-                Proposta aceita! Avise seu vendedor no WhatsApp.
-              </div>
             )}
             <button
-              onClick={() => window.print()}
-              className="py-3 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm flex items-center gap-2"
+              onClick={abrirWhatsAppLoja}
+              className={`${
+                aceita || expirada || recusada ? 'flex-1 bg-emerald-600 hover:bg-emerald-500' : 'bg-[#0066FF] hover:bg-[#0052CC]'
+              } py-3 px-5 rounded-xl text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer`}
             >
-              <Printer className="w-4 h-4" /> Baixar / Imprimir PDF
+              <MessageCircle className="w-4 h-4" />
+              {aceita ? 'Confirmar reserva no WhatsApp' : 'Falar no WhatsApp'}
+            </button>
+            <button
+              onClick={() => window.print()}
+              className="py-3 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm flex items-center gap-2 cursor-pointer"
+            >
+              <Printer className="w-4 h-4" /> PDF
             </button>
           </div>
         </div>

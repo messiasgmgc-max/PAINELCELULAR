@@ -18,6 +18,8 @@ import {
   nomeDoLojista,
   numeroDaSaida,
   resumoDaSaida,
+  textoCobrancaConferenciaParaGrupo,
+  textoDaDevolucaoParaGrupo,
   textoDaSaidaParaGrupo,
   validarFechamento,
   type AparelhoParaSaida,
@@ -196,6 +198,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, grupo: envio.success ? 'enviado' : 'falhou', texto });
     }
 
+    // -------------------------------------------------- cobrar_conferencia
+    if (acao === 'cobrar_conferencia') {
+      if (saida.situacao !== 'aberta') return erro('Essa saída já foi encerrada.', 409);
+      const { data: loja } = await supabaseAdmin.from('lojas').select('nome').eq('id', lojaId).maybeSingle();
+      const texto = textoCobrancaConferenciaParaGrupo(saida, String(loja?.nome || 'Phone Center'));
+      const grupo = (await grupoDaLoja(lojaId, 'atacado'))?.jid;
+      if (!grupo) return NextResponse.json({ ok: true, grupo: 'sem_grupo', texto });
+      const envio = await enviarTextoWhatsApp({ lojaId, telefone: grupo, texto }).catch(() => ({ success: false }));
+      if (envio.success) {
+        await log(lojaId, usuario, 'Lembrete de conferência no atacado', `Saída #${numero} (${saida.lojista_nome}): lembrete enviado ao grupo de atacado.`);
+      }
+      return NextResponse.json({ ok: true, grupo: envio.success ? 'enviado' : 'falhou', texto });
+    }
+
     // --------------------------------------------------------------- precos
     if (acao === 'precos') {
       if (!gestor) return erro('Só o dono ou o gerente define o preço.', 403);
@@ -289,7 +305,21 @@ export async function POST(request: Request) {
       const { error } = await supabaseAdmin.from('saidas_atacado').update({ itens: plano.itens, situacao: plano.situacao, eventos }).eq('id', id).eq('loja_id', lojaId);
       if (error) throw error;
       await log(lojaId, usuario, 'Devolução de saída de atacado', `Saída #${numero} (${saida.lojista_nome}): voltou ao estoque ${plano.devolvidos.map((i) => i.descricao).join('; ')}`, saida.itens, plano.itens);
-      return NextResponse.json({ ok: true, saida: paraQuemPediu({ ...saida, itens: plano.itens, situacao: plano.situacao, eventos }, gestor) });
+      const saidaAtualizada: SaidaAtacado = { ...saida, itens: plano.itens, situacao: plano.situacao, eventos };
+      let grupo: 'enviado' | 'sem_grupo' | 'falhou' = 'sem_grupo';
+      try {
+        const destino = (await grupoDaLoja(lojaId, 'atacado'))?.jid;
+        if (destino) {
+          const { data: loja } = await supabaseAdmin.from('lojas').select('nome').eq('id', lojaId).maybeSingle();
+          const texto = textoDaDevolucaoParaGrupo(saidaAtualizada, plano.devolvidos, quem, agora, String(loja?.nome || 'Phone Center'));
+          const envio = await enviarTextoWhatsApp({ lojaId, telefone: destino, texto }).catch(() => ({ success: false }));
+          grupo = envio.success ? 'enviado' : 'falhou';
+        }
+      } catch (errNotif) {
+        console.warn('[Saída Atacado] Aviso ao notificar devolução no grupo de atacado:', errNotif);
+        grupo = 'falhou';
+      }
+      return NextResponse.json({ ok: true, grupo, saida: paraQuemPediu(saidaAtualizada, gestor) });
     }
 
     return erro('Ação desconhecida.');

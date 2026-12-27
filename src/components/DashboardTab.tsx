@@ -13,6 +13,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePanelMode } from '@/hooks/usePanelMode';
 import { canViewFinancials } from '@/lib/utils';
 import { CartaoPagamentosEquipe } from '@/components/contador/CartaoPagamentosEquipe';
+import { FilaAtacadoResumoCard } from '@/components/dashboard/FilaAtacadoResumoCard';
 import {
   filtrarOsDoPeriodo,
   formatarReais,
@@ -231,6 +232,7 @@ export function DashboardTab() {
       )}
 
       {veFinanceiro && <CartaoPagamentosEquipe />}
+      <FilaAtacadoResumoCard veFinanceiro={veFinanceiro} />
 
       {/* KPIs */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

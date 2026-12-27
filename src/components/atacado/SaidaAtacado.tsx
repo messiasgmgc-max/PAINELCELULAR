@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Camera, Check, ChevronDown, ChevronUp, Image as ImageIcon, PackageOpen, Search, Trash2, Undo2 } from 'lucide-react';
+import { Bell, Camera, Check, ChevronDown, ChevronUp, Image as ImageIcon, PackageOpen, Search, Trash2, Undo2 } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/hooks/useAuth';
 import { useAparelhos } from '@/hooks/useAparelhos';
@@ -28,7 +28,9 @@ import {
   pendenciasDaSaida,
   quandoBr,
   resumoDaSaida,
+  resumoFinanceiroDaFila,
   validarNovaSaida,
+  type PendenciaSaida,
   type SaidaAtacado,
 } from '@/lib/atacado/saidas';
 
@@ -278,14 +280,30 @@ function LinhaSaida({ saida, gestor, meu, onMudou }: { saida: SaidaAtacado; gest
   const precosDigitados = () => Object.fromEntries(Object.entries(precos).map(([id, texto]) => [id, lerValorDigitado(texto) || 0]));
   const totalNaTela = saida.itens.filter((i) => i.situacao === 'fora').reduce((t, i) => t + (lerValorDigitado(precoDe(i.aparelhoId, i.preco)) || 0), 0);
 
-  const chamar = async (corpo: Record<string, unknown>, sucesso: string) => {
+  const chamar = async (
+    corpo: Record<string, unknown>,
+    sucesso: string,
+    opcoes?: { mostrarStatusGrupo?: boolean; limparEstado?: boolean; recarregar?: boolean; avisoSemGrupo?: string; erroEnvio?: string }
+  ) => {
+    const mostrarStatusGrupo = opcoes?.mostrarStatusGrupo ?? false;
+    const limparEstado = opcoes?.limparEstado ?? true;
+    const recarregar = opcoes?.recarregar ?? true;
     setOcupada(true);
     try {
-      await pedir('/api/atacado/saidas', { id: saida.id, ...corpo });
-      toast.success(sucesso);
-      setPrecos({});
-      setDevolvendo(null);
-      onMudou();
+      const resp = await pedir<{ grupo?: 'enviado' | 'sem_grupo' | 'falhou' }>('/api/atacado/saidas', { id: saida.id, ...corpo });
+      if (mostrarStatusGrupo) {
+        if (resp?.grupo === 'enviado') toast.success(`${sucesso} Grupo de atacado avisado.`);
+        else if (resp?.grupo === 'sem_grupo') toast.warning(opcoes?.avisoSemGrupo || `${sucesso} (Nenhum grupo de atacado vinculado.)`);
+        else if (resp?.grupo === 'falhou') toast.warning(opcoes?.erroEnvio || `${sucesso} (Aviso no grupo falhou.)`);
+        else toast.success(sucesso);
+      } else {
+        toast.success(sucesso);
+      }
+      if (limparEstado) {
+        setPrecos({});
+        setDevolvendo(null);
+      }
+      if (recarregar) onMudou();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Não foi possível concluir.', { duration: 9000 });
     } finally {
@@ -369,7 +387,15 @@ function LinhaSaida({ saida, gestor, meu, onMudou }: { saida: SaidaAtacado; gest
                   podeDevolver &&
                   (devolvendo === i.aparelhoId ? (
                     <>
-                      <button className={ACAO} disabled={ocupada} onClick={() => chamar({ acao: 'devolver', aparelhoIds: [i.aparelhoId] }, `${i.descricao} voltou ao estoque.`)}>
+                      <button
+                        className={ACAO}
+                        disabled={ocupada}
+                        onClick={() =>
+                          chamar({ acao: 'devolver', aparelhoIds: [i.aparelhoId] }, `${i.descricao} voltou ao estoque.`, {
+                            mostrarStatusGrupo: true,
+                          })
+                        }
+                      >
                         <Check className="w-3 h-3" /> Confirmar devolução
                       </button>
                       <button className={ACAO} onClick={() => setDevolvendo(null)}>
@@ -399,6 +425,23 @@ function LinhaSaida({ saida, gestor, meu, onMudou }: { saida: SaidaAtacado; gest
               <ImageIcon className="w-3 h-3" /> Anexar da galeria
               <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { anexar(Array.from(e.target.files || [])); e.target.value = ''; }} />
             </label>
+            {emAberto && (
+              <button
+                className={ACAO}
+                disabled={ocupada}
+                onClick={() =>
+                  chamar({ acao: 'cobrar_conferencia' }, 'Lembrete de conferência enviado.', {
+                    mostrarStatusGrupo: true,
+                    limparEstado: false,
+                    recarregar: false,
+                    avisoSemGrupo: 'Nenhum grupo de atacado vinculado para enviar o lembrete.',
+                    erroEnvio: 'Não foi possível enviar o lembrete no grupo agora.',
+                  })
+                }
+              >
+                <Bell className="w-3 h-3" /> Cobrar no grupo
+              </button>
+            )}
             {saida.venda_id && (
               <a className={ACAO} href={`/recibo/${saida.venda_id}`} target="_blank" rel="noreferrer">
                 Abrir recibo da venda
@@ -457,6 +500,7 @@ export function SaidasAtacado({ gestor, versao, comBotao = false }: { gestor: bo
   const [aviso, setAviso] = useState<string | null>(null);
   const [nova, setNova] = useState(false);
   const [verEncerradas, setVerEncerradas] = useState(false);
+  const [filtro, setFiltro] = useState<'todas' | PendenciaSaida>('todas');
 
   const carregar = useCallback(async () => {
     try {
@@ -476,11 +520,21 @@ export function SaidasAtacado({ gestor, versao, comBotao = false }: { gestor: bo
   const minhas = (saidas || []).filter((s) => gestor || s.criado_por_id === usuario?.id);
   const abertas = minhas.filter((s) => s.situacao === 'aberta');
   const encerradas = minhas.filter((s) => s.situacao !== 'aberta');
-  const semPreco = abertas.reduce((t, s) => t + resumoDaSaida(s).semPreco, 0);
-  const comLojista = abertas.reduce((t, s) => t + resumoDaSaida(s).fora, 0);
+  const resumoFila = useMemo(() => resumoFinanceiroDaFila(abertas), [abertas]);
+  const abertasFiltradas = useMemo(
+    () => (filtro === 'todas' ? abertas : abertas.filter((s) => pendenciasDaSaida(s).includes(filtro))),
+    [abertas, filtro]
+  );
 
   // Na Minha Área o cartão só aparece quando há o que ver; na aba Atacado ele é a porta de entrada.
   if (!comBotao && !aviso && minhas.length === 0) return null;
+
+  const chips: Array<{ id: 'todas' | PendenciaSaida; label: string; count: number }> = [
+    { id: 'todas', label: 'Todas', count: abertas.length },
+    { id: 'sem_preco', label: 'Sem preço', count: abertas.filter((s) => pendenciasDaSaida(s).includes('sem_preco')).length },
+    { id: 'sem_foto', label: 'Sem foto', count: resumoFila.semFoto },
+    { id: 'parada', label: 'Paradas +3d', count: resumoFila.paradas },
+  ];
 
   return (
     <GlassCard className="rounded-2xl p-4 sm:p-6">
@@ -488,7 +542,9 @@ export function SaidasAtacado({ gestor, versao, comBotao = false }: { gestor: bo
         <div>
           <h3 className="font-bold text-foreground">Saídas de atacado</h3>
           <p className="text-xs text-muted-foreground">
-            {abertas.length === 0 ? 'Nenhum aparelho com lojista esperando fechamento.' : `${comLojista} aparelho(s) com lojista em ${abertas.length} saída(s)${semPreco > 0 ? ` · ${semPreco} aguardando preço` : ''}.`}
+            {abertas.length === 0
+              ? 'Nenhum aparelho com lojista esperando fechamento.'
+              : `${resumoFila.aparelhosFora} aparelho(s) com lojista em ${abertas.length} saída(s)${resumoFila.semPreco > 0 ? ` · ${resumoFila.semPreco} aguardando preço` : ''}.`}
           </p>
         </div>
         {comBotao && (
@@ -498,19 +554,66 @@ export function SaidasAtacado({ gestor, versao, comBotao = false }: { gestor: bo
         )}
       </div>
 
+      {abertas.length > 0 && (
+        <div className="mt-3 space-y-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="rounded-xl border border-border/60 bg-background/40 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Na rua</p>
+              <p className="text-sm font-bold tabular-nums text-foreground">{resumoFila.aparelhosFora} un</p>
+            </div>
+            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wider text-amber-600 dark:text-amber-400">Sem preço</p>
+              <p className="text-sm font-bold tabular-nums text-amber-600 dark:text-amber-400">{resumoFila.semPreco} un</p>
+            </div>
+            <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wider text-cyan-600 dark:text-cyan-400">Precificado</p>
+              <p className="text-sm font-bold tabular-nums text-foreground">{formatarReais(resumoFila.totalNaRua)}</p>
+            </div>
+            {gestor && (
+              <div className="rounded-xl border border-rose-500/20 bg-rose-500/5 px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-rose-600 dark:text-rose-400">Custo em risco</p>
+                <p className="text-sm font-bold tabular-nums text-foreground">{formatarReais(resumoFila.custoEmRisco)}</p>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {chips.map((c) => {
+              const ativo = filtro === c.id;
+              return (
+                <button
+                  key={c.id}
+                  onClick={() => setFiltro(c.id)}
+                  className={cn(
+                    'text-[11px] font-semibold px-2.5 py-1 rounded-full border transition cursor-pointer',
+                    ativo
+                      ? 'border-cyan-500 bg-cyan-500/15 text-cyan-600 dark:text-cyan-300'
+                      : 'border-border text-muted-foreground hover:text-foreground hover:border-cyan-500/40'
+                  )}
+                >
+                  {c.label} ({c.count})
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {aviso ? (
         <p className="mt-3 text-xs text-amber-600 dark:text-amber-400">{aviso}</p>
       ) : !saidas ? (
         <Vazio>Carregando...</Vazio>
       ) : (
         <>
-          {abertas.length > 0 && (
+          {abertasFiltradas.length > 0 ? (
             <ul className="mt-2 divide-y divide-border/60">
-              {abertas.map((s) => (
+              {abertasFiltradas.map((s) => (
                 <LinhaSaida key={s.id} saida={s} gestor={gestor} meu={s.criado_por_id === usuario?.id} onMudou={carregar} />
               ))}
             </ul>
-          )}
+          ) : abertas.length > 0 ? (
+            <p className="mt-3 text-xs text-muted-foreground">Nenhuma saída nesse filtro.</p>
+          ) : null}
           {encerradas.length > 0 && (
             <>
               <button className="mt-3 text-xs font-semibold text-muted-foreground hover:text-foreground inline-flex items-center gap-1 cursor-pointer" onClick={() => setVerEncerradas(!verEncerradas)}>

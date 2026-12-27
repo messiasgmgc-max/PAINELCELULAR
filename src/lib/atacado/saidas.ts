@@ -332,3 +332,92 @@ export function textoDaSaidaParaGrupo(s: SaidaAtacado, nomeLoja: string): string
   ];
   return linhas.join('\n');
 }
+
+/** Aviso que o bot manda no grupo de atacado quando um ou mais aparelhos voltam ao estoque. */
+export function textoDaDevolucaoParaGrupo(
+  s: SaidaAtacado,
+  devolvidos: ItemSaida[],
+  por: string,
+  em: string,
+  nomeLoja: string
+): string {
+  const todosDevolvidos = s.itens.every((i) => i.situacao === 'devolvido');
+  const linhas = [
+    `↩️ *DEVOLUÇÃO DE ATACADO #${numeroDaSaida(s.id)} - ${nomeLoja.toUpperCase()}*`,
+    `👤 Lojista: *${s.lojista_nome}*`,
+    `🕒 ${quandoBr(em)} · devolvido por ${por}`,
+    '',
+    ...devolvidos.map((i, n) => `${n + 1}. ${i.descricao}${i.imei ? ` · IMEI ${i.imei}` : ''}${mexeNoEstoque(i) ? ' · _voltou ao estoque_' : ''}`),
+    '',
+    todosDevolvidos
+      ? '✅ Todos os itens dessa saída foram devolvidos.'
+      : `ℹ️ Ainda restam ${s.itens.filter((i) => i.situacao === 'fora').length} item(ns) com o lojista nessa saída.`,
+    '',
+    '_Aviso gerado pelo Painel Phone Center_',
+  ];
+  return linhas.join('\n');
+}
+
+export interface ResumoFilaAtacado {
+  saidasAbertas: number;
+  aparelhosFora: number;
+  semPreco: number;
+  semFoto: number;
+  paradas: number;
+  totalNaRua: number;
+  custoEmRisco: number;
+}
+
+/** Visão consolidada da fila aberta de atacado para o topo do painel. */
+export function resumoFinanceiroDaFila(saidas: SaidaAtacado[], agora: Date = new Date()): ResumoFilaAtacado {
+  const abertas = saidas.filter((s) => s.situacao === 'aberta');
+  let aparelhosFora = 0;
+  let semPreco = 0;
+  let semFoto = 0;
+  let paradas = 0;
+  let totalNaRua = 0;
+  let custoEmRisco = 0;
+
+  for (const s of abertas) {
+    const r = resumoDaSaida(s);
+    const pend = pendenciasDaSaida(s, agora);
+    aparelhosFora += r.fora;
+    semPreco += r.semPreco;
+    totalNaRua += r.total;
+    custoEmRisco += r.custo;
+    if (pend.includes('sem_foto')) semFoto += 1;
+    if (pend.includes('parada')) paradas += 1;
+  }
+
+  return {
+    saidasAbertas: abertas.length,
+    aparelhosFora,
+    semPreco,
+    semFoto,
+    paradas,
+    totalNaRua: dinheiro(totalNaRua),
+    custoEmRisco: dinheiro(custoEmRisco),
+  };
+}
+
+/** Lembrete enviado ao grupo de atacado quando uma saída está parada aguardando preço ou conferência. */
+export function textoCobrancaConferenciaParaGrupo(s: SaidaAtacado, nomeLoja: string): string {
+  const r = resumoDaSaida(s);
+  const fora = s.itens.filter((i) => i.situacao === 'fora');
+  const linhas = [
+    `⏰ *CONFERÊNCIA PENDENTE #${numeroDaSaida(s.id)} - ${nomeLoja.toUpperCase()}*`,
+    `👤 Lojista: *${s.lojista_nome}*`,
+    `🕒 Saiu em ${quandoBr(s.created_at)}`,
+    '',
+    ...fora.map((i, n) => `${n + 1}. ${i.descricao}${i.imei ? ` · IMEI ${i.imei}` : ''}${numero(i.preco) > 0 ? ` · ${reais(numero(i.preco))}` : ' · _falta preço_'}`),
+    '',
+    r.semPreco > 0
+      ? `💬 Precisamos definir o preço de ${r.semPreco} item(ns) ou confirmar devolução no painel.`
+      : '💬 Confirme se já foi pago, jogado no fiado ou devolvido.',
+    '',
+    '_Lembrete gerado pelo Painel Phone Center_',
+  ];
+  return linhas.join('\n');
+}
+
+

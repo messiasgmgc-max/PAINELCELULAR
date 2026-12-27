@@ -28,6 +28,9 @@ import {
   type Relatorio,
 } from '@/lib/relatorios/regras';
 import { baixarExcel, imprimirRelatorios } from '@/lib/relatorios/exportar';
+import { RankingVendedoresCard } from '@/components/relatorios/RankingVendedoresCard';
+import { analisarAntiEncalhe } from '@/lib/estoque/antiEncalhe';
+import { formatarReais } from '@/lib/dashboard/resumo';
 
 const BOTAO_PRIMARIO =
   'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 border border-cyan-400/30 shadow-md transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none cursor-pointer whitespace-nowrap';
@@ -134,6 +137,8 @@ export function RelatoriosTab() {
     lista.push(relatorioEstoque(dados.aparelhos, dados.hoje));
     return lista;
   }, [dados.vendas, dados.lancamentos, dados.ordens, dados.regras, dados.semFinanceiro, dados.parcelas, dados.contratos, dados.aparelhos, dados.hoje, inicio, fim]);
+
+  const antiEncalhe = useMemo(() => analisarAntiEncalhe(dados.aparelhos), [dados.aparelhos]);
 
   if (!canViewFinancials(usuario)) {
     return (
@@ -243,6 +248,56 @@ export function RelatoriosTab() {
           </button>
         ))}
       </div>
+
+      {!dados.loading && !dados.error && (atual.id === 'vendas' || atual.id === 'comissoes') && (
+        <RankingVendedoresCard
+          vendas={dados.vendas}
+          titulo={`Ranking de Vendedores · ${rotuloPeriodo(inicio, fim)}`}
+        />
+      )}
+
+      {!dados.loading && !dados.error && atual.id === 'estoque' && (antiEncalhe.emAtencao > 0 || antiEncalhe.criticos > 0) && (
+        <GlassCard className="rounded-2xl space-y-3 border border-amber-500/30">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-bold text-foreground">Alerta Anti-Encalhe</h3>
+              <p className="text-xs text-muted-foreground">
+                Aparelhos parados no estoque ativo exigindo giro comercial.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs font-semibold tabular-nums">
+              <span className="px-2.5 py-1 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                Atenção (20–39d): {antiEncalhe.emAtencao} · {formatarReais(antiEncalhe.capitalParadoAtencao)}
+              </span>
+              <span className="px-2.5 py-1 rounded-full border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                Crítico (+40d): {antiEncalhe.criticos} · {formatarReais(antiEncalhe.capitalParadoCritico)}
+              </span>
+            </div>
+          </div>
+          <ul className="divide-y divide-border/60">
+            {antiEncalhe.topItens.map((item) => (
+              <li key={item.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+                <span className="min-w-0 flex-1">
+                  <span className="font-semibold text-foreground truncate block">{item.descricao}</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {item.diasParado} dias parado · custo {formatarReais(item.custo)}
+                  </span>
+                </span>
+                <span
+                  className={cn(
+                    'text-[11px] font-semibold px-2.5 py-1 rounded-full border whitespace-nowrap',
+                    item.nivel === 'critico'
+                      ? 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                      : 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                  )}
+                >
+                  {item.rotuloAcao}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </GlassCard>
+      )}
 
       <GlassCard className="rounded-2xl space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">

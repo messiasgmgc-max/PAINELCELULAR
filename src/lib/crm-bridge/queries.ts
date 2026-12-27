@@ -100,7 +100,7 @@ export interface RankingVendasBridge {
   topModelos: Array<{ modelo: string; quantidade: number; faturamento: number }>;
 }
 
-const TAXAS_PADRAO_FALLBACK: Array<{ parcelas: number; porcentagem: number }> = [
+export const TAXAS_PADRAO_FALLBACK: Array<{ parcelas: number; porcentagem: number }> = [
   { parcelas: 1, porcentagem: 3.49 },
   { parcelas: 2, porcentagem: 4.59 },
   { parcelas: 3, porcentagem: 5.49 },

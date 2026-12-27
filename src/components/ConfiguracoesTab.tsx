@@ -6,6 +6,13 @@ import { TERMO_PADRAO } from '@/lib/recibo/termo';
 import { checkIsStoreAdmin } from '@/lib/utils';
 import { useEffect, useState } from 'react';
 import { MENSAGEM_RECIBO_PADRAO, VARIAVEIS_RECIBO, lerConfigReciboWhatsapp, salvarConfigReciboWhatsapp } from '@/lib/whatsapp/reciboWhatsapp';
+import {
+  CONFIG_POS_VENDA_PADRAO,
+  REGRAS_POS_VENDA,
+  lerConfigPosVenda,
+  salvarConfigPosVenda,
+  type ConfigPosVenda,
+} from '@/lib/whatsapp/posVenda';
 import { lerModoPdvMinhaArea, salvarModoPdvMinhaArea, type ModoPdvMinhaArea } from '@/lib/vendas/configPdv';
 import { buscarTodasPaginas } from '@/lib/supabase/paginar';
 import { GlassCard } from '@/components/GlassCard';
@@ -137,6 +144,10 @@ export function ConfiguracoesTab() {
   const [modoPdvMinhaArea, setModoPdvMinhaArea] = useState<ModoPdvMinhaArea>('completo');
   const [salvandoModoPdv, setSalvandoModoPdv] = useState(false);
 
+  // Regras e janela anti-spam de pós-venda automático (salvas em lojas.configuracoes.pos_venda).
+  const [posVendaConfig, setPosVendaConfig] = useState<ConfigPosVenda>(CONFIG_POS_VENDA_PADRAO);
+  const [salvandoPosVenda, setSalvandoPosVenda] = useState(false);
+
   useEffect(() => {
     if (!usuario?.lojaId) return;
     const dataLoja = usuario.lojaId;
@@ -158,6 +169,7 @@ export function ConfiguracoesTab() {
         setReciboWhatsappMensagem(salvo.mensagem);
         setVendedorBot(lerVendedorPadraoBot(data.configuracoes));
         setModoPdvMinhaArea(lerModoPdvMinhaArea(data.configuracoes));
+        setPosVendaConfig(lerConfigPosVenda(data.configuracoes));
 
         const notifSalvas = configObj.notificacoes || {};
         if (typeof notifSalvas.email === 'boolean') setNotificacoesEmail(notifSalvas.email);
@@ -234,6 +246,24 @@ export function ConfiguracoesTab() {
       toast.error('Não foi possível salvar o recibo no WhatsApp.', { description: err?.message });
     } finally {
       setSalvandoReciboWhatsapp(false);
+    }
+  };
+
+  const salvarPosVenda = async () => {
+    if (!usuario?.lojaId) return;
+    setSalvandoPosVenda(true);
+    try {
+      const { data, error } = await supabase.from('lojas').select('configuracoes').eq('id', usuario.lojaId).maybeSingle();
+      if (error) throw error;
+      const configuracoes = salvarConfigPosVenda(data?.configuracoes, posVendaConfig);
+      const { error: erroUpdate } = await supabase.from('lojas').update({ configuracoes }).eq('id', usuario.lojaId);
+      if (erroUpdate) throw erroUpdate;
+      setPosVendaConfig(lerConfigPosVenda(configuracoes));
+      toast.success('Regras de pós-venda salvas.');
+    } catch (err: any) {
+      toast.error('Não foi possível salvar o pós-venda.', { description: err?.message });
+    } finally {
+      setSalvandoPosVenda(false);
     }
   };
 
@@ -1023,6 +1053,84 @@ export function ConfiguracoesTab() {
                 </div>
                 <Button type="button" size="sm" onClick={salvarReciboWhatsapp} disabled={salvandoReciboWhatsapp} className="font-bold bg-emerald-600 hover:bg-emerald-500">
                   {salvandoReciboWhatsapp ? 'Salvando…' : 'Salvar recibo no WhatsApp'}
+                </Button>
+              </div>
+            </GlassCard>
+
+            <GlassCard className="border border-cyan-500/30 bg-cyan-950/10 rounded-xl">
+              <div className="pb-4 border-b border-white/10 mb-4">
+                <h3 className="text-base sm:text-lg font-bold text-cyan-400 flex items-center gap-2">
+                  <MessageSquare className="w-5 h-5 text-cyan-400" /> Pós-Venda Automático (WhatsApp)
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-400">
+                  Ative os gatilhos de satisfação, revisão de garantia e recompra respeitando a janela anti-spam da loja.
+                </p>
+              </div>
+              <div className="space-y-3">
+                {REGRAS_POS_VENDA.map((regra) => (
+                  <div
+                    key={regra.tipo}
+                    className="flex items-center justify-between gap-3 p-3 rounded-xl border border-white/10 bg-white/5"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-white">{regra.titulo}</p>
+                      <p className="text-xs text-slate-400">{regra.descricao}</p>
+                    </div>
+                    <Switch
+                      checked={posVendaConfig.regras[regra.tipo]}
+                      onCheckedChange={(checked) =>
+                        setPosVendaConfig((prev) => ({
+                          ...prev,
+                          regras: { ...prev.regras, [regra.tipo]: checked },
+                        }))
+                      }
+                    />
+                  </div>
+                ))}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="space-y-1">
+                    <label htmlFor="pos-venda-inicio" className="text-xs font-semibold text-slate-300">
+                      Início da janela de envio
+                    </label>
+                    <input
+                      id="pos-venda-inicio"
+                      type="time"
+                      value={posVendaConfig.janelaInicio}
+                      onChange={(e) => setPosVendaConfig((prev) => ({ ...prev, janelaInicio: e.target.value }))}
+                      className="input-glass w-full h-10 px-3 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="pos-venda-fim" className="text-xs font-semibold text-slate-300">
+                      Fim da janela de envio
+                    </label>
+                    <input
+                      id="pos-venda-fim"
+                      type="time"
+                      value={posVendaConfig.janelaFim}
+                      onChange={(e) => setPosVendaConfig((prev) => ({ ...prev, janelaFim: e.target.value }))}
+                      className="input-glass w-full h-10 px-3 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="pos-venda-google" className="text-xs font-semibold text-slate-300">
+                    Link do Google Avaliações (opcional — usado no CSAT D+7)
+                  </label>
+                  <input
+                    id="pos-venda-google"
+                    type="url"
+                    placeholder="https://g.page/r/..."
+                    value={posVendaConfig.googleReviewUrl}
+                    onChange={(e) => setPosVendaConfig((prev) => ({ ...prev, googleReviewUrl: e.target.value }))}
+                    className="input-glass w-full h-10 px-3 text-sm"
+                  />
+                </div>
+
+                <Button type="button" size="sm" onClick={salvarPosVenda} disabled={salvandoPosVenda} className="font-bold bg-cyan-600 hover:bg-cyan-500">
+                  {salvandoPosVenda ? 'Salvando…' : 'Salvar pós-venda'}
                 </Button>
               </div>
             </GlassCard>
