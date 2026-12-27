@@ -740,7 +740,7 @@ export function ConfiguracoesTab() {
             value={buscaConfig} onChange={e => setBuscaConfig(e.target.value)}
             onKeyDown={e => { if (e.key === 'Escape') setBuscaConfig(''); }}
             className="h-10 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
-          {busca && <div className="absolute left-0 right-0 top-full z-30 mt-2 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl">
+          {busca && <div className="absolute left-0 right-0 top-full z-30 mt-2 max-h-[50dvh] overflow-y-auto overscroll-contain motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 motion-safe:duration-150 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl">
             {resultados.length === 0 && <p role="status" className="p-3 text-sm text-muted-foreground">Nenhuma seção encontrada.</p>}
             {resultados.map(({ id, nome, descricao, Icon }) => <button type="button" key={id}
               className="flex w-full items-center gap-3 rounded-lg p-2.5 text-left hover:bg-accent focus-visible:bg-accent"
@@ -777,147 +777,49 @@ export function ConfiguracoesTab() {
             <p className="mt-1 text-sm text-muted-foreground">{secaoAtual.descricao}</p>
           </div>
           <TabsContent value="empresa" className="mt-0 space-y-4 sm:space-y-5">
-              {/* Configurar Logo e Nome da Loja */}
-              <GlassCard className="rounded-xl border border-border">
-                <div className="pb-4 border-b border-white/10 mb-4">
-                  <h3 className="text-base sm:text-lg font-bold text-blue-900 dark:text-blue-300">Logo e Nome da Loja</h3>
-                  <p className="text-xs sm:text-sm text-blue-700 dark:text-blue-400">
-                    Customize o nome e logo que aparecem no topo do sistema
-                  </p>
-                </div>
-                <div>
-                  <div className="space-y-4 sm:space-y-6">
-                    {/* Preview da Logo */}
-                    <div className="flex items-center gap-4">
-                      <div className="flex-shrink-0">
-                        {previewLogo ? (
-                          <div className="relative">
-                            <img
-                              src={previewLogo}
-                              alt="Logo da loja"
-                              className="w-20 h-20 sm:w-24 sm:h-24 rounded-lg object-cover border dark:border-slate-700"
-                            />
-                            <button
-                              onClick={handleRemoverLogo}
-                              className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 hover:bg-red-600"
-                            >
-                              <X className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-lg bg-gray-200 dark:bg-slate-800 flex items-center justify-center text-gray-400">
-                            <span className="text-xs text-center">Sem logo</span>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex-1">
-                        <label className="text-sm font-medium block mb-2">
-                          Upload da Logo (500x500)
-                        </label>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleUploadLogo}
-                          className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 dark:file:bg-blue-900/50 dark:file:text-blue-400 dark:hover:file:bg-blue-900"
-                        />
-                        <p className="text-xs text-gray-500 mt-2">
-                          PNG ou JPG, máximo 25MB
-                        </p>
-                        <Button
-                          onClick={handleSalvarLogoLoja}
-                          size="sm"
-                          className="mt-2 bg-blue-600 hover:bg-blue-700 h-8"
-                        >
-                          Aplicar Logo
-                        </Button>
-                      </div>
+            <section aria-labelledby="titulo-identidade" className="rounded-xl border border-border bg-card p-4 sm:p-6">
+              <h3 id="titulo-identidade" className="text-base font-semibold">Identidade da loja</h3>
+              <p className="mt-1 text-sm text-muted-foreground">O nome, o subtítulo e o logo aparecem no cabeçalho do painel.</p>
+              <div className="mt-5 grid gap-5 xl:grid-cols-2">
+                {[
+                  { id: 'nome-loja', label: 'Nome da loja', valor: nomeLoja, alterar: setNomeLoja, salvar: handleSalvarNomeLoja, acao: 'Salvar nome', exemplo: 'Phone Center' },
+                  { id: 'subtitulo-loja', label: 'Subtítulo', valor: subtituloLoja, alterar: setSubtituloLoja, salvar: handleSalvarSubtituloLoja, acao: 'Salvar subtítulo', exemplo: 'Sistema de gestão' },
+                ].map(({ id, label, valor, alterar, salvar, acao, exemplo }) => (
+                  <div key={id} className="min-w-0">
+                    <label htmlFor={id} className="block text-sm font-medium">{label}</label>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <input id={id} type="text" value={valor} onChange={e => alterar(e.target.value)} placeholder={exemplo}
+                        aria-describedby={id === 'nome-loja' ? 'nome-padrao' : undefined}
+                        className="h-11 min-w-0 flex-[1_1_9rem] rounded-lg border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm" />
+                      <Button variant="outline" className="h-11 rounded-lg" onClick={() => salvar()}>{acao}</Button>
                     </div>
-
-                    {/* Nome da Loja */}
-                    <div className="flex flex-col gap-2">
-                      <label className="text-sm font-medium">Nome da Loja</label>
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          value={nomeLoja}
-                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNomeLoja(e.target.value)}
-                          placeholder="ex: Phone Center, Celular Store..."
-                          className="input-glass flex-1"
-                        />
-                        <Button onClick={handleSalvarNomeLoja} className="bg-blue-600 hover:bg-blue-700">
-                          Aplicar
-                        </Button>
-                      </div>
-                      <p className="text-xs text-gray-500 mt-2">
-                        Deixe em branco para voltar ao padrão (Phone Center)
-                      </p>
-                    </div>
-
-                    {/* Subtítulo da Loja */}
-                    <div className="flex flex-col gap-2">
-                      <label className="text-sm font-medium">Subtítulo do Cabeçalho</label>
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          value={subtituloLoja}
-                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSubtituloLoja(e.target.value)}
-                          placeholder="ex: Sistema de Gestão"
-                          className="input-glass flex-1"
-                        />
-                        <Button onClick={handleSalvarSubtituloLoja} className="bg-blue-600 hover:bg-blue-700">
-                          Aplicar
-                        </Button>
-                      </div>
-                    </div>
-
-                    {/* Assinatura para recibos/PDFs */}
-                    <div className="flex flex-col gap-3 border-t border-white/15 pt-4">
-                      <label className="text-sm font-medium">Assinatura para recibos e PDF de compra</label>
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                        <div className="flex-shrink-0">
-                          {previewAssinatura ? (
-                            <div className="relative">
-                              <img
-                                src={previewAssinatura}
-                                alt="Assinatura da loja"
-                                className="w-44 h-20 rounded-lg object-contain bg-white border dark:border-slate-700 p-2"
-                              />
-                              <button
-                                onClick={handleRemoverAssinatura}
-                                className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 hover:bg-red-600"
-                              >
-                                <X className="w-4 h-4" />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="w-44 h-20 rounded-lg bg-gray-200 dark:bg-slate-800 flex items-center justify-center text-gray-400 border dark:border-slate-700">
-                              <span className="text-xs text-center px-3">Sem assinatura</span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex-1">
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp"
-                            onChange={handleUploadAssinatura}
-                            className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 dark:file:bg-blue-900/50 dark:file:text-blue-400 dark:hover:file:bg-blue-900"
-                          />
-                          <p className="text-xs text-gray-500 mt-2">PNG, JPG ou WEBP. Recomendado fundo transparente.</p>
-                          <Button
-                            onClick={handleSalvarAssinaturaLoja}
-                            size="sm"
-                            className="mt-2 bg-blue-600 hover:bg-blue-700 h-8"
-                          >
-                            Salvar Assinatura
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
+                    {id === 'nome-loja' && <p id="nome-padrao" className="mt-2 text-xs text-muted-foreground">Deixe em branco para usar Phone Center.</p>}
+                  </div>
+                ))}
+              </div>
+              {[
+                { id: 'logo', label: 'Logo da loja', imagem: previewLogo, aceitar: 'image/*', dica: 'Imagem quadrada de 500 × 500 px. Até 25 MB.', escolher: handleUploadLogo, remover: handleRemoverLogo, salvar: handleSalvarLogoLoja, acao: 'Salvar logo' },
+                { id: 'assinatura', label: 'Assinatura dos recibos e PDFs de compra', imagem: previewAssinatura, aceitar: 'image/png,image/jpeg,image/webp', dica: 'PNG, JPG ou WebP de até 12 MB. Prefira fundo transparente.', escolher: handleUploadAssinatura, remover: handleRemoverAssinatura, salvar: handleSalvarAssinaturaLoja, acao: 'Salvar assinatura' },
+              ].map(({ id, label, imagem, aceitar, dica, escolher, remover, salvar, acao }) => (
+                <div key={id} className="mt-5 grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-3 border-t border-border pt-5 sm:grid-cols-[7rem_minmax(0,1fr)_auto] sm:gap-5">
+                  <div className="flex h-16 w-full items-center justify-center rounded-lg border border-dashed border-border bg-muted text-center text-xs text-muted-foreground sm:h-20">
+                    {imagem ? <img src={imagem} alt={label} className="size-full rounded-lg bg-white object-contain p-1" /> : 'Sem ' + id}
+                  </div>
+                  <div className="min-w-0">
+                    <label htmlFor={'arquivo-' + id} className="block text-sm font-medium">{label}</label>
+                    <p id={'dica-' + id} className="mt-1 text-xs leading-5 text-muted-foreground">{dica}</p>
+                  </div>
+                  <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:justify-end">
+                    <label className="inline-flex h-11 cursor-pointer items-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 motion-reduce:transition-none">
+                      {imagem ? 'Trocar' : 'Escolher'} {id}
+                      <input id={'arquivo-' + id} type="file" accept={aceitar} onChange={escolher} aria-describedby={'dica-' + id} className="sr-only" />
+                    </label>
+                    <Button variant="outline" disabled={!imagem} className="h-11 rounded-lg px-3" onClick={() => salvar()}>{acao}</Button>
+                    {imagem && <Button variant="ghost" aria-label={'Remover ' + id} className="text-destructive" onClick={remover}>Remover</Button>}
                   </div>
                 </div>
-              </GlassCard>
+              ))}
+            </section>
 
               {/* Informações da Empresa */}
               <GlassCard className="rounded-3xl">
@@ -1100,7 +1002,7 @@ export function ConfiguracoesTab() {
                       type="button"
                       disabled={salvandoModoPdv}
                       onClick={() => void salvarModoPdv('completo')}
-                      className={`text-left p-4 rounded-2xl border transition-all cursor-pointer ${
+                      className={`text-left p-4 rounded-2xl border transition-colors duration-150 motion-reduce:transition-none cursor-pointer ${
                         modoPdvMinhaArea === 'completo'
                           ? 'border-blue-500 bg-blue-500/15 ring-1 ring-blue-500/40'
                           : 'border-white/10 bg-white/5 hover:border-white/25'
@@ -1127,7 +1029,7 @@ export function ConfiguracoesTab() {
                       type="button"
                       disabled={salvandoModoPdv}
                       onClick={() => void salvarModoPdv('facilitado')}
-                      className={`text-left p-4 rounded-2xl border transition-all cursor-pointer ${
+                      className={`text-left p-4 rounded-2xl border transition-colors duration-150 motion-reduce:transition-none cursor-pointer ${
                         modoPdvMinhaArea === 'facilitado'
                           ? 'border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500/40'
                           : 'border-white/10 bg-white/5 hover:border-white/25'
@@ -1316,7 +1218,7 @@ export function ConfiguracoesTab() {
                     <button
                       type="button"
                       onClick={() => setFollowupNotinhasConfig((prev) => ({ ...prev, frequencia: 'diario' }))}
-                      className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                      className={`text-left p-3.5 rounded-2xl border transition-colors duration-150 motion-reduce:transition-none cursor-pointer ${
                         followupNotinhasConfig.frequencia === 'diario'
                           ? 'border-amber-500 bg-amber-500/15 ring-1 ring-amber-500/40'
                           : 'border-white/10 bg-white/5 hover:border-white/25'
@@ -1342,7 +1244,7 @@ export function ConfiguracoesTab() {
                     <button
                       type="button"
                       onClick={() => setFollowupNotinhasConfig((prev) => ({ ...prev, frequencia: 'semanal' }))}
-                      className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                      className={`text-left p-3.5 rounded-2xl border transition-colors duration-150 motion-reduce:transition-none cursor-pointer ${
                         followupNotinhasConfig.frequencia === 'semanal'
                           ? 'border-amber-500 bg-amber-500/15 ring-1 ring-amber-500/40'
                           : 'border-white/10 bg-white/5 hover:border-white/25'
@@ -2057,7 +1959,7 @@ export function ConfiguracoesTab() {
                         key={tab.id}
                         type="button"
                         onClick={() => setCategoriaNotificacaoFiltro(tab.id)}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors duration-150 motion-reduce:transition-none ${
                           isSelected
                             ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-500/30'
                             : 'text-slate-400 hover:text-white hover:bg-white/5'
@@ -2562,7 +2464,7 @@ export function ConfiguracoesTab() {
                     <button
                       key={t.id}
                       onClick={() => setColorTheme(t.id as ColorTheme)}
-                      className={`p-3 sm:p-4 rounded-2xl flex items-center gap-3 border-2 transition-all ${colorTheme === t.id ? 'border-blue-600 bg-white/20 shadow-lg' : 'border-transparent bg-white/5 hover:bg-white/10'}`}
+                      className={`p-3 sm:p-4 rounded-2xl flex items-center gap-3 border-2 transition-colors duration-150 motion-reduce:transition-none ${colorTheme === t.id ? 'border-blue-600 bg-white/20 shadow-lg' : 'border-transparent bg-white/5 hover:bg-white/10'}`}
                     >
                       <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full shadow-md border border-slate-300 dark:border-white/20 flex-shrink-0" style={{ backgroundColor: t.color }} />
                       <span className="font-medium text-sm text-left leading-tight">{t.name}</span>
@@ -2606,7 +2508,7 @@ export function ConfiguracoesTab() {
                     return (
                       <div
                         key={tabId}
-                        className="flex items-center justify-between p-3 sm:p-4 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 transition-all"
+                        className="flex items-center justify-between p-3 sm:p-4 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 transition-colors duration-150 motion-reduce:transition-none"
                       >
                         <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                           <div className="w-8 h-8 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-xs font-mono font-bold text-blue-400 shrink-0">
