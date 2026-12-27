@@ -1166,10 +1166,10 @@ export function ConfiguracoesTab() {
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-white/10 bg-white/5">
                   <div>
-                    <p className="text-sm font-semibold text-white">Disparo automático de recibo</p>
+                    <p id="pc-reciboWhatsappAtivo" className="text-sm font-semibold text-white">Disparo automático de recibo</p>
                     <p className="text-xs text-slate-400">Enviar mensagem com PDF da notinha após fechar a venda</p>
                   </div>
-                  <Switch checked={reciboWhatsappAtivo} onCheckedChange={setReciboWhatsappAtivo} />
+                  <Switch aria-labelledby="pc-reciboWhatsappAtivo" checked={reciboWhatsappAtivo} onCheckedChange={setReciboWhatsappAtivo} />
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor="recibo-whatsapp-mensagem" className="text-xs font-semibold text-slate-300">
@@ -1207,10 +1207,10 @@ export function ConfiguracoesTab() {
                     className="flex items-center justify-between gap-3 p-3 rounded-xl border border-white/10 bg-white/5"
                   >
                     <div>
-                      <p className="text-sm font-semibold text-white">{regra.titulo}</p>
+                      <p id={`pc-regra-${regra.tipo}`} className="text-sm font-semibold text-white">{regra.titulo}</p>
                       <p className="text-xs text-slate-400">{regra.descricao}</p>
                     </div>
-                    <Switch
+                    <Switch aria-labelledby={`pc-regra-${regra.tipo}`}
                       checked={posVendaConfig.regras[regra.tipo]}
                       onCheckedChange={(checked) =>
                         setPosVendaConfig((prev) => ({
@@ -1297,12 +1297,12 @@ export function ConfiguracoesTab() {
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-white/10 bg-white/5">
                   <div>
-                    <p className="text-sm font-semibold text-white">Ativar follow-up automático de notinhas pendentes</p>
+                    <p id="pc-followupNotinhasConfig-ativo" className="text-sm font-semibold text-white">Ativar follow-up automático de notinhas pendentes</p>
                     <p className="text-xs text-slate-400">
                       Integrado diretamente ao workflow n8n (<span className="font-mono text-amber-200/90">/api/crm-bridge/followup-notinhas</span>)
                     </p>
                   </div>
-                  <Switch
+                  <Switch aria-labelledby="pc-followupNotinhasConfig-ativo"
                     checked={followupNotinhasConfig.ativo}
                     onCheckedChange={(checked) =>
                       setFollowupNotinhasConfig((prev) => ({ ...prev, ativo: checked }))
@@ -1989,11 +1989,11 @@ export function ConfiguracoesTab() {
                     <div className="flex items-center gap-3">
                       <MessageSquare className="w-5 h-5 text-emerald-400 shrink-0" />
                       <div>
-                        <p className="text-sm font-bold text-white">Notificações por WhatsApp</p>
+                        <p id="pc-notificacoesWhatsapp" className="text-sm font-bold text-white">Notificações por WhatsApp</p>
                         <p className="text-xs text-slate-300">Via Evolution API da Loja</p>
                       </div>
                     </div>
-                    <Switch
+                    <Switch aria-labelledby="pc-notificacoesWhatsapp"
                       checked={notificacoesWhatsapp}
                       onCheckedChange={setNotificacoesWhatsapp}
                     />
@@ -2004,11 +2004,11 @@ export function ConfiguracoesTab() {
                     <div className="flex items-center gap-3">
                       <Mail className="w-5 h-5 text-blue-400 shrink-0" />
                       <div>
-                        <p className="text-sm font-bold text-white">Notificações por E-mail</p>
+                        <p id="pc-notificacoesEmail" className="text-sm font-bold text-white">Notificações por E-mail</p>
                         <p className="text-xs text-slate-300">Receba resumos e relatórios</p>
                       </div>
                     </div>
-                    <Switch
+                    <Switch aria-labelledby="pc-notificacoesEmail"
                       checked={notificacoesEmail}
                       onCheckedChange={setNotificacoesEmail}
                     />
@@ -2019,11 +2019,11 @@ export function ConfiguracoesTab() {
                     <div className="flex items-center gap-3">
                       <Bell className="w-5 h-5 text-amber-400 shrink-0" />
                       <div>
-                        <p className="text-sm font-bold text-white">Notificações de Navegador</p>
+                        <p id="pc-notificacoesWebPush" className="text-sm font-bold text-white">Notificações de Navegador</p>
                         <p className="text-xs text-slate-300">Pop-ups no painel do sistema</p>
                       </div>
                     </div>
-                    <Switch
+                    <Switch aria-labelledby="pc-notificacoesWebPush"
                       checked={notificacoesWebPush}
                       onCheckedChange={setNotificacoesWebPush}
                     />
@@ -2101,34 +2101,34 @@ export function ConfiguracoesTab() {
                       <div className="space-y-3">
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Nova Venda Realizada</p>
+                            <p id="pc-notifDetalhadas-vendaNova" className="font-medium text-white">Nova Venda Realizada</p>
                             <p className="text-[11px] text-slate-400">Notifica a conclusão de venda no PDV ou formulário</p>
                           </div>
-                          <Switch checked={notifDetalhadas.vendaNova} onCheckedChange={() => toggleNotifItem('vendaNova')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-vendaNova" checked={notifDetalhadas.vendaNova} onCheckedChange={() => toggleNotifItem('vendaNova')} />
                         </div>
 
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Venda Cancelada ou Desfeita</p>
+                            <p id="pc-notifDetalhadas-vendaCancelada" className="font-medium text-white">Venda Cancelada ou Desfeita</p>
                             <p className="text-[11px] text-slate-400">Alerta quando uma venda for cancelada no painel</p>
                           </div>
-                          <Switch checked={notifDetalhadas.vendaCancelada} onCheckedChange={() => toggleNotifItem('vendaCancelada')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-vendaCancelada" checked={notifDetalhadas.vendaCancelada} onCheckedChange={() => toggleNotifItem('vendaCancelada')} />
                         </div>
 
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Venda Pendente / Fiado Criado</p>
+                            <p id="pc-notifDetalhadas-vendaPendente" className="font-medium text-white">Venda Pendente / Fiado Criado</p>
                             <p className="text-[11px] text-slate-400">Avisa quando uma venda for registrada sem pagamento total</p>
                           </div>
-                          <Switch checked={notifDetalhadas.vendaPendente} onCheckedChange={() => toggleNotifItem('vendaPendente')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-vendaPendente" checked={notifDetalhadas.vendaPendente} onCheckedChange={() => toggleNotifItem('vendaPendente')} />
                         </div>
 
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Alerta de Desconto Alto Concedido</p>
+                            <p id="pc-notifDetalhadas-vendaDesconto" className="font-medium text-white">Alerta de Desconto Alto Concedido</p>
                             <p className="text-[11px] text-slate-400">Alerta quando o vendedor der desconto acima da média</p>
                           </div>
-                          <Switch checked={notifDetalhadas.vendaDesconto} onCheckedChange={() => toggleNotifItem('vendaDesconto')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-vendaDesconto" checked={notifDetalhadas.vendaDesconto} onCheckedChange={() => toggleNotifItem('vendaDesconto')} />
                         </div>
                       </div>
                     </div>
@@ -2163,34 +2163,34 @@ export function ConfiguracoesTab() {
                       <div className="space-y-3">
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Nova OS Cadastrada</p>
+                            <p id="pc-notifDetalhadas-osNova" className="font-medium text-white">Nova OS Cadastrada</p>
                             <p className="text-[11px] text-slate-400">Avisa os técnicos e a loja ao abrir uma nova OS</p>
                           </div>
-                          <Switch checked={notifDetalhadas.osNova} onCheckedChange={() => toggleNotifItem('osNova')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-osNova" checked={notifDetalhadas.osNova} onCheckedChange={() => toggleNotifItem('osNova')} />
                         </div>
 
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Orçamento Aprovado pelo Cliente</p>
+                            <p id="pc-notifDetalhadas-osAprovada" className="font-medium text-white">Orçamento Aprovado pelo Cliente</p>
                             <p className="text-[11px] text-slate-400">Notifica o técnico quando o cliente aprova o conserto</p>
                           </div>
-                          <Switch checked={notifDetalhadas.osAprovada} onCheckedChange={() => toggleNotifItem('osAprovada')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-osAprovada" checked={notifDetalhadas.osAprovada} onCheckedChange={() => toggleNotifItem('osAprovada')} />
                         </div>
 
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">OS Pronta para Retirada</p>
+                            <p id="pc-notifDetalhadas-osPronta" className="font-medium text-white">OS Pronta para Retirada</p>
                             <p className="text-[11px] text-slate-400">Dispara mensagem para o cliente buscar o aparelho</p>
                           </div>
-                          <Switch checked={notifDetalhadas.osPronta} onCheckedChange={() => toggleNotifItem('osPronta')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-osPronta" checked={notifDetalhadas.osPronta} onCheckedChange={() => toggleNotifItem('osPronta')} />
                         </div>
 
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">OS Entregue / Concluída</p>
+                            <p id="pc-notifDetalhadas-osEntregue" className="font-medium text-white">OS Entregue / Concluída</p>
                             <p className="text-[11px] text-slate-400">Notifica a finalização da entrega do aparelho</p>
                           </div>
-                          <Switch checked={notifDetalhadas.osEntregue} onCheckedChange={() => toggleNotifItem('osEntregue')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-osEntregue" checked={notifDetalhadas.osEntregue} onCheckedChange={() => toggleNotifItem('osEntregue')} />
                         </div>
                       </div>
                     </div>
@@ -2225,26 +2225,26 @@ export function ConfiguracoesTab() {
                       <div className="space-y-3">
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Alerta de Estoque Baixo</p>
+                            <p id="pc-notifDetalhadas-estoqueBaixo" className="font-medium text-white">Alerta de Estoque Baixo</p>
                             <p className="text-[11px] text-slate-400">Avisa quando modelos ou peças estiverem acabando</p>
                           </div>
-                          <Switch checked={notifDetalhadas.estoqueBaixo} onCheckedChange={() => toggleNotifItem('estoqueBaixo')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-estoqueBaixo" checked={notifDetalhadas.estoqueBaixo} onCheckedChange={() => toggleNotifItem('estoqueBaixo')} />
                         </div>
 
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Entrada de Novos Aparelhos / Lote</p>
+                            <p id="pc-notifDetalhadas-estoqueEntrada" className="font-medium text-white">Entrada de Novos Aparelhos / Lote</p>
                             <p className="text-[11px] text-slate-400">Notifica quando um novo lote for adicionado ao estoque</p>
                           </div>
-                          <Switch checked={notifDetalhadas.estoqueEntrada} onCheckedChange={() => toggleNotifItem('estoqueEntrada')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-estoqueEntrada" checked={notifDetalhadas.estoqueEntrada} onCheckedChange={() => toggleNotifItem('estoqueEntrada')} />
                         </div>
 
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Aparelho enviado para Manutenção</p>
+                            <p id="pc-notifDetalhadas-estoqueManutencao" className="font-medium text-white">Aparelho enviado para Manutenção</p>
                             <p className="text-[11px] text-slate-400">Alerta movimentações de aparelhos com técnicos/terceiros</p>
                           </div>
-                          <Switch checked={notifDetalhadas.estoqueManutencao} onCheckedChange={() => toggleNotifItem('estoqueManutencao')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-estoqueManutencao" checked={notifDetalhadas.estoqueManutencao} onCheckedChange={() => toggleNotifItem('estoqueManutencao')} />
                         </div>
                       </div>
                     </div>
@@ -2279,18 +2279,18 @@ export function ConfiguracoesTab() {
                       <div className="space-y-3">
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Lembrete de Vencimento de Garantia (7 dias)</p>
+                            <p id="pc-notifDetalhadas-garantiaVencimento" className="font-medium text-white">Lembrete de Vencimento de Garantia (7 dias)</p>
                             <p className="text-[11px] text-slate-400">Avisa o fim do período de garantia para pós-venda</p>
                           </div>
-                          <Switch checked={notifDetalhadas.garantiaVencimento} onCheckedChange={() => toggleNotifItem('garantiaVencimento')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-garantiaVencimento" checked={notifDetalhadas.garantiaVencimento} onCheckedChange={() => toggleNotifItem('garantiaVencimento')} />
                         </div>
 
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Acionamento de Garantia pelo Cliente</p>
+                            <p id="pc-notifDetalhadas-garantiaAcionada" className="font-medium text-white">Acionamento de Garantia pelo Cliente</p>
                             <p className="text-[11px] text-slate-400">Alerta quando o cliente der entrada em garantia</p>
                           </div>
-                          <Switch checked={notifDetalhadas.garantiaAcionada} onCheckedChange={() => toggleNotifItem('garantiaAcionada')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-garantiaAcionada" checked={notifDetalhadas.garantiaAcionada} onCheckedChange={() => toggleNotifItem('garantiaAcionada')} />
                         </div>
                       </div>
                     </div>
@@ -2325,18 +2325,18 @@ export function ConfiguracoesTab() {
                       <div className="space-y-3">
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Contas & Recebimentos Vencidos</p>
+                            <p id="pc-notifDetalhadas-financeiroVencido" className="font-medium text-white">Contas & Recebimentos Vencidos</p>
                             <p className="text-[11px] text-slate-400">Alerta quando houver parcelas ou títulos atrasados</p>
                           </div>
-                          <Switch checked={notifDetalhadas.financeiroVencido} onCheckedChange={() => toggleNotifItem('financeiroVencido')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-financeiroVencido" checked={notifDetalhadas.financeiroVencido} onCheckedChange={() => toggleNotifItem('financeiroVencido')} />
                         </div>
 
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Lembrete Automático de Cobrança (Fiados)</p>
+                            <p id="pc-notifDetalhadas-financeiroCobranca" className="font-medium text-white">Lembrete Automático de Cobrança (Fiados)</p>
                             <p className="text-[11px] text-slate-400">Dispara mensagem amigável de cobrança no WhatsApp</p>
                           </div>
-                          <Switch checked={notifDetalhadas.financeiroCobranca} onCheckedChange={() => toggleNotifItem('financeiroCobranca')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-financeiroCobranca" checked={notifDetalhadas.financeiroCobranca} onCheckedChange={() => toggleNotifItem('financeiroCobranca')} />
                         </div>
                       </div>
                     </div>
@@ -2371,18 +2371,18 @@ export function ConfiguracoesTab() {
                       <div className="space-y-3">
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Novo Agendamento Cadastrado</p>
+                            <p id="pc-notifDetalhadas-agendamentoNovo" className="font-medium text-white">Novo Agendamento Cadastrado</p>
                             <p className="text-[11px] text-slate-400">Notifica o cadastro de novo compromisso ou visita</p>
                           </div>
-                          <Switch checked={notifDetalhadas.agendamentoNovo} onCheckedChange={() => toggleNotifItem('agendamentoNovo')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-agendamentoNovo" checked={notifDetalhadas.agendamentoNovo} onCheckedChange={() => toggleNotifItem('agendamentoNovo')} />
                         </div>
 
                         <div className="flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-medium text-white">Lembrete de Agendamentos do Dia</p>
+                            <p id="pc-notifDetalhadas-agendamentoLembrete" className="font-medium text-white">Lembrete de Agendamentos do Dia</p>
                             <p className="text-[11px] text-slate-400">Envia resumo diário dos agendamentos da loja pela manhã</p>
                           </div>
-                          <Switch checked={notifDetalhadas.agendamentoLembrete} onCheckedChange={() => toggleNotifItem('agendamentoLembrete')} />
+                          <Switch aria-labelledby="pc-notifDetalhadas-agendamentoLembrete" checked={notifDetalhadas.agendamentoLembrete} onCheckedChange={() => toggleNotifItem('agendamentoLembrete')} />
                         </div>
                       </div>
                     </div>
