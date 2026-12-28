@@ -21,12 +21,21 @@ import {
   Download,
   MessageCircle,
   Copy,
-  Check
+  Check,
+  Share2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/hooks/useAuth';
 import { useStoreConfig } from '@/hooks/useStoreConfig';
+import {
+  compartilharPngNativo,
+  desenharRetanguloArredondado,
+  dispararDownloadAnchor,
+  exportarPngComSuporteIOS,
+  podeCompartilharArquivoPng,
+  type PngGerado,
+} from '@/lib/exportarPng';
 import toast from 'react-hot-toast';
 
 interface LinhaTaxa {
@@ -123,8 +132,26 @@ export function TaxasMaquininhaTab() {
   const { config } = useStoreConfig();
   const lojaIdAtual = usuario?.lojaId || usuario?.id;
   const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
+  const [exportandoPng, setExportandoPng] = useState(false);
+  const [pngPreview, setPngPreview] = useState<PngGerado | null>(null);
 
-  const handleCopyWhatsApp = () => {
+  useEffect(() => {
+    return () => {
+      if (pngPreview?.blobUrl) {
+        try {
+          URL.revokeObjectURL(pngPreview.blobUrl);
+        } catch {
+          // ignora
+        }
+      }
+    };
+  }, [pngPreview]);
+
+  const fecharPngPreview = () => {
+    setPngPreview(null);
+  };
+
+  const handleCopyWhatsApp = async () => {
     if (!tabelaTodasParcelas || tabelaTodasParcelas.length === 0) {
       toast.error('Digite um valor do produto para copiar a simulação!');
       return;
@@ -157,155 +184,188 @@ export function TaxasMaquininhaTab() {
 
     txt += `\n_Simulação gerada por ${nomeLoja}_`;
 
-    navigator.clipboard.writeText(txt);
-    setCopiedWhatsApp(true);
-    setTimeout(() => setCopiedWhatsApp(false), 2500);
-    toast.success('📲 Tabela copiada! Cole no WhatsApp do cliente.');
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(txt);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedWhatsApp(true);
+      setTimeout(() => setCopiedWhatsApp(false), 2500);
+      toast.success('📲 Tabela copiada! Cole no WhatsApp do cliente.');
+    } catch {
+      toast.error('Não foi possível copiar automaticamente neste navegador.');
+    }
   };
 
-  const handleExportPNG = () => {
+  const handleExportPNG = async () => {
+    if (exportandoPng) return;
     if (!tabelaTodasParcelas || tabelaTodasParcelas.length === 0) {
       toast.error('Digite um valor do produto para gerar a imagem PNG!');
       return;
     }
 
-    const canvas = document.createElement('canvas');
-    const width = 840;
-    const headerHeight = 140;
-    const rowHeight = 42;
-    const tableHeaderHeight = 45;
-    const padding = 32;
-    const showAdvancedCols = modoAvancado;
+    setExportandoPng(true);
+    try {
+      const canvas = document.createElement('canvas');
+      const width = 840;
+      const headerHeight = 140;
+      const rowHeight = 42;
+      const tableHeaderHeight = 45;
+      const padding = 32;
+      const showAdvancedCols = modoAvancado;
 
-    const totalRows = tabelaTodasParcelas.length;
-    const totalHeight = headerHeight + tableHeaderHeight + (totalRows * rowHeight) + (padding * 2) + 50;
+      const totalRows = tabelaTodasParcelas.length;
+      const totalHeight = headerHeight + tableHeaderHeight + (totalRows * rowHeight) + (padding * 2) + 50;
 
-    canvas.width = width * 2;
-    canvas.height = totalHeight * 2;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    ctx.scale(2, 2);
-
-    // Background Gradient (Sleek Dark Theme)
-    const bgGradient = ctx.createLinearGradient(0, 0, 0, totalHeight);
-    bgGradient.addColorStop(0, '#0f172a');
-    bgGradient.addColorStop(1, '#020617');
-    ctx.fillStyle = bgGradient;
-    ctx.fillRect(0, 0, width, totalHeight);
-
-    // Store Header Info
-    const nomeLoja = (config?.nomeLoja || 'PHONE CENTER').toUpperCase();
-    const valorProdStr = parseFloat(calcValorBase || '0').toFixed(2).replace('.', ',');
-    const bandeiraStr = calcBandeira === 'master' ? 'Master / Visa' : 'Elo / Hiper';
-
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 22px sans-serif';
-    ctx.fillText(nomeLoja, padding, padding + 24);
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 13px sans-serif';
-    ctx.fillText(`TABELA COMPLETA DE PARCELAMENTO`, padding, padding + 48);
-
-    // Sub-banner info box
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.1)';
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.3)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(padding, padding + 62, width - (padding * 2), 44, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 14px sans-serif';
-    ctx.fillText(`Maquininha: ${calcPerfil} (${bandeiraStr})   |   Valor do Produto: R$ ${valorProdStr}`, padding + 16, padding + 89);
-
-    // Table Header Bar
-    const tableTop = padding + 122;
-    ctx.fillStyle = '#1e293b';
-    ctx.beginPath();
-    ctx.roundRect(padding, tableTop, width - (padding * 2), tableHeaderHeight, 10);
-    ctx.fill();
-
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 11px sans-serif';
-
-    const colX = showAdvancedCols 
-      ? [padding + 16, padding + 150, padding + 270, padding + 430, padding + 560, width - padding - 16]
-      : [padding + 20, padding + 220, padding + 400, width - padding - 20];
-
-    const colTitles = showAdvancedCols
-      ? ['MODALIDADE', 'TAXA CLIENTE', 'VALOR PARCELA', 'TOTAL MÁQUINA', 'CUSTO MÁQ.', 'LUCRO TAXA']
-      : ['MODALIDADE', 'TAXA CLIENTE', 'VALOR DA PARCELA', 'TOTAL NA MAQUININHA'];
-
-    colTitles.forEach((title, idx) => {
-      ctx.textAlign = (idx === colTitles.length - 1) ? 'right' : 'left';
-      ctx.fillText(title, colX[idx], tableTop + 27);
-    });
-
-    // Table Rows
-    let currentY = tableTop + tableHeaderHeight;
-
-    tabelaTodasParcelas.forEach((row, i) => {
-      if (i % 2 === 0) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
-        ctx.fillRect(padding, currentY, width - (padding * 2), rowHeight);
+      canvas.width = width * 2;
+      canvas.height = totalHeight * 2;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        toast.error('Não foi possível inicializar a imagem PNG neste dispositivo.');
+        return;
       }
 
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '12px sans-serif';
-      ctx.textAlign = 'left';
+      ctx.scale(2, 2);
 
-      // Modalidade
-      const modLabel = row.isDebito ? '💵 DÉBITO' : row.labelExibicao;
-      ctx.fillText(modLabel, colX[0], currentY + 26);
+      // Background Gradient (Sleek Dark Theme)
+      const bgGradient = ctx.createLinearGradient(0, 0, 0, totalHeight);
+      bgGradient.addColorStop(0, '#0f172a');
+      bgGradient.addColorStop(1, '#020617');
+      ctx.fillStyle = bgGradient;
+      ctx.fillRect(0, 0, width, totalHeight);
 
-      // Taxa Cliente
-      ctx.fillStyle = '#7dd3fc';
-      ctx.fillText(`${row.taxaCliente.toFixed(2)}%`, colX[1], currentY + 26);
+      // Store Header Info
+      const nomeLoja = (config?.nomeLoja || 'PHONE CENTER').toUpperCase();
+      const valorProdStr = parseFloat(calcValorBase || '0').toFixed(2).replace('.', ',');
+      const bandeiraStr = calcBandeira === 'master' ? 'Master / Visa' : 'Elo / Hiper';
 
-      // Valor Parcela
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText(nomeLoja, padding, padding + 24);
+
+      ctx.fillStyle = '#94a3b8';
       ctx.font = 'bold 13px sans-serif';
-      const parcStr = `R$ ${row.valorDaParcela.toFixed(2).replace('.', ',')}${!row.isDebito ? ' /mês' : ''}`;
-      ctx.fillText(parcStr, colX[2], currentY + 26);
+      ctx.fillText(`TABELA COMPLETA DE PARCELAMENTO`, padding, padding + 48);
 
-      // Total na Maquininha
-      ctx.font = '12px sans-serif';
-      ctx.fillStyle = '#cbd5e1';
-      const totalStr = `R$ ${row.valorTotalCobrado.toFixed(2).replace('.', ',')}`;
-      if (showAdvancedCols) {
-        ctx.fillText(totalStr, colX[3], currentY + 26);
+      // Sub-banner info box (compatível com iOS < 15.4 sem ctx.roundRect)
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.1)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.3)';
+      ctx.lineWidth = 1;
+      desenharRetanguloArredondado(ctx, padding, padding + 62, width - (padding * 2), 44, 10);
+      ctx.fill();
+      ctx.stroke();
 
-        // Custo Maquina
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillText(`${row.taxaBase.toFixed(2)}%`, colX[4], currentY + 26);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(`Maquininha: ${calcPerfil} (${bandeiraStr})   |   Valor do Produto: R$ ${valorProdStr}`, padding + 16, padding + 89);
 
-        // Lucro
-        ctx.textAlign = 'right';
-        ctx.fillStyle = row.lucroTaxa > 0 ? '#4ade80' : '#94a3b8';
-        ctx.fillText(`${row.lucroTaxa > 0 ? '+ ' : ''}R$ ${row.lucroTaxa.toFixed(2).replace('.', ',')}`, colX[5], currentY + 26);
-      } else {
-        ctx.textAlign = 'right';
-        ctx.fillText(totalStr, colX[3], currentY + 26);
+      // Table Header Bar
+      const tableTop = padding + 122;
+      ctx.fillStyle = '#1e293b';
+      desenharRetanguloArredondado(ctx, padding, tableTop, width - (padding * 2), tableHeaderHeight, 10);
+      ctx.fill();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 11px sans-serif';
+
+      const colX = showAdvancedCols
+        ? [padding + 16, padding + 150, padding + 270, padding + 430, padding + 560, width - padding - 16]
+        : [padding + 20, padding + 220, padding + 400, width - padding - 20];
+
+      const colTitles = showAdvancedCols
+        ? ['MODALIDADE', 'TAXA CLIENTE', 'VALOR PARCELA', 'TOTAL MÁQUINA', 'CUSTO MÁQ.', 'LUCRO TAXA']
+        : ['MODALIDADE', 'TAXA CLIENTE', 'VALOR DA PARCELA', 'TOTAL NA MAQUININHA'];
+
+      colTitles.forEach((title, idx) => {
+        ctx.textAlign = (idx === colTitles.length - 1) ? 'right' : 'left';
+        ctx.fillText(title, colX[idx], tableTop + 27);
+      });
+
+      // Table Rows
+      let currentY = tableTop + tableHeaderHeight;
+
+      tabelaTodasParcelas.forEach((row, i) => {
+        if (i % 2 === 0) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+          ctx.fillRect(padding, currentY, width - (padding * 2), rowHeight);
+        }
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'left';
+
+        // Modalidade
+        const modLabel = row.isDebito ? '💵 DÉBITO' : row.labelExibicao;
+        ctx.fillText(modLabel, colX[0], currentY + 26);
+
+        // Taxa Cliente
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillText(`${row.taxaCliente.toFixed(2)}%`, colX[1], currentY + 26);
+
+        // Valor Parcela
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px sans-serif';
+        const parcStr = `R$ ${row.valorDaParcela.toFixed(2).replace('.', ',')}${!row.isDebito ? ' /mês' : ''}`;
+        ctx.fillText(parcStr, colX[2], currentY + 26);
+
+        // Total na Maquininha
+        ctx.font = '12px sans-serif';
+        ctx.fillStyle = '#cbd5e1';
+        const totalStr = `R$ ${row.valorTotalCobrado.toFixed(2).replace('.', ',')}`;
+        if (showAdvancedCols) {
+          ctx.fillText(totalStr, colX[3], currentY + 26);
+
+          // Custo Maquina
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillText(`${row.taxaBase.toFixed(2)}%`, colX[4], currentY + 26);
+
+          // Lucro
+          ctx.textAlign = 'right';
+          ctx.fillStyle = row.lucroTaxa > 0 ? '#4ade80' : '#94a3b8';
+          ctx.fillText(`${row.lucroTaxa > 0 ? '+ ' : ''}R$ ${row.lucroTaxa.toFixed(2).replace('.', ',')}`, colX[5], currentY + 26);
+        } else {
+          ctx.textAlign = 'right';
+          ctx.fillText(totalStr, colX[3], currentY + 26);
+        }
+
+        currentY += rowHeight;
+      });
+
+      // Footer Branding
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#64748b';
+      ctx.font = '11px sans-serif';
+      ctx.fillText(`Simulação gerada por ${nomeLoja} • ${new Date().toLocaleDateString('pt-BR')}`, width / 2, currentY + 30);
+
+      const resultado = await exportarPngComSuporteIOS(canvas, {
+        fileName: `Tabela-Parcelamento-${nomeLoja}`,
+        title: `Tabela de Parcelamento — ${nomeLoja}`,
+        text: `Simulação ${calcPerfil} (${bandeiraStr}) · R$ ${valorProdStr}`,
+      });
+
+      if (resultado.metodo === 'share') {
+        toast.success('📷 Imagem compartilhada/salva com sucesso!');
+      } else if (resultado.metodo === 'download') {
+        toast.success('📷 Imagem PNG gerada e baixada com sucesso!');
+      } else if (resultado.metodo === 'preview') {
+        setPngPreview(resultado.preview);
+        toast.success('📷 Imagem pronta! Toque em Salvar/Compartilhar ou segure o dedo na imagem.');
       }
-
-      currentY += rowHeight;
-    });
-
-    // Footer Branding
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#64748b';
-    ctx.font = '11px sans-serif';
-    ctx.fillText(`Simulação gerada por ${nomeLoja} • ${new Date().toLocaleDateString('pt-BR')}`, width / 2, currentY + 30);
-
-    // Download PNG
-    const link = document.createElement('a');
-    link.download = `Tabela-Parcelamento-${nomeLoja.replace(/\s+/g, '-')}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
-
-    toast.success('📷 Imagem PNG gerada e baixada com sucesso!');
+    } catch (err) {
+      console.error('[TaxasMaquininhaTab] Erro ao exportar PNG:', err);
+      toast.error('Não foi possível gerar o PNG da tabela. Tente novamente.');
+    } finally {
+      setExportandoPng(false);
+    }
   };
 
   const [offlineAt, setOfflineAt] = useState<string | null>(null);
@@ -681,7 +741,7 @@ export function TaxasMaquininhaTab() {
 
     window.addEventListener('phonecenter:action' as any, handleAction);
     return () => window.removeEventListener('phonecenter:action' as any, handleAction);
-  }, [tabelaTodasParcelas, modoAvancado, calcValorBase, calcPerfil, calcBandeira, config, repassar]);
+  }, [tabelaTodasParcelas, modoAvancado, calcValorBase, calcPerfil, calcBandeira, config, repassar, exportandoPng]);
 
   const fmtBRL = (val: number) =>
     val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -1131,11 +1191,12 @@ export function TaxasMaquininhaTab() {
             <button
               type="button"
               onClick={handleExportPNG}
-              title="Baixar tabela em imagem PNG"
-              className="h-11 px-4 rounded-2xl bg-slate-900/75 hover:bg-slate-800 border border-cyan-500/30 text-cyan-300 font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-all shrink-0 cursor-pointer active:scale-[0.99]"
+              disabled={exportandoPng}
+              title="Baixar ou salvar tabela em imagem PNG"
+              className="h-11 px-4 rounded-2xl bg-slate-900/75 hover:bg-slate-800 border border-cyan-500/30 text-cyan-300 font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-all shrink-0 cursor-pointer active:scale-[0.99] disabled:opacity-60"
             >
               <Download className="w-4 h-4" />
-              <span>PNG</span>
+              <span>{exportandoPng ? 'Gerando...' : 'PNG'}</span>
             </button>
           </div>
         </div>
@@ -1467,6 +1528,80 @@ export function TaxasMaquininhaTab() {
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* MODAL PREVIEW PNG — FALLBACK GARANTIDO NO IPHONE / PWA */}
+      {pngPreview && (
+        <div
+          className="fixed inset-0 z-[1200] flex items-end sm:items-center justify-center bg-slate-950/85 backdrop-blur-md p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) fecharPngPreview();
+          }}
+        >
+          <div className="w-full sm:max-w-lg max-h-[92dvh] flex flex-col bg-slate-900 border border-white/15 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b border-white/10 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm font-extrabold text-white truncate">
+                  Tabela em PNG pronta
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  No iPhone, toque em Salvar / Compartilhar ou segure o dedo na imagem → Salvar em Fotos.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={fecharPngPreview}
+                aria-label="Fechar prévia do PNG"
+                className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 bg-slate-950/60 flex justify-center">
+              <img
+                src={pngPreview.dataUrl}
+                alt="Tabela de parcelamento em PNG"
+                className="w-full max-w-md h-auto rounded-2xl border border-white/10 shadow-xl"
+                style={{ WebkitTouchCallout: 'default', WebkitUserSelect: 'auto' }}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 p-4 border-t border-white/10 bg-slate-900/95 shrink-0 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+              {podeCompartilharArquivoPng(pngPreview.file) && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await compartilharPngNativo(
+                      pngPreview,
+                      `Tabela de Parcelamento — ${config?.nomeLoja || 'Phone Center'}`,
+                    );
+                    if (res === 'shared') {
+                      toast.success('📷 Imagem salva/compartilhada!');
+                      fecharPngPreview();
+                    } else if (res === 'unavailable') {
+                      toast.error('Segure o dedo na imagem acima e toque em "Salvar em Fotos".');
+                    }
+                  }}
+                  className="flex-1 h-11 px-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 shadow-lg cursor-pointer active:scale-[0.99]"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>Salvar / Compartilhar</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  dispararDownloadAnchor(pngPreview.blobUrl, pngPreview.fileName);
+                  toast.success('📷 Download iniciado! Se o iPhone não salvar, segure o dedo na imagem.');
+                }}
+                className="flex-1 h-11 px-4 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-xs inline-flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+              >
+                <Download className="w-4 h-4" />
+                <span>Baixar PNG</span>
+              </button>
             </div>
           </div>
         </div>
