@@ -325,9 +325,9 @@ export default function Home() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Header - Mobile optimized */}
+      {/* Header - Mobile optimized (respeita notch e Dynamic Island no iOS PWA) */}
       <header className={cn(
-        "relative z-30 h-20 transition-[margin-left] duration-150 motion-reduce:transition-none flex items-center px-3 sm:px-4 md:px-6",
+        "relative z-30 min-h-20 pt-[calc(env(safe-area-inset-top)+12px)] pb-3 transition-[margin-left] duration-150 motion-reduce:transition-none flex items-center px-3 sm:px-4 md:px-6",
         isSidebarCollapsed ? "md:ml-20" : "md:ml-64"
       )}>
         <div className="app-content-shell">
