@@ -182,8 +182,152 @@ export function montarCorpoMultipartDrive(params: {
   };
 }
 
+export async function obterAccessTokenGoogleDrive(
+  config: ConfigGoogleDriveBackup,
+  fetchImpl: typeof fetch = fetch
+): Promise<string> {
+  return obterAccessToken(config, fetchImpl);
+}
+
+export function nomeArquivoAnexoDrive(caminhoStorage: string): string {
+  return String(caminhoStorage || '')
+    .replace(/^\/+/, '')
+    .replace(/[\\/:*?"<>|]+/g, '__')
+    .slice(0, 240);
+}
+
+export async function garantirPastaDrive(params: {
+  token: string;
+  nomePasta: string;
+  parentId?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<string> {
+  const fetchImpl = params.fetchImpl || fetch;
+  const nomeSeguro = params.nomePasta.replace(/'/g, "\\'");
+  const qPartes = [
+    `name = '${nomeSeguro}'`,
+    `mimeType = 'application/vnd.google-apps.folder'`,
+    'trashed = false',
+    ...(params.parentId ? [`'${params.parentId.replace(/'/g, '')}' in parents`] : []),
+  ];
+
+  const listUrl = new URL('https://www.googleapis.com/drive/v3/files');
+  listUrl.searchParams.set('q', qPartes.join(' and '));
+  listUrl.searchParams.set('fields', 'files(id,name)');
+  listUrl.searchParams.set('pageSize', '10');
+  listUrl.searchParams.set('supportsAllDrives', 'true');
+  listUrl.searchParams.set('includeItemsFromAllDrives', 'true');
+
+  const listRes = await fetchImpl(listUrl.toString(), {
+    headers: { Authorization: `Bearer ${params.token}` },
+  });
+  if (listRes.ok) {
+    const listJson = (await listRes.json()) as { files?: Array<{ id: string; name: string }> };
+    if (listJson.files?.[0]?.id) {
+      return listJson.files[0].id;
+    }
+  }
+
+  const createRes = await fetchImpl(
+    'https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id,name',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${params.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: params.nomePasta,
+        mimeType: 'application/vnd.google-apps.folder',
+        ...(params.parentId ? { parents: [params.parentId] } : {}),
+      }),
+    }
+  );
+  if (!createRes.ok) {
+    const txt = await createRes.text().catch(() => '');
+    throw new Error(`Falha ao criar pasta "${params.nomePasta}" no Google Drive (HTTP ${createRes.status}): ${txt.slice(0, 180)}`);
+  }
+  const criada = (await createRes.json()) as { id: string };
+  return criada.id;
+}
+
+export async function listarNomesNaPastaDrive(params: {
+  token: string;
+  folderId: string;
+  fetchImpl?: typeof fetch;
+}): Promise<Set<string>> {
+  const fetchImpl = params.fetchImpl || fetch;
+  const nomes = new Set<string>();
+  let pageToken: string | undefined;
+
+  do {
+    const listUrl = new URL('https://www.googleapis.com/drive/v3/files');
+    listUrl.searchParams.set('q', `'${params.folderId.replace(/'/g, '')}' in parents and trashed = false`);
+    listUrl.searchParams.set('fields', 'nextPageToken,files(name)');
+    listUrl.searchParams.set('pageSize', '1000');
+    listUrl.searchParams.set('supportsAllDrives', 'true');
+    listUrl.searchParams.set('includeItemsFromAllDrives', 'true');
+    if (pageToken) listUrl.searchParams.set('pageToken', pageToken);
+
+    const res = await fetchImpl(listUrl.toString(), {
+      headers: { Authorization: `Bearer ${params.token}` },
+    });
+    if (!res.ok) break;
+    const json = (await res.json()) as { nextPageToken?: string; files?: Array<{ name?: string }> };
+    for (const f of json.files || []) {
+      if (f.name) nomes.add(f.name);
+    }
+    pageToken = json.nextPageToken;
+  } while (pageToken);
+
+  return nomes;
+}
+
+export async function enviarArquivoParaPastaDrive(params: {
+  token: string;
+  folderId: string;
+  nomeArquivo: string;
+  mimeType: string;
+  conteudo: Buffer;
+  fetchImpl?: typeof fetch;
+}): Promise<ResultadoUploadDrive> {
+  const fetchImpl = params.fetchImpl || fetch;
+  const { body, contentType } = montarCorpoMultipartDrive({
+    nomeArquivo: params.nomeArquivo,
+    mimeType: params.mimeType,
+    conteudo: params.conteudo,
+    folderId: params.folderId,
+  });
+
+  const uploadRes = await fetchImpl(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,webViewLink,size',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${params.token}`,
+        'Content-Type': contentType,
+      },
+      body: new Uint8Array(body),
+    }
+  );
+
+  if (!uploadRes.ok) {
+    const errTxt = await uploadRes.text().catch(() => '');
+    throw new Error(`Falha ao enviar "${params.nomeArquivo}" ao Drive (HTTP ${uploadRes.status}): ${errTxt.slice(0, 180)}`);
+  }
+
+  const uploadJson = (await uploadRes.json()) as { id: string; name: string; webViewLink?: string; size?: string };
+  return {
+    id: uploadJson.id,
+    name: uploadJson.name,
+    webViewLink: uploadJson.webViewLink,
+    size: uploadJson.size ? Number(uploadJson.size) : params.conteudo.length,
+  };
+}
+
 export async function enviarBackupParaGoogleDrive(params: {
   config: ConfigGoogleDriveBackup;
+  token?: string;
   nomeArquivo: string;
   conteudo: Buffer;
   mimeType?: string;
@@ -192,7 +336,7 @@ export async function enviarBackupParaGoogleDrive(params: {
 }): Promise<{ upload: ResultadoUploadDrive; removidos: string[] }> {
   const fetchImpl = params.fetchImpl || fetch;
   const mimeType = params.mimeType || 'application/gzip';
-  const token = await obterAccessToken(params.config, fetchImpl);
+  const token = params.token || (await obterAccessToken(params.config, fetchImpl));
 
   const { body, contentType } = montarCorpoMultipartDrive({
     nomeArquivo: params.nomeArquivo,

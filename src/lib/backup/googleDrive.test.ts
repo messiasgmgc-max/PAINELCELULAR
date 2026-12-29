@@ -4,12 +4,20 @@ import {
   arquivosBackupDriveExpirados,
   lerConfigGoogleDriveEnv,
   montarCorpoMultipartDrive,
+  nomeArquivoAnexoDrive,
   nomeArquivoBackupDrive,
 } from './googleDrive';
 
 describe('backup Google Drive', () => {
   it('gera nome padronizado do arquivo diário', () => {
     assert.equal(nomeArquivoBackupDrive('2026-12-29'), 'phonecenter-supabase-backup-2026-12-29.json.gz');
+  });
+
+  it('converte caminho de anexo do Storage para nome seguro e único no Drive', () => {
+    assert.equal(
+      nomeArquivoAnexoDrive('loja-1/venda-2/comprovante-123.jpg'),
+      'loja-1__venda-2__comprovante-123.jpg'
+    );
   });
 
   it('filtra apenas backups mais antigos que a retenção configurada', () => {
