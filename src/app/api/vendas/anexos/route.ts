@@ -61,9 +61,20 @@ export async function GET(request: Request) {
           const caminho = typeof a.caminho === 'string' ? a.caminho.trim() : '';
           const urlInline = typeof a.url === 'string' ? a.url.trim() : '';
 
+          if (urlInline) {
+            return {
+              ...a,
+              tipo,
+              caminho,
+              url: urlInline,
+              em: (a.ativado_em as string) || (a.adicionado_em as string) || (a.em as string) || '',
+              enviado_por: (a.cliente_nome as string) || (a.enviado_por as string) || (tipo === 'termo_assinado' ? 'Cliente' : 'Equipe'),
+            };
+          }
+
           if (tipo === 'termo_assinado') {
-            let urlFinal: string | null = urlInline || null;
-            if (!urlFinal && caminho) {
+            let urlFinal: string | null = null;
+            if (caminho) {
               const { data } = await supabaseAdmin.storage.from(BUCKET).createSignedUrl(caminho, 3600);
               urlFinal = data?.signedUrl || null;
             }
@@ -118,14 +129,33 @@ export async function POST(request: Request) {
     if (!venda) return erro('Venda não encontrada.', 404);
 
     const agora = new Date();
-    const caminho = caminhoDoAnexo(lojaId, vendaId, tipo, extensao, agora);
-    const envio = await supabaseAdmin.storage.from(BUCKET).upload(caminho, Buffer.from(await arquivo.arrayBuffer()), { contentType: arquivo.type, upsert: false });
-    if (envio.error) {
-      if (faltaMigration(envio.error.message)) return erro(MIGRATION, 503, { migrationPendente: true });
-      throw envio.error;
+    const buffer = Buffer.from(await arquivo.arrayBuffer());
+    const dataUrl = `data:${arquivo.type};base64,${buffer.toString('base64')}`;
+    const nomeArquivo = arquivo.name || `${tipo}.${extensao}`;
+
+    // Guarda o arquivo diretamente em base64 em `vendas.anexos` (carregamento instantâneo no site
+    // e envio imediato junto com a mensagem da venda no WhatsApp, sem depender de download no Storage).
+    let caminho = '';
+    const caminhoTentativa = caminhoDoAnexo(lojaId, vendaId, tipo, extensao, agora);
+    try {
+      const envio = await supabaseAdmin.storage
+        .from(BUCKET)
+        .upload(caminhoTentativa, buffer, { contentType: arquivo.type, upsert: false });
+      if (!envio.error) {
+        caminho = caminhoTentativa;
+      }
+    } catch {
+      // Storage opcional: a imagem já está salva em base64 no registro da venda.
     }
 
-    const anexo: AnexoVenda = { tipo, caminho, enviado_por: usuario.nome || usuario.email, em: agora.toISOString() };
+    const anexo: AnexoVenda = {
+      tipo,
+      caminho,
+      url: dataUrl,
+      nome: nomeArquivo,
+      enviado_por: usuario.nome || usuario.email,
+      em: agora.toISOString(),
+    };
     const { data: vendaAtualizada, error } = await supabaseAdmin
       .from('vendas')
       .update({ anexos: [...venda.anexos, anexo] })
@@ -134,7 +164,7 @@ export async function POST(request: Request) {
       .select('*')
       .maybeSingle();
     if (error) {
-      await supabaseAdmin.storage.from(BUCKET).remove([caminho]);
+      if (caminho) await supabaseAdmin.storage.from(BUCKET).remove([caminho]);
       throw error;
     }
 
@@ -155,7 +185,7 @@ export async function POST(request: Request) {
               supabase: supabaseAdmin,
               lojaId,
               venda: vendaAtualizada as VendaParaNotificacaoGrupo,
-              anexo: { tipo, caminho },
+              anexo: { tipo, caminho: caminho || null, url: dataUrl, nome: nomeArquivo },
             });
           }
         } catch (errGrp) {

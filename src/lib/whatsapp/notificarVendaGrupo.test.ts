@@ -17,16 +17,16 @@ describe('lote de anexos da venda no grupo', () => {
     { tipo: 'aparelho', caminho: 'celular.jpg' },
     { tipo: 'comprovante', caminho: 'pix.png' },
   ];
-  it('aguarda a assinatura, inclusive quando ela chega pelo mesmo link depois da venda', () => {
-    assert.deepEqual(anexosProntosParaGrupo({ ...venda, anexos: fotos }, 'varejo'), []);
+  it('não espera a assinatura do cliente e deixa termo_assinado só na notinha/site', () => {
     const prontos = anexosProntosParaGrupo({
-      ...venda, anexos: [...fotos, { tipo: 'termo_assinado', caminho: 'assinatura.png' }],
+      ...venda,
+      anexos: [...fotos, { tipo: 'termo_assinado', url: 'data:image/png;base64,abc', caminho: '' }],
     }, 'varejo');
-    assert.equal(prontos.length, 3);
-    assert.match(textoDoLoteDeAnexos(prontos.map(a => a.tipo)), /assinatura, aparelho vendido e comprovantes de pagamento/);
+    assert.deepEqual(prontos.map((a) => a.tipo), ['aparelho', 'comprovante']);
+    assert.match(textoDoLoteDeAnexos(prontos.map((a) => a.tipo)), /aparelho vendido \/ IMEI e comprovantes de pagamento/);
   });
 
-  it('dispensa comprovante em dinheiro e preserva anexos do atacado', () => {
+  it('envia anexos imediatos em dinheiro e preserva anexos do atacado', () => {
     const anexos = [fotos[0], { tipo: 'termo', caminho: 'termo.jpg' }];
     assert.equal(anexosProntosParaGrupo({ ...venda, metodo: 'dinheiro', anexos }, 'varejo').length, 2);
     assert.equal(anexosProntosParaGrupo({ ...venda, anexos: fotos }, 'atacado').length, 2);
@@ -211,7 +211,7 @@ describe('formatarMensagemVendaGrupo', () => {
 });
 
 describe('anexos enviados no grupo da venda', () => {
-  it('filtra comprovante, termo, upgrade e assinatura ignorando marcadores internos', () => {
+  it('filtra comprovante, termo e upgrade ignorando marcadores internos e assinatura do cliente', () => {
     const lista = extrairAnexosEnviaveisGrupo([
       { tipo: 'aguardando_ativacao', criado_em: '2026-12-16T10:00:00Z' },
       { tipo: 'pedido_cancelamento', motivo: 'teste' },
@@ -219,10 +219,10 @@ describe('anexos enviados no grupo da venda', () => {
       { tipo: 'upgrade', caminho: 'loja/venda/upgrade-2.png' },
       { tipo: 'termo_assinado', url: 'data:image/png;base64,abc', caminho: '' },
     ]);
-    assert.equal(lista.length, 3);
+    assert.equal(lista.length, 2);
     assert.deepEqual(
       lista.map((a) => a.tipo),
-      ['comprovante', 'upgrade', 'termo_assinado']
+      ['comprovante', 'upgrade']
     );
   });
 

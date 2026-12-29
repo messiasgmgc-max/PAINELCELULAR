@@ -1,0 +1,92 @@
+{
+  "name": "Phone Center | Backup diário Supabase → Google Drive (00:00)",
+  "nodes": [
+    {
+      "id": "d8b0c1e2-4a62-4f99-9a70-5c1c3a7d2001",
+      "name": "Agendamento diário (00:00)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -220,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 0,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d8b0c1e2-4a62-4f99-9a70-5c1c3a7d2002",
+      "name": "Executar backup para Google Drive",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        60,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://app.phonecenter.tech/api/cron/backup-gdrive",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 300000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Phone Center — Cron Secret"
+        }
+      }
+    },
+    {
+      "id": "d8b0c1e2-4a62-4f99-9a70-5c1c3a7d2003",
+      "name": "Instruções",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -220
+      ],
+      "parameters": {
+        "content": "## Phone Center — Backup diário Supabase → Google Drive\n\n1. Crie a credencial **Header Auth** `Phone Center — Cron Secret`:\n   - **Name:** `Authorization`\n   - **Value:** `Bearer <valor de CRON_SECRET>`\n2. Configure no painel/Coolify:\n   - `CRON_SECRET`\n   - `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN` (ou `GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON`)\n   - `GOOGLE_DRIVE_BACKUP_FOLDER_ID` (opcional)\n3. Roda todo dia às **00:00** (`America/Sao_Paulo`).",
+        "height": 200,
+        "width": 660
+      }
+    }
+  ],
+  "connections": {
+    "Agendamento diário (00:00)": {
+      "main": [
+        [
+          {
+            "node": "Executar backup para Google Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": false
+  }
+}

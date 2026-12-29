@@ -40,6 +40,8 @@ export type TipoAnexo = 'aparelho' | 'termo' | 'comprovante' | 'upgrade';
 export interface AnexoVenda {
   tipo: TipoAnexo;
   caminho: string;
+  url?: string | null;
+  nome?: string | null;
   enviado_por?: string | null;
   em: string;
 }

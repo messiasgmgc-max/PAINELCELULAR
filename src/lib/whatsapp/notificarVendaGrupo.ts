@@ -112,30 +112,25 @@ export interface AnexoVendaGrupo {
 }
 
 const ROTULO_ANEXO_GRUPO = {
-  assinatura: 'assinatura',
-  aparelho: 'aparelho vendido',
+  aparelho: 'aparelho vendido / IMEI',
   comprovante: 'comprovantes de pagamento',
   upgrade: 'aparelho recebido na troca',
+  termo: 'termo',
 } as const;
 
-function categoriaAnexo(tipo: AnexoVendaGrupo['tipo']): keyof typeof ROTULO_ANEXO_GRUPO {
-  return tipo === 'termo' || tipo === 'termo_assinado' ? 'assinatura' : tipo;
+function categoriaAnexo(tipo: AnexoVendaGrupo['tipo']): keyof typeof ROTULO_ANEXO_GRUPO | null {
+  // Assinatura digital do cliente fica apenas na notinha e no site (nunca vai ao grupo).
+  if (tipo === 'termo_assinado') return null;
+  return tipo;
 }
 
-export function anexosProntosParaGrupo(venda: VendaParaNotificacaoGrupo, tipo: TipoGrupoVenda): AnexoVendaGrupo[] {
-  const anexos = extrairAnexosEnviaveisGrupo(venda.anexos);
-  if (tipo === 'atacado' || !venda.itens?.some(item => categoriaDoItem(item) === 'aparelho')) return anexos;
-  const categorias = new Set(anexos.map(a => categoriaAnexo(a.tipo)));
-  const pagamentos = venda.pagamentos?.filter(p => Number(p.valor) > 0 || ehTroca(p)) || [];
-  const dispensaComprovante = pagamentos.length
-    ? pagamentos.every(p => p.metodo === 'dinheiro' || ehTroca(p))
-    : venda.metodo === 'dinheiro';
-  return categorias.has('assinatura') && categorias.has('aparelho')
-    && (dispensaComprovante || categorias.has('comprovante')) ? anexos : [];
+export function anexosProntosParaGrupo(venda: VendaParaNotificacaoGrupo, _tipo: TipoGrupoVenda): AnexoVendaGrupo[] {
+  // Não espera mais a assinatura do cliente: encaminha todos os anexos disponíveis junto com a venda.
+  return extrairAnexosEnviaveisGrupo(venda.anexos);
 }
 
 export function textoDoLoteDeAnexos(tipos: AnexoVendaGrupo['tipo'][]): string {
-  const categorias = new Set(tipos.map(categoriaAnexo));
+  const categorias = new Set(tipos.map(categoriaAnexo).filter((c): c is keyof typeof ROTULO_ANEXO_GRUPO => c !== null));
   const rotulos = Object.entries(ROTULO_ANEXO_GRUPO)
     .filter(([categoria]) => categorias.has(categoria as keyof typeof ROTULO_ANEXO_GRUPO))
     .map(([, rotulo]) => rotulo);
@@ -164,7 +159,8 @@ export function inferirMimeDoAnexo(caminhoOuNome?: string | null): {
 
 /**
  * Filtra de `vendas.anexos` os arquivos visuais/documentos que devem acompanhar
- * a confirmação da venda no grupo (comprovante, termo, fotos do upgrade, assinatura).
+ * a confirmação da venda no grupo (aparelho/IMEI, comprovante, upgrade, termo).
+ * A assinatura digital do cliente (`termo_assinado`) fica apenas na notinha e no site.
  */
 export function extrairAnexosEnviaveisGrupo(anexos: unknown): AnexoVendaGrupo[] {
   if (!Array.isArray(anexos)) return [];
@@ -173,7 +169,7 @@ export function extrairAnexosEnviaveisGrupo(anexos: unknown): AnexoVendaGrupo[] 
     if (!item || typeof item !== 'object') continue;
     const obj = item as Record<string, unknown>;
     const tipo = String(obj.tipo || '').trim();
-    if (tipo !== 'comprovante' && tipo !== 'termo' && tipo !== 'aparelho' && tipo !== 'upgrade' && tipo !== 'termo_assinado') {
+    if (tipo !== 'comprovante' && tipo !== 'termo' && tipo !== 'aparelho' && tipo !== 'upgrade') {
       continue;
     }
     const caminho = typeof obj.caminho === 'string' ? obj.caminho.trim() : '';
@@ -561,6 +557,22 @@ async function baixarBase64DoAnexo(
   supabase: SupabaseClient | null | undefined,
   anexo: AnexoVendaGrupo
 ): Promise<{ base64: string; mimetype: string; mediatype: 'image' | 'document'; nomeArquivo: string } | null> {
+  // Prioriza base64 inline salvo direto em `vendas.anexos` (instantâneo, sem round-trip ao Storage).
+  if (anexo.url) {
+    const matchData = anexo.url.match(/^data:([^;]+);base64,([\s\S]+)$/i);
+    if (matchData?.[1] && matchData?.[2]) {
+      const mimetype = matchData[1].toLowerCase();
+      const mediatype: 'image' | 'document' = mimetype.startsWith('image/') ? 'image' : 'document';
+      const ext = mimetype.includes('pdf') ? 'pdf' : mimetype.includes('png') ? 'png' : mimetype.includes('webp') ? 'webp' : 'jpg';
+      return {
+        base64: matchData[2].replace(/\s+/g, ''),
+        mimetype,
+        mediatype,
+        nomeArquivo: anexo.nome || `${anexo.tipo}.${ext}`,
+      };
+    }
+  }
+
   if (anexo.caminho && supabase && typeof (supabase as any).storage?.from === 'function') {
     try {
       const { data, error } = await supabase.storage.from('vendas-anexos').download(anexo.caminho);
@@ -584,21 +596,6 @@ async function baixarBase64DoAnexo(
     }
   }
 
-  if (anexo.url) {
-    const matchData = anexo.url.match(/^data:([^;]+);base64,([\s\S]+)$/i);
-    if (matchData?.[1] && matchData?.[2]) {
-      const mimetype = matchData[1].toLowerCase();
-      const mediatype: 'image' | 'document' = mimetype.startsWith('image/') ? 'image' : 'document';
-      const ext = mimetype.includes('pdf') ? 'pdf' : mimetype.includes('png') ? 'png' : mimetype.includes('webp') ? 'webp' : 'jpg';
-      return {
-        base64: matchData[2].replace(/\s+/g, ''),
-        mimetype,
-        mediatype,
-        nomeArquivo: anexo.nome || `${anexo.tipo}.${ext}`,
-      };
-    }
-  }
-
   return null;
 }
 
@@ -608,8 +605,9 @@ async function enviarAnexosNoGrupo(params: {
   grupoId: string;
   venda: Pick<VendaParaNotificacaoGrupo, 'id' | 'clienteNome'>;
   anexos: AnexoVendaGrupo[];
+  legendaPrimeiraMidia?: string;
 }): Promise<AnexoVendaGrupo['tipo'][]> {
-  const { supabase, lojaId, grupoId, venda, anexos } = params;
+  const { supabase, lojaId, grupoId, venda, anexos, legendaPrimeiraMidia } = params;
   const enviados: AnexoVendaGrupo['tipo'][] = [];
   if (!anexos.length) return enviados;
   const cache = supabase?.from('whatsapp_antiflood_cache');
@@ -617,7 +615,7 @@ async function enviarAnexosNoGrupo(params: {
   const agora = Date.now();
 
   if (cache) {
-    // Um novo anexo e a assinatura digital podem chegar quase ao mesmo tempo.
+    // Um novo anexo pode chegar quase ao mesmo tempo.
     await cache.delete().eq('chave', trava).lt('timestamp', agora - 10 * 60 * 1000);
     const { error } = await cache.insert({ chave: trava, timestamp: agora, created_at: new Date(agora).toISOString() });
     if (error?.code === '23505') return enviados;
@@ -625,8 +623,14 @@ async function enviarAnexosNoGrupo(params: {
   }
   try {
     const ordem = Object.keys(ROTULO_ANEXO_GRUPO);
-    const lote = anexos.map((anexo, i) => ({ anexo, i }))
-      .sort((a, b) => ordem.indexOf(categoriaAnexo(a.anexo.tipo)) - ordem.indexOf(categoriaAnexo(b.anexo.tipo)));
+    const lote = anexos
+      .map((anexo, i) => ({ anexo, i }))
+      .filter(({ anexo }) => categoriaAnexo(anexo.tipo) !== null)
+      .sort((a, b) => {
+        const ca = categoriaAnexo(a.anexo.tipo) || 'termo';
+        const cb = categoriaAnexo(b.anexo.tipo) || 'termo';
+        return ordem.indexOf(ca) - ordem.indexOf(cb);
+      });
 
     for (const { anexo, i } of lote) {
       const idAnexo = anexo.caminho || `${anexo.tipo}-${i}`;
@@ -648,6 +652,7 @@ async function enviarAnexosNoGrupo(params: {
       const midia = await baixarBase64DoAnexo(supabase, anexo);
       if (!midia) continue;
 
+      const legenda = enviados.length === 0 && legendaPrimeiraMidia ? legendaPrimeiraMidia : undefined;
       const res = await enviarMidiaWhatsApp({
         lojaId,
         telefone: grupoId,
@@ -655,15 +660,16 @@ async function enviarAnexosNoGrupo(params: {
         mimetype: midia.mimetype,
         mediatype: midia.mediatype,
         nomeArquivo: midia.nomeArquivo,
+        ...(legenda ? { legenda } : {}),
       });
 
       if (res.success) {
         enviados.push(anexo.tipo);
         if (supabase && typeof (supabase as any).from === 'function') {
           try {
-            const agora = Date.now();
+            const ts = Date.now();
             await supabase.from('whatsapp_antiflood_cache').upsert(
-              [{ chave: chaveAnexo, timestamp: agora, created_at: new Date(agora).toISOString() }],
+              [{ chave: chaveAnexo, timestamp: ts, created_at: new Date(ts).toISOString() }],
               { onConflict: 'chave' }
             );
           } catch {
@@ -692,9 +698,13 @@ export async function enviarAnexoVendaNoGrupoWhatsApp(params: {
   const lojaId = params.lojaId || venda.loja_id || null;
   if (!venda?.id) return { enviado: false, motivo: 'Venda sem ID.' };
 
+  // A assinatura digital do cliente fica somente na notinha e no site.
+  if (anexo.tipo === 'termo_assinado') {
+    return { enviado: false, motivo: 'Assinatura do cliente fica apenas na notinha e no site.' };
+  }
   const tipo = classificarCanalVendaGrupo(venda, null);
   const anexos = anexosProntosParaGrupo({ ...venda, anexos: venda.anexos ?? [anexo] }, tipo);
-  if (!anexos.length) return { enviado: false, motivo: 'Aguardando os anexos da venda.' };
+  if (!anexos.length) return { enviado: false, motivo: 'Nenhum anexo enviável.' };
   let nomeLoja: string | null = null;
   if (lojaId && supabase && typeof (supabase as any).from === 'function') {
     try {
@@ -882,40 +892,52 @@ export async function notificarVendaNoGrupoWhatsApp(
     }
   }
 
-  // As mídias saem em sequência, sem legenda individual. O resumo fecha o lote.
+  // Envia o resumo completo COMO LEGENDA da 1ª mídia (ex.: foto do IMEI/aparelho vendido),
+  // evitando mensagem separada de texto. As demais mídias (comprovantes/upgrade) seguem logo após.
   const anexos = anexosProntosParaGrupo(venda, tipo);
-  const enviados = await enviarAnexosNoGrupo({ supabase, lojaId, grupoId: grupo.id, venda, anexos })
-    .catch((errAnexos) => {
-      console.warn('[Notificar Venda Grupo] Aviso ao enviar anexos no grupo:', errAnexos);
-      return [] as AnexoVendaGrupo['tipo'][];
-    });
-  const legenda = textoDoLoteDeAnexos(enviados);
-  const texto = legenda ? `${resumo}\n\n${legenda}` : resumo;
+  const legendaAnexos = textoDoLoteDeAnexos(anexos.map((a) => a.tipo));
+  const textoComLegenda = legendaAnexos ? `${resumo}\n\n${legendaAnexos}` : resumo;
 
-  // 5. Envia mensagem via Evolution API
-  const envio = await enviarTextoWhatsApp({
+  const enviados = await enviarAnexosNoGrupo({
+    supabase,
     lojaId,
-    telefone: grupo.id,
-    texto,
+    grupoId: grupo.id,
+    venda,
+    anexos,
+    legendaPrimeiraMidia: textoComLegenda,
+  }).catch((errAnexos) => {
+    console.warn('[Notificar Venda Grupo] Aviso ao enviar anexos no grupo:', errAnexos);
+    return [] as AnexoVendaGrupo['tipo'][];
   });
 
-  if (!envio.success) {
-    console.warn('[Notificar Venda Grupo] Falha ao enviar mensagem:', envio.error);
-    if (supabase && typeof (supabase as any).from === 'function') {
-      try {
-        await supabase.from('whatsapp_antiflood_cache').delete().eq('chave', chaveIdempotencia);
-      } catch {
-        // silencioso
+  // Se não havia anexos ou todas as mídias falharam, envia o resumo em texto como fallback.
+  if (enviados.length === 0) {
+    const envio = await enviarTextoWhatsApp({
+      lojaId,
+      telefone: grupo.id,
+      texto: resumo,
+    });
+
+    if (!envio.success) {
+      console.warn('[Notificar Venda Grupo] Falha ao enviar mensagem:', envio.error);
+      if (supabase && typeof (supabase as any).from === 'function') {
+        try {
+          await supabase.from('whatsapp_antiflood_cache').delete().eq('chave', chaveIdempotencia);
+        } catch {
+          // silencioso
+        }
       }
+      return {
+        enviado: false,
+        tipo,
+        grupoId: grupo.id,
+        grupoNome: grupo.nome,
+        motivo: envio.error || 'Falha ao enviar mensagem no WhatsApp.',
+      };
     }
-    return {
-      enviado: false,
-      tipo,
-      grupoId: grupo.id,
-      grupoNome: grupo.nome,
-      motivo: envio.error || 'Falha ao enviar mensagem no WhatsApp.',
-    };
   }
+
+  const texto = enviados.length > 0 ? textoComLegenda : resumo;
 
   // 7. Log best-effort
   if (supabase && typeof (supabase as any).from === 'function') {
