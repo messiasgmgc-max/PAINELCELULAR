@@ -93,6 +93,11 @@ class MainActivity : ComponentActivity() {
         handleUsbIntentIfPresent(intent)
     }
 
+    override fun onStop() {
+        super.onStop()
+        android.webkit.CookieManager.getInstance().flush()
+    }
+
     override fun onDestroy() {
         if (isBound) {
             runCatching { unbindService(serviceConnection) }

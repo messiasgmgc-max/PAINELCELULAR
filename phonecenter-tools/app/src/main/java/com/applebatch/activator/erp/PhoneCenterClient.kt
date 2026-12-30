@@ -49,6 +49,7 @@ data class PhoneCenterConfig(
     val storeId: String = "",
     val storeName: String = "",
     val expiresAt: Long = 0,
+    val refreshToken: String = "",
     val connected: Boolean = false
 ) {
     val cleanBaseUrl: String
@@ -244,9 +245,10 @@ object PhoneCenterStore {
         val enc = p.getString(KEY_TOKEN_ENC, null)
         val token = enc?.let { decryptToken(it) }.orEmpty()
         val expiry = p.getLong("pc_expires", 0)
-        if (expiry <= System.currentTimeMillis() / 1000) return PhoneCenterConfig()
+        val refresh = p.getString("pc_refresh_enc", null)?.let { decryptToken(it) }.orEmpty()
         return PhoneCenterConfig(
             expiresAt = expiry,
+            refreshToken = refresh,
             baseUrl = PhoneCenterConfig.DEFAULT_BASE_URL,
             token = token,
             storeId = p.getString(KEY_STORE_ID, "").orEmpty(),
@@ -255,23 +257,19 @@ object PhoneCenterStore {
         )
     }
 
-    fun saveConfig(context: Context, config: PhoneCenterConfig) {
-        val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val encrypted = encryptToken(config.token)
-        p.edit().apply {
-            putString(KEY_BASE_URL, config.cleanBaseUrl)
-            if (encrypted != null) {
-                putString(KEY_TOKEN_ENC, encrypted)
-                remove(KEY_TOKEN_PLAIN)
-            } else {
-                remove(KEY_TOKEN_PLAIN)
-                remove(KEY_TOKEN_ENC)
-            }
-            putString(KEY_STORE_ID, config.storeId)
-            putString(KEY_STORE_NAME, config.storeName)
-            putLong("pc_expires", config.expiresAt)
-            putBoolean(KEY_CONNECTED, config.connected && encrypted != null)
-        }.apply()
+    fun saveConfig(context: Context, config: PhoneCenterConfig): Boolean {
+        val encrypted = encryptToken(config.token) ?: return false
+        val renewal = encryptToken(config.refreshToken) ?: return false
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY_BASE_URL, config.cleanBaseUrl)
+            .putString(KEY_TOKEN_ENC, encrypted)
+            .putString("pc_refresh_enc", renewal)
+            .remove(KEY_TOKEN_PLAIN)
+            .putString(KEY_STORE_ID, config.storeId)
+            .putString(KEY_STORE_NAME, config.storeName)
+            .putLong("pc_expires", config.expiresAt)
+            .putBoolean(KEY_CONNECTED, config.connected)
+            .commit()
     }
 
     fun disconnect(context: Context) {
@@ -438,7 +436,9 @@ object PhoneCenterClient {
         coerceInputValues = true
     }
 
-    suspend fun login(email: String, senha: String): Result<PhoneCenterConfig> = withContext(Dispatchers.IO) {
+    class SessionRejected : Exception("Sessão encerrada. Entre novamente.")
+
+    suspend fun login(email: String, senha: String, renewal: String? = null): Result<PhoneCenterConfig> = withContext(Dispatchers.IO) {
         runCatching {
             val url = URL("${PhoneCenterConfig.DEFAULT_BASE_URL}/api/auth/tools")
             val conn = url.openConnection() as HttpURLConnection
@@ -449,9 +449,13 @@ object PhoneCenterClient {
                 conn.readTimeout = 15000
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json")
-                val body = buildJsonObject { put("email", email); put("senha", senha) }
+                val body = buildJsonObject {
+                    if (renewal != null) put("renovacao", renewal)
+                    else { put("email", email); put("senha", senha) }
+                }
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
+                if (renewal != null && code == 401) throw SessionRejected()
                 check(code == 200) {
                     when (code) {
                         401 -> "Confira o e-mail e a senha."
@@ -463,6 +467,7 @@ object PhoneCenterClient {
                 val result = json.parseToJsonElement(readBody(conn, code)).jsonObject
                 val loja = result.getValue("loja").jsonObject
                 PhoneCenterConfig(
+                    refreshToken = result["renovacao"]?.jsonPrimitive?.content.orEmpty(),
                     token = result.getValue("sessao").jsonPrimitive.content,
                     storeId = loja.getValue("id").jsonPrimitive.content,
                     storeName = loja.getValue("nome").jsonPrimitive.content,

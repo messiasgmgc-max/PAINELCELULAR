@@ -303,7 +303,7 @@ fun BatchDashboardScreen(viewModel: DashboardViewModel) {
                     }
 
                     IconButton(onClick = { viewModel.rescanUsbHub() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Varrer Hub USB", tint = Color.White.copy(alpha = 0.9f))
+                        Icon(Icons.Default.Refresh, contentDescription = "Varrer Hub e autorizar acesso USB", tint = Color.White.copy(alpha = 0.9f))
                     }
                     IconButton(onClick = { viewModel.toggleTheme() }) {
                         Icon(

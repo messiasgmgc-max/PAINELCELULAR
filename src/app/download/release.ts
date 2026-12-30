@@ -14,6 +14,9 @@ export async function release(cliente = false) {
     }
     const windows = arquivo(`PhoneCenter-Setup-${tag.slice(1)}.exe`);
     const android = arquivo('PhoneCenter-Comum-debug.apk');
-    return windows && android ? {tag, windows, android} : null;
+    // Somente a partir da primeira release com renovação de sessão no Tools.
+    const tools = tag.localeCompare('v0.1.350', 'en', {numeric:true}) >= 0
+      ? arquivo('PhoneCenterTools-Unified-arm64-debug.apk') : undefined;
+    return windows && android ? {tag, windows, android, tools} : null;
   } catch { return null; }
 }

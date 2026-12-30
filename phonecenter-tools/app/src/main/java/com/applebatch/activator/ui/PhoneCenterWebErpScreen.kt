@@ -194,7 +194,7 @@ fun PhoneCenterWebErpView(
                         builtInZoomControls = false
                         mediaPlaybackRequiresUserGesture = false
                         mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                        userAgentString = "$userAgentString PhoneCenterToolsUnified/2.8"
+                        userAgentString = "$userAgentString PhoneCenterToolsUnified/2.9"
                     }
                     val wv = this
                     CookieManager.getInstance().apply {
@@ -202,6 +202,11 @@ fun PhoneCenterWebErpView(
                         setAcceptThirdPartyCookies(wv, true)
                     }
                     webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            CookieManager.getInstance().flush()
+                        }
+
                         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                             return false
                         }

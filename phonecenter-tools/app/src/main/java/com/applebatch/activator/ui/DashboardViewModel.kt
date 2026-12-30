@@ -282,6 +282,34 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     init {
         viewModelScope.launch {
+            // Um único renovador por painel. Revalida a identidade após a chamada
+            // para não restaurar uma sessão encerrada ou trocada pelo operador.
+            while (true) {
+                val old = _phoneCenterConfig.value
+                val remaining = old.expiresAt - System.currentTimeMillis() / 1000
+                if (old.connected && old.refreshToken.isNotBlank() && remaining <= 120) {
+                    val result = PhoneCenterClient.login("", "", old.refreshToken)
+                    if (_phoneCenterConfig.value === old) {
+                        val fresh = result.getOrNull()
+                        if (result.exceptionOrNull() is PhoneCenterClient.SessionRejected ||
+                            (fresh != null && fresh.storeId != old.storeId)) {
+                            disconnectPhoneCenter()
+                            showBanner("Sessão encerrada. Entre novamente.")
+                        } else if (fresh != null) {
+                            if (!PhoneCenterStore.saveConfig(getApplication(), fresh)) {
+                                showBanner("Não foi possível salvar a sessão com segurança.")
+                            }
+                            _phoneCenterConfig.value = fresh
+                            if (!old.isReady) _devices.value.forEach { dev ->
+                                if (dev.info != null) lookupPhoneCenterImei(dev, force = true)
+                            }
+                        }
+                    }
+                }
+                kotlinx.coroutines.delay(30_000L)
+            }
+        }
+        viewModelScope.launch {
             AppleNativeBridge.logEvents.collect { entry ->
                 _logs.update { current ->
                     val next = current + entry
@@ -482,7 +510,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     // ------------------- Ações USB / Diagnóstico / Toolbox -------------------
 
     fun rescanUsbHub() {
-        usbService?.scanConnectedAppleDevices()
+        usbService?.scanConnectedAppleDevices(requestAccess = true)
         showBanner("Varredura do barramento USB-C executada.")
     }
 
@@ -908,10 +936,10 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 _upgradeUsb.value = UpgradeUsbUi()
                 usbDoUpgrade = null
                 _phoneCenterLookups.value = emptyMap()
-                PhoneCenterStore.saveConfig(getApplication(), saved)
+                val persisted = PhoneCenterStore.saveConfig(getApplication(), saved)
                 _phoneCenterConfig.value = saved
                 _showPhoneCenterModal.value = false
-                showBanner("Conectado ao Phone Center: ${saved.storeName}")
+                showBanner(if (persisted) "Conectado ao Phone Center: ${saved.storeName}" else "Sessão apenas temporária. Falha ao salvar com segurança.")
 
                 // Dispara verificação automática para todos os aparelhos já conectados no Hub
                 _devices.value.forEach { dev ->

@@ -20,7 +20,7 @@ export default function Downloads({ inicial }: { inicial: Awaited<ReturnType<typ
   const apps = [
     {nome:'Windows', icon:Monitor, arquivo:versao?.windows, tipo:'EXE · 64 bits', texto:'Instale o painel no computador da loja e receba atualizações automáticas.'},
     {nome:'Android', icon:Smartphone, arquivo:versao?.android, tipo:'APK · Debug', texto:'Leve o estoque e o PDV Rápido no bolso. Abra o APK no celular para instalar.'},
-    {nome:'Phone Center Tools', icon:Wrench, arquivo:null, tipo:'Android · ARM64', texto:'Ferramentas de bancada integradas à conta da loja. Acesso em preparação.'},
+    {nome:'Phone Center Tools', icon:Wrench, arquivo:versao?.tools, tipo:'APK · Android ARM64', texto:'Ferramentas de bancada integradas à conta da loja. Conecte aparelhos por USB e acesse o painel no tablet.'},
   ];
   return <main className={styles.page}>
     <nav className="border-b border-white/10 bg-slate-950/70 backdrop-blur-xl">
@@ -62,7 +62,7 @@ export default function Downloads({ inicial }: { inicial: Awaited<ReturnType<typ
           <p className="mb-6 mt-2 flex-1 text-sm leading-relaxed text-slate-300">{texto}</p>
           {arquivo ? <a href={arquivo.url} aria-label={'Baixar para '+nome} className={styles.cta}>
             <Download size={18}/> Baixar {tipo.split(' ')[0]} <span className="text-xs font-normal">{arquivo.tamanho}</span>
-          </a> : <button disabled className={styles.cta}><LockKeyhole size={16}/>{arquivo===null?'Em breve':'Indisponível'}</button>}
+          </a> : <button disabled className={styles.cta}><LockKeyhole size={16}/>Indisponível</button>}
         </article>)}
       </div>
       <p className="mt-8 text-center text-sm text-slate-400">Prefere usar o navegador? <Link className="text-blue-300 underline underline-offset-4" href="/login">Abrir o painel</Link></p>

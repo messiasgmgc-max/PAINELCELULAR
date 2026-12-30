@@ -369,7 +369,7 @@ class AppleUsbService : Service() {
         }
     }
 
-    fun scanConnectedAppleDevices() {
+    fun scanConnectedAppleDevices(requestAccess: Boolean = false) {
         serviceScope.launch {
             reconcileStaleSessions()
             val supportedDevices = usbManager.deviceList.values
@@ -384,11 +384,11 @@ class AppleUsbService : Service() {
                 "UsbHub",
                 "Varredura do Hub concluída: $appleCount Apple + $androidCount Android + $odinCount Odin detectado(s)."
             )
-            supportedDevices.forEach { handleAttachedAppleDevice(it) }
+            supportedDevices.forEach { handleAttachedAppleDevice(it, requestAccess) }
         }
     }
 
-    fun handleAttachedAppleDevice(device: UsbDevice) {
+    fun handleAttachedAppleDevice(device: UsbDevice, requestAccess: Boolean = false) {
         if (!isSupportedVendor(device.vendorId)) return
         if (sessionsByDeviceName.containsKey(device.deviceName) ||
             recoverySessionsByDeviceName.containsKey(device.deviceName) ||
@@ -450,11 +450,8 @@ class AppleUsbService : Service() {
 
         serviceScope.launch {
             reconcileStaleSessions()
-            if (!usbManager.hasPermission(device)) {
-                // Aguarda 1800ms para o diálogo nativo ACTION_USB_DEVICE_ATTACHED do Android/One UI
-                // (que pode oferecer "Sempre") ser entregue antes de recorrer ao requestPermission() programático.
-                delay(1800)
-            }
+            // O seletor do Android concede o acesso ao entregar o intent de conexão.
+            // Nunca disputar esse diálogo com um segundo pedido durante a varredura.
             val fresh = usbManager.deviceList[device.deviceName] ?: return@launch
             if (sessionsByDeviceName.containsKey(fresh.deviceName) ||
                 recoverySessionsByDeviceName.containsKey(fresh.deviceName) ||
@@ -464,8 +461,15 @@ class AppleUsbService : Service() {
 
             if (usbManager.hasPermission(fresh)) {
                 openAndRegisterDevice(fresh)
-            } else {
+            } else if (requestAccess) {
                 enqueuePermissionRequest(fresh)
+            } else {
+                updateDeviceState(fresh.deviceName) { state ->
+                    if (usbManager.hasPermission(fresh)) state else state?.copy(
+                        status = DeviceStatus.PENDING_PERMISSION,
+                        statusDetail = "Escolha Phone Center Tools no Android ou toque em ↻ para autorizar USB."
+                    )
+                }
             }
         }
     }
@@ -552,7 +556,7 @@ class AppleUsbService : Service() {
         ) return@withContext
 
         if (!usbManager.hasPermission(target)) {
-            enqueuePermissionRequest(target)
+            // A conexão mudou enquanto abríamos o dispositivo.
             return@withContext
         }
 
