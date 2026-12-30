@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "../../public/phonecenter-palettes.css";
+@import "./themes.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -150,9 +152,7 @@ html {
     background-size: 100% 100%;
   }
 
-  .glass {
-    background-color: transparent !important;
-  }
+
 }
 
 @supports not (color: oklch(0.145 0 0)) {
@@ -321,14 +321,14 @@ html {
   .pos-modal-panel {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background: color-mix(in srgb, #0f172a 86%, transparent) !important;
+    background: var(--pc-panel) !important;
     border-color: rgba(148, 163, 184, 0.2);
     box-shadow: 0 24px 80px rgba(2, 6, 23, 0.46);
     animation: pos-ios-pop-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
   html:not(.dark) .pos-modal-panel {
-    background: color-mix(in srgb, #f8fafc 94%, transparent) !important;
+    background: var(--pc-panel) !important;
     border-color: rgba(71, 85, 105, 0.18);
     box-shadow: 0 24px 80px rgba(15, 23, 42, 0.22);
   }
@@ -551,43 +551,7 @@ html {
       box-shadow: none;
     }
 
-    /* Estilização Neutra e Elegante de Select e Option */
-    select.input-glass,
-    select {
-      color-scheme: dark;
-      background-color: rgba(15, 23, 42, 0.7);
-      color: #f8fafc;
-    }
 
-    select.input-glass option,
-    select option {
-      background-color: #0f172a !important;
-      color: #f8fafc !important;
-      padding: 8px 12px;
-    }
-
-    select.input-glass option:hover,
-    select.input-glass option:focus,
-    select.input-glass option:checked,
-    select option:hover,
-    select option:focus,
-    select option:checked {
-      background-color: #1e293b !important;
-      color: #38bdf8 !important;
-    }
-
-    html:not(.dark) select.input-glass,
-    html:not(.dark) select {
-      color-scheme: light;
-      background-color: rgba(255, 255, 255, 0.85);
-      color: #0f172a;
-    }
-
-    html:not(.dark) select.input-glass option,
-    html:not(.dark) select option {
-      background-color: #ffffff !important;
-      color: #0f172a !important;
-    }
   }
 
   .modal-scrollbar {
@@ -1280,81 +1244,4 @@ html {
       font-size: 16px !important;
     }
   }
-}
-
-/* Tema opcional. As cores de alerta e de resultado continuam semânticas. */
-html[data-color-theme="graphite"] {
-  color-scheme: dark;
-  --background: #090909;
-  --card: #171717;
-  --popover: #1d1d1d;
-  --muted: #252525;
-  --muted-foreground: #b5b5b5;
-  --glass-bg: var(--card);
-  --glass-shadow: none;
-  --ring: #d4d4d4;
-  --color-slate-950: #090909;
-  --color-slate-900: #171717;
-  --color-slate-800: #292929;
-  --color-slate-700: #404040;
-  --color-slate-600: #606060;
-  --color-slate-500: #999;
-  --color-slate-400: #b5b5b5;
-  --color-slate-300: #d4d4d4;
-  --color-slate-200: #e5e5e5;
-  --color-slate-100: #f5f5f5;
-  --color-blue-950: #111;
-  --color-blue-900: #222;
-  --color-blue-800: #333;
-  --color-blue-700: #555;
-  --color-blue-600: #454545;
-  --color-blue-500: #999;
-  --color-blue-400: #d4d4d4;
-  --color-blue-300: #e5e5e5;
-  --color-blue-200: #eee;
-  --color-cyan-600: #555;
-  --color-cyan-500: #aaa;
-  --color-cyan-400: #ddd;
-  --color-cyan-300: #eee;
-}
-
-html[data-color-theme="graphite"] body {
-  background: var(--background);
-}
-
-@layer base {
-  html[data-color-theme="graphite"] :is(.glass, .nav-surface, .pos-modal-panel) {
-    background: var(--card) !important;
-    backdrop-filter: none;
-  }
-
-  html[data-color-theme="graphite"] .pos-modal-overlay {
-    background: rgb(0 0 0 / 75%) !important;
-  }
-}
-
-html[data-color-theme="graphite"] :is(.input-glass, option) {
-  background: #202020;
-  color: #fafafa;
-}
-
-html[data-color-theme="graphite"] :is(.btn-ios, .login-brand-mark,
-  [class*="bg-gradient-"]:is([class*="from-blue-"], [class*="from-cyan-"], [class*="from-indigo-"], [class*="from-violet-"], [class*="from-sky-"])) {
-  background: #393939;
-  color: white;
-  box-shadow: none;
-}
-
-html[data-color-theme="graphite"] :is(.bg-blue-600, .bg-cyan-600, .btn-ios):hover {
-  background-color: #555;
-}
-
-html[data-color-theme="graphite"] :is(.text-blue-600, .text-cyan-600, .login-brand-icon) {
-  color: #ddd;
-  filter: none;
-}
-
-html[data-color-theme="graphite"] :is(.btn-ios, button, a):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }

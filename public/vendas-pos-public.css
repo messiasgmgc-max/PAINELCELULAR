@@ -1,13 +1,10 @@
 :root {
-  --bg-1: #08142f;
-  --bg-2: #1a1d63;
-  --glass: rgba(19, 29, 57, 0.76);
-  --glass-soft: rgba(23, 35, 67, 0.7);
-  --line: rgba(129, 154, 204, 0.22);
-  --txt: #e8efff;
-  --muted: #90a4cb;
-  --accent: #2f6cff;
-  --green: #15c251;
+  --glass: var(--pc-panel);
+  --glass-soft: var(--pc-inset);
+  --line: var(--pc-line);
+  --txt: var(--pc-text);
+  --muted: var(--pc-hint);
+  --green: #38d675;
 }
 
 * {
@@ -21,10 +18,7 @@ body {
   margin: 0;
   font-family: "Segoe UI", Tahoma, Arial, sans-serif;
   color: var(--txt);
-  background:
-    radial-gradient(780px 380px at 79% 17%, rgba(159, 85, 249, 0.24), transparent 63%),
-    radial-gradient(640px 340px at 24% 88%, rgba(19, 167, 220, 0.16), transparent 65%),
-    linear-gradient(160deg, var(--bg-1), var(--bg-2));
+  background: var(--pc-page);
 }
 
 .preview {
@@ -40,7 +34,7 @@ body {
   width: 82px;
   height: 100vh;
   border-right: 1px solid var(--line);
-  background: rgba(16, 28, 56, 0.78);
+  background: var(--pc-panel);
 }
 
 .header {
@@ -51,7 +45,7 @@ body {
   height: 64px;
   border-radius: 16px;
   border: 1px solid var(--line);
-  background: rgba(30, 43, 79, 0.64);
+  background: var(--pc-panel);
   backdrop-filter: blur(8px);
 }
 
@@ -65,7 +59,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 10px;
-  background: linear-gradient(180deg, rgba(2, 8, 24, 0.7), rgba(2, 8, 24, 0.62));
+  background: var(--pc-page);
   backdrop-filter: blur(10px) saturate(120%);
 }
 
@@ -87,7 +81,7 @@ body {
   justify-content: space-between;
   padding: 12px 16px;
   border-bottom: 1px solid var(--line);
-  background: rgba(34, 47, 84, 0.62);
+  background: var(--pc-panel);
 }
 
 .title {
@@ -104,7 +98,7 @@ body {
 
 .btn {
   border: 1px solid var(--line);
-  background: rgba(7, 13, 29, 0.75);
+  background: var(--pc-panel);
   color: var(--txt);
   border-radius: 11px;
   padding: 9px 14px;
@@ -128,7 +122,7 @@ body {
 .metric {
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: rgba(17, 26, 50, 0.73);
+  background: var(--pc-panel);
   padding: 10px;
   min-height: 54px;
 }
@@ -162,7 +156,7 @@ body {
 .block h3 {
   margin: 0 0 10px;
   font-size: 20px;
-  color: #b3c8f2;
+  color: var(--pc-link);
 }
 
 .grid {
@@ -173,9 +167,9 @@ body {
 
 .field {
   min-height: 42px;
-  border: 1px solid rgba(111, 137, 190, 0.24);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: rgba(9, 16, 34, 0.78);
+  background: var(--pc-panel);
   padding: 10px 12px;
   display: flex;
   align-items: center;
@@ -183,7 +177,7 @@ body {
 
 .footer {
   border-top: 1px solid var(--line);
-  background: rgba(34, 47, 84, 0.5);
+  background: var(--pc-panel);
   padding: 10px 12px;
   display: flex;
   justify-content: flex-end;
@@ -213,8 +207,10 @@ body {
     padding: 8px;
   }
 
+  .pdv-head, .actions { flex-wrap: wrap; gap: 8px; }
+  .metric strong { font-size: 18px; }
   .title {
-    font-size: 26px;
+    font-size: 22px;
   }
 
   .metrics {
