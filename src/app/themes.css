@@ -234,3 +234,15 @@ html[data-color-theme]:is([data-color-theme="yellow-black"],[data-color-theme="b
   :is(.bg-blue-500,.bg-cyan-500,.btn-ios,[class*="bg-gradient-"][class*="from-blue-"],[class*="bg-gradient-"][class*="from-cyan-"]) {
   color: var(--pc-on-action);
 }
+
+/* A marca original é azul sobre preto. O filtro preserva o relevo e o fundo.
+   Imagens personalizadas das lojas ficam fora deste seletor. */
+html[data-color-theme="pink"] [data-phonecenter-logo] { filter: hue-rotate(110deg) brightness(1.25); }
+html[data-color-theme="red-black"] [data-phonecenter-logo] { filter: hue-rotate(138deg) brightness(1.25); }
+html[data-color-theme="purple"] [data-phonecenter-logo] { filter: hue-rotate(44deg) brightness(1.35); }
+html[data-color-theme="green-black"] [data-phonecenter-logo] { filter: hue-rotate(-65deg) brightness(1.25); }
+html[data-color-theme="yellow-black"] [data-phonecenter-logo] { filter: hue-rotate(-155deg) brightness(1.65); }
+html:is([data-color-theme="black-white"],[data-color-theme="graphite"]) [data-phonecenter-logo] {
+  filter: grayscale(1) brightness(2);
+}
+html[data-color-theme="white-clean"] [data-phonecenter-logo] { filter: invert(1) hue-rotate(180deg); }

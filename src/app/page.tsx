@@ -11,6 +11,7 @@ import { useStoreConfig } from '@/hooks/useStoreConfig';
 import { useStorePlan } from '@/hooks/useStorePlan';
 import { verificarPermissaoRecursoPlano } from '@/lib/planos-config';
 import { Button } from '@/components/ui/button';
+import { ThemeCard } from '@/components/ThemeCard';
 import { MobileNav } from '@/components/MobileNav';
 import { UserAccountMenu } from '@/components/UserAccountMenu';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
@@ -136,7 +137,7 @@ export default function Home() {
     if (checkIsVendedor(usuario) && target === 'contador') return 'minha-area';
 
     // Se o usuário for vendedor, bloqueia acesso a rotas de gestão administrativa
-    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'compras', 'relatorios'].includes(target)) {
+    if (checkIsVendedor(usuario) && ['tecnicos', 'logs', 'superadmin', 'compras', 'relatorios'].includes(target)) {
       return 'minha-area';
     }
 
@@ -153,7 +154,7 @@ export default function Home() {
     if (tabId === 'financeiro') tabId = 'contador';
     if (tabId === 'contador' && checkIsVendedor(usuario)) tabId = 'minha-area';
     // Vendedor não pode alternar para abas administrativas
-    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'compras', 'relatorios'].includes(tabId)) {
+    if (checkIsVendedor(usuario) && ['tecnicos', 'logs', 'superadmin', 'compras', 'relatorios'].includes(tabId)) {
       return;
     }
     setCurrentTab(tabId);
@@ -262,7 +263,7 @@ export default function Home() {
   // Renderizar conteúdo da aba atual
   const renderCurrentTab = () => {
     // Se for vendedor, bloqueia renderização de abas restritas
-    if (checkIsVendedor(usuario) && ['configuracoes', 'tecnicos', 'logs', 'superadmin', 'compras', 'relatorios'].includes(currentTab)) {
+    if (checkIsVendedor(usuario) && ['tecnicos', 'logs', 'superadmin', 'compras', 'relatorios'].includes(currentTab)) {
       return <DashboardTab />;
     }
 
@@ -315,7 +316,7 @@ export default function Home() {
       case 'whatsapp':
         return <DashboardTab />;
       case 'configuracoes':
-        return <ConfiguracoesTab />;
+        return checkIsVendedor(usuario) ? <ThemeCard /> : <ConfiguracoesTab />;
       case 'superadmin':
         return checkIsSuperAdmin(usuario) ? <SuperAdminTab /> : <DashboardTab />;
       default:
@@ -342,8 +343,9 @@ export default function Home() {
               ) : (
                 <img
                   src="/logosnome.png"
+                  data-phonecenter-logo
                   alt="Phone Center"
-                  className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl object-contain flex-shrink-0 bg-slate-900/50 p-1 border border-white/10"
+                  className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl object-cover flex-shrink-0"
                 />
               )}
               <div className="flex min-w-0 flex-col items-start overflow-hidden">

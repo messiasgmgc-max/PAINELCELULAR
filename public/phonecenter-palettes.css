@@ -93,3 +93,14 @@ html[data-color-theme="yellow-black"] {
   --pc-hover: #eab308;
   --pc-link: #fede62;
 }
+html[data-color-theme="pink"] {
+  --pc-page: #1c0b16;
+  --pc-panel: #311325;
+  --pc-inset: #240f1d;
+  --pc-raised: #4c1d39;
+  --pc-line: #854465;
+  --pc-hint: #eac0d6;
+  --pc-action: #bb1765;
+  --pc-hover: #991351;
+  --pc-link: #ff9ccc;
+}

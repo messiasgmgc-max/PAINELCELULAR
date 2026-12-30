@@ -12,10 +12,10 @@ describe('Modo Lite', () => {
 
   it('mostra só o essencial, mais a aba que já está aberta', () => {
     const todas = abas(['dashboard', 'financeiro', 'vendas', 'crediario', 'configuracoes']);
-    assert.deepEqual(abasDoModo(todas, true).map((a) => a.id), ['dashboard', 'vendas']);
-    assert.deepEqual(abasDoModo(todas, true, 'crediario').map((a) => a.id), ['dashboard', 'vendas', 'crediario']);
+    assert.deepEqual(abasDoModo(todas, true).map((a) => a.id), ['dashboard', 'vendas', 'configuracoes']);
+    assert.deepEqual(abasDoModo(todas, true, 'crediario').map((a) => a.id), ['dashboard', 'vendas', 'crediario', 'configuracoes']);
     assert.deepEqual(abasDoModo(todas, false), todas);
-    assert.equal(abasEscondidasNoLite(todas), 3);
+    assert.equal(abasEscondidasNoLite(todas), 2);
     assert.equal(abaNoModoLite('relatorios'), false);
   });
 

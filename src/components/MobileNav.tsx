@@ -147,7 +147,7 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
     let filtered = [...list.filter(t => t.id === 'minha-area'), ...list.filter(t => t.id !== 'minha-area')];
     if (checkIsVendedor(usuario)) {
       // O Contador é a gestão da loja; o painel do vendedor é a Minha Área.
-      filtered = filtered.filter(t => !['configuracoes', 'tecnicos', 'logs', 'superadmin', 'compras', 'relatorios', 'contador'].includes(t.id));
+      filtered = filtered.filter(t => !['tecnicos', 'logs', 'superadmin', 'compras', 'relatorios', 'contador'].includes(t.id));
     }
 
     return { todas: filtered, visiveis: abasDoModo(filtered, isModoLite, currentTab) };
@@ -458,6 +458,17 @@ export function MobileNav({ currentTab, onTabChange, isCollapsed = false, onTogg
                   <p className="text-[11px] text-slate-400">Navegação e Ferramentas</p>
                 </div>
               </div>
+              <button
+                type="button"
+                aria-label="Configurações e temas"
+                className="ml-auto flex size-11 items-center justify-center rounded-xl text-foreground hover:bg-muted"
+                onClick={() => {
+                  onTabChange('configuracoes');
+                  setIsOpen(false);
+                }}
+              >
+                <Settings aria-hidden className="size-5" />
+              </button>
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}

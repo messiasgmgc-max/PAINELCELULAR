@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { ThemeProvider as NextThemesProvider, ThemeProviderProps, useTheme } from "next-themes";
 
-const themes = ['padrao', 'graphite', 'white-clean', 'black-white', 'purple', 'red-black', 'green-black', 'yellow-black'] as const;
+const themes = ['padrao', 'graphite', 'white-clean', 'black-white', 'purple', 'red-black', 'green-black', 'yellow-black', 'pink'] as const;
 export type ColorTheme = typeof themes[number];
 
 function readTheme(key: string): ColorTheme {
