@@ -262,8 +262,8 @@ export function VendaRowCard({
         )}
         <DropdownMenuItem
           onClick={async () => {
-            const tel = clienteObj?.telefone || venda.clienteTelefone || '';
-            if (tel.replace(/\D/g, '').length < 10) {
+            const tel = telefoneDigitos;
+            if (tel.length < 10) {
               toast.error('Cliente sem WhatsApp válido cadastrado. Edite o telefone primeiro.');
               return;
             }

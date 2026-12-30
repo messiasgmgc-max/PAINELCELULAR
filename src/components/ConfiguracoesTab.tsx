@@ -2461,6 +2461,7 @@ export function ConfiguracoesTab() {
                     { id: 'purple', name: 'Roxo Escuro', color: '#9333ea' },
                     { id: 'red-black', name: 'Vermelho & Preto', color: '#dc2626' },
                     { id: 'green-black', name: 'Verde & Preto', color: '#059669' },
+                    { id: 'yellow-black', name: 'Amarelo & Preto', color: '#facc15' },
                   ].map(t => (
                     <button
                       key={t.id}

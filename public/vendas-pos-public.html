@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Vendas POS Public</title>
+  <script>
+    try {
+      document.documentElement.dataset.colorTheme = localStorage.getItem('phonecenter-color-theme') || 'padrao';
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="/phonecenter-palettes.css" />
   <link rel="stylesheet" href="/vendas-pos-public.css" />
 </head>
 <body>

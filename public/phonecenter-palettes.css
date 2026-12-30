@@ -1,0 +1,95 @@
+/* Paleta compartilhada pelo painel e pelo PDV HTML. Sem preferência salva, usar azul. */
+:root {
+  --pc-page: #0b142a;
+  --pc-panel: #142341;
+  --pc-inset: #101d35;
+  --pc-raised: #20375a;
+  --pc-text: #f5f9ff;
+  --pc-hint: #b6c6df;
+  --pc-line: #3a5073;
+  --pc-action: #1d58cf;
+  --pc-hover: #1847ac;
+  --pc-on-action: #fff;
+  --pc-link: #93c5fd;
+}
+html[data-color-theme="white-clean"] {
+  color-scheme: light;
+  --pc-page: #f3f6fb;
+  --pc-panel: #fff;
+  --pc-inset: #f8fafc;
+  --pc-raised: #e6edf6;
+  --pc-text: #12213b;
+  --pc-hint: #475569;
+  --pc-line: #c1ccdb;
+  --pc-link: #1749a8;
+}
+html[data-color-theme="graphite"] {
+  --pc-page: #090909;
+  --pc-panel: #171717;
+  --pc-inset: #202020;
+  --pc-raised: #303030;
+  --pc-line: #484848;
+  --pc-text: #fafafa;
+  --pc-hint: #b5b5b5;
+  --pc-action: #454545;
+  --pc-hover: #555;
+  --pc-link: #ddd;
+}
+html[data-color-theme="black-white"] {
+  --pc-page: #000;
+  --pc-panel: #0d0d0d;
+  --pc-inset: #171717;
+  --pc-raised: #262626;
+  --pc-line: #555;
+  --pc-text: #fff;
+  --pc-hint: #ccc;
+  --pc-action: #fff;
+  --pc-hover: #ddd;
+  --pc-on-action: #080808;
+  --pc-link: #fff;
+}
+html[data-color-theme="purple"] {
+  --pc-page: #130922;
+  --pc-panel: #241439;
+  --pc-inset: #190e2a;
+  --pc-raised: #392254;
+  --pc-line: #5f4381;
+  --pc-hint: #cfbce6;
+  --pc-action: #7836cc;
+  --pc-hover: #6429ac;
+  --pc-link: #dab6ff;
+}
+html[data-color-theme="red-black"] {
+  --pc-page: #160809;
+  --pc-panel: #2a1116;
+  --pc-inset: #1e0d11;
+  --pc-raised: #421c23;
+  --pc-line: #714047;
+  --pc-hint: #e4bfc5;
+  --pc-action: #bf2336;
+  --pc-hover: #a2192a;
+  --pc-link: #ffabb6;
+}
+html[data-color-theme="green-black"] {
+  --pc-page: #03150f;
+  --pc-panel: #0a281e;
+  --pc-inset: #061e16;
+  --pc-raised: #123c2e;
+  --pc-line: #356352;
+  --pc-hint: #b3d6c7;
+  --pc-action: #04764d;
+  --pc-hover: #045b3c;
+  --pc-link: #86efc3;
+}
+html[data-color-theme="yellow-black"] {
+  --pc-page: #141207;
+  --pc-panel: #26220f;
+  --pc-inset: #1b180b;
+  --pc-raised: #393218;
+  --pc-line: #716336;
+  --pc-hint: #ded4ae;
+  --pc-action: #facc15;
+  --pc-on-action: #181405;
+  --pc-hover: #eab308;
+  --pc-link: #fede62;
+}

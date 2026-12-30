@@ -1,0 +1,236 @@
+/* As variáveis semânticas também alcançam portais Radix e os modais do PDV. */
+html:root {
+  --background: var(--pc-page);
+  --foreground: var(--pc-text);
+  --card: var(--pc-panel);
+  --card-foreground: var(--pc-text);
+  --popover: var(--pc-panel);
+  --popover-foreground: var(--pc-text);
+  --primary: var(--pc-action);
+  --primary-foreground: var(--pc-on-action);
+  --secondary: var(--pc-raised);
+  --secondary-foreground: var(--pc-text);
+  --muted: var(--pc-inset);
+  --muted-foreground: var(--pc-hint);
+  --accent: var(--pc-raised);
+  --accent-foreground: var(--pc-text);
+  --border: var(--pc-line);
+  --input: var(--pc-line);
+  --ring: var(--pc-link);
+  --sidebar: var(--pc-panel);
+  --sidebar-foreground: var(--pc-text);
+  --sidebar-primary: var(--pc-action);
+  --sidebar-primary-foreground: var(--pc-on-action);
+  --sidebar-accent: var(--pc-raised);
+  --sidebar-accent-foreground: var(--pc-text);
+  --sidebar-border: var(--pc-line);
+  --sidebar-ring: var(--pc-link);
+  --glass-bg: var(--pc-panel);
+  --glass-border: var(--pc-line);
+  --color-blue-600: var(--pc-action);
+  --color-blue-700: var(--pc-hover);
+}
+
+html[data-color-theme]:not([data-color-theme="padrao"]) body {
+  background: var(--pc-page);
+}
+
+html:root :is(.glass, .nav-surface, .modal-panel, .sale-success-badge) {
+  background-color: var(--pc-panel);
+  border-color: var(--pc-line);
+  color: var(--pc-text);
+}
+
+html:root :is(.input-glass, select, option) {
+  color-scheme: inherit;
+  background-color: var(--pc-inset);
+  color: var(--pc-text);
+  border-color: var(--pc-line);
+}
+
+html:root .input-glass:focus {
+  border-color: var(--pc-link);
+  box-shadow: 0 0 0 2px var(--pc-raised);
+}
+
+html:root :is(button,a,input,select,textarea):focus-visible {
+  outline: 2px solid var(--pc-link);
+  outline-offset: 2px;
+}
+
+html:root :is(.bg-primary,.bg-blue-600,.bg-blue-600\/90,.bg-\[\#0066FF\]) {
+  background-color: var(--pc-action);
+  color: var(--pc-on-action);
+}
+html:root :is(button,a):is(.bg-primary,.bg-blue-600,.bg-blue-600\/90,.bg-\[\#0066FF\]):hover {
+  background-color: var(--pc-hover);
+}
+
+/* Compatibilidade com componentes antigos que utilizam cores utilitárias fixas. */
+html[data-color-theme]:not([data-color-theme="padrao"]) {
+  --color-slate-950: var(--pc-page);
+  --color-slate-900: var(--pc-panel);
+  --color-slate-800: var(--pc-raised);
+  --color-slate-700: var(--pc-line);
+  --color-blue-400: var(--pc-link);
+  --color-cyan-400: var(--pc-link);
+  --color-blue-300: var(--pc-link);
+  --color-cyan-300: var(--pc-link);
+  --color-blue-500: var(--pc-action);
+  --color-cyan-500: var(--pc-action);
+}
+
+html[data-color-theme]:not([data-color-theme="padrao"]) :is(.bg-\[\#090d16\],.bg-\[\#05070c\]) {
+  background-color: var(--pc-page);
+}
+html[data-color-theme]:not([data-color-theme="padrao"]) :is(.bg-\[\#0f172a\],.modal-header) {
+  background-color: var(--pc-panel);
+}
+html[data-color-theme]:not([data-color-theme="padrao"]) :is(.btn-ios,.login-brand-mark,
+  [class*="bg-gradient-"]:is([class*="from-blue-"],[class*="from-cyan-"],[class*="from-indigo-"],[class*="from-violet-"],[class*="from-sky-"])) {
+  background: var(--pc-action);
+  color: var(--pc-on-action);
+  box-shadow: none;
+}
+html[data-color-theme]:not([data-color-theme="padrao"]) :is(.login-brand-icon, .btn-ios svg) {
+  color: inherit;
+  filter: none;
+}
+html[data-color-theme]:not([data-color-theme="padrao"]) :is(.text-\[\#007BFF\],.text-\[\#3b82f6\],.text-blue-500,.text-cyan-500,.text-blue-600,.text-cyan-600) {
+  color: var(--pc-link);
+}
+
+html:is([data-color-theme="graphite"],[data-color-theme="black-white"]) {
+  --color-slate-600: #606060;
+  --color-slate-500: #999;
+  --color-slate-400: #b5b5b5;
+  --color-slate-300: #d4d4d4;
+  --color-slate-200: #e5e5e5;
+  --color-slate-100: #f5f5f5;
+  --color-blue-950: #111;
+  --color-blue-900: #222;
+  --color-blue-800: #333;
+  --color-blue-500: #999;
+  --color-blue-300: #e5e5e5;
+  --color-blue-200: #eee;
+  --color-cyan-600: #555;
+  --color-cyan-500: #aaa;
+  --color-cyan-300: #eee;
+  --glass-shadow: none;
+}
+
+html[data-color-theme="white-clean"] {
+  color-scheme: light;
+  --glass-shadow: 0 2px 6px rgb(15 23 42 / 6%);
+  --color-gray-950: #f8fafc;
+  --color-gray-900: #fff;
+  --color-gray-800: #e6edf6;
+  --color-gray-700: #c1ccdb;
+}
+
+/* Manter o texto escuro em superfícies claras e as cores de estado legíveis. */
+html[data-color-theme="white-clean"] :is(.text-white,.text-white\/70,.text-slate-50,.text-slate-100,
+  .text-slate-200,.text-slate-300,.text-slate-700,.text-slate-800,.text-slate-900,.text-slate-950,
+  .text-gray-100,.text-gray-200,.text-gray-300,.text-gray-700,.text-gray-800,.text-gray-900,.text-gray-950,
+  .hover\:text-white:hover,.focus\:text-white:focus,:where(.group:hover) .group-hover\:text-white) {
+  color: var(--pc-text);
+}
+
+html[data-color-theme="white-clean"] :is(.text-slate-400,.text-slate-500,.text-gray-400,
+  .text-gray-500,.text-white\/40,.text-slate-300\/80,.text-slate-200\/80) {
+  color: var(--pc-hint);
+}
+
+html[data-color-theme="white-clean"] :is(.bg-white\/5,.bg-white\/10,.bg-black\/40,.bg-black\/30,
+  .bg-black\/20,.bg-black\/10,.bg-white\/\[0\.03\],thead,th) {
+  background-color: var(--pc-inset);
+}
+html[data-color-theme="white-clean"] :is(.border-white\/5,.border-white\/10,.border-white\/15,
+  .border-white\/20,.border-slate-800,.border-gray-800,td,th,tr) {
+  border-color: var(--pc-line);
+}
+html[data-color-theme="white-clean"] :is(.hover\:bg-white\/5,.hover\:bg-white\/10,.hover\:bg-slate-700,tr):hover {
+  background-color: var(--pc-raised);
+}
+html[data-color-theme="white-clean"] :is(input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"]),textarea) {
+  color: var(--pc-text);
+  caret-color: var(--pc-text);
+  border-color: var(--pc-line);
+}
+html[data-color-theme="white-clean"] :is(input,textarea)::placeholder {
+  color: #566780;
+  opacity: 1;
+}
+html[data-color-theme="white-clean"] :is(.modal-overlay,.pos-modal-overlay) {
+  background: rgb(15 23 42 / 44%);
+}
+
+html[data-color-theme="white-clean"] :is(
+  .text-blue-100, .text-blue-200, .text-blue-300, .text-blue-400, .text-blue-500, .text-blue-600,
+  .text-sky-100, .text-sky-200, .text-sky-300, .text-sky-400, .text-sky-500, .text-sky-600,
+  .text-indigo-100, .text-indigo-200, .text-indigo-300, .text-indigo-400, .text-indigo-500, .text-indigo-600) {
+  color: #1849a0;
+}
+
+html[data-color-theme="white-clean"] :is(
+  .text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400, .text-cyan-500, .text-cyan-600,
+  .text-teal-100, .text-teal-200, .text-teal-300, .text-teal-400, .text-teal-500, .text-teal-600) {
+  color: #075e70;
+}
+
+html[data-color-theme="white-clean"] :is(
+  .text-green-100, .text-green-200, .text-green-300, .text-green-400, .text-green-500, .text-green-600,
+  .text-emerald-300\/80, .text-emerald-100, .text-emerald-200, .text-emerald-300, .text-emerald-400, .text-emerald-500, .text-emerald-600,
+  .text-lime-100, .text-lime-200, .text-lime-300, .text-lime-400, .text-lime-500, .text-lime-600) {
+  color: #086442;
+}
+
+html[data-color-theme="white-clean"] :is(
+  .text-amber-300\/80, .text-amber-100, .text-amber-200, .text-amber-300, .text-amber-400, .text-amber-500, .text-amber-600,
+  .text-yellow-100, .text-yellow-200, .text-yellow-300, .text-yellow-400, .text-yellow-500, .text-yellow-600,
+  .text-orange-100, .text-orange-200, .text-orange-300, .text-orange-400, .text-orange-500, .text-orange-600) {
+  color: #904008;
+}
+
+html[data-color-theme="white-clean"] :is(
+  .text-rose-100, .text-rose-200, .text-rose-300, .text-rose-400, .text-rose-500, .text-rose-600,
+  .text-red-100, .text-red-200, .text-red-300, .text-red-400, .text-red-500, .text-red-600,
+  .text-pink-100, .text-pink-200, .text-pink-300, .text-pink-400, .text-pink-500, .text-pink-600) {
+  color: #ad193a;
+}
+
+html[data-color-theme="white-clean"] :is(
+  .text-purple-100, .text-purple-200, .text-purple-300, .text-purple-400, .text-purple-500, .text-purple-600,
+  .text-violet-100, .text-violet-200, .text-violet-300, .text-violet-400, .text-violet-500, .text-violet-600,
+  .text-fuchsia-100, .text-fuchsia-200, .text-fuchsia-300, .text-fuchsia-400, .text-fuchsia-500, .text-fuchsia-600) {
+  color: #7034a1;
+}
+
+/* O texto e os SVGs dentro de ações sólidas devem seguir o contraste do botão. */
+html[data-color-theme="white-clean"] :is(.bg-green-600,.bg-emerald-600,.bg-red-600,.bg-rose-600,
+  .bg-purple-600,.bg-indigo-600,.bg-violet-600,.bg-blue-700,.bg-black\/70,.bg-black\/80,
+  .bg-gradient-to-r.text-white,.bg-gradient-to-br.text-white) {
+  color: white;
+}
+html[data-color-theme] :is(.bg-blue-600,.bg-primary,.bg-blue-600\/90,.bg-\[\#0066FF\],.bg-gradient-to-r.text-white,.bg-gradient-to-br.text-white)
+  :is(svg,div.text-white,span.text-white,span.text-slate-100) {
+  color: inherit;
+}
+
+html:root[data-color-theme] :is(.bg-blue-600,.bg-primary,.bg-blue-600\/90,.bg-\[\#0066FF\]) {
+  color: var(--pc-on-action);
+}
+html[data-color-theme]:not([data-color-theme="white-clean"]) .text-gray-500 {
+  color: var(--pc-hint);
+}
+html:root[data-color-theme] .bg-violet-500.text-white {
+  background-color: #6d28d9;
+  color: white;
+}
+html[data-color-theme]:not([data-color-theme="white-clean"]) .text-red-500 {
+  color: #ff8585;
+}
+html[data-color-theme]:is([data-color-theme="yellow-black"],[data-color-theme="black-white"])
+  :is(.bg-blue-500,.bg-cyan-500,.btn-ios,[class*="bg-gradient-"][class*="from-blue-"],[class*="bg-gradient-"][class*="from-cyan-"]) {
+  color: var(--pc-on-action);
+}
