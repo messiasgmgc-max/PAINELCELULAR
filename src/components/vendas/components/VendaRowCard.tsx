@@ -261,6 +261,39 @@ export function VendaRowCard({
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
+          onClick={async () => {
+            const tel = clienteObj?.telefone || venda.clienteTelefone || '';
+            if (tel.replace(/\D/g, '').length < 10) {
+              toast.error('Cliente sem WhatsApp válido cadastrado. Edite o telefone primeiro.');
+              return;
+            }
+            const tid = toast.loading('Enviando link de complemento de dados...');
+            try {
+              const res = await fetch('/api/vendas/enviar-link-ativacao', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  vendaId: venda.id,
+                  lojaId: venda.lojaId,
+                  telefone: tel,
+                  lembrete: true,
+                }),
+              });
+              const data = await res.json().catch(() => null);
+              if (!res.ok || !data?.ok) {
+                throw new Error(data?.error || 'Falha ao enviar link pelo WhatsApp.');
+              }
+              toast.success('Link para completar dados, assinar e pegar recibo enviado no WhatsApp!', { id: tid });
+            } catch (err: any) {
+              toast.error(err?.message || 'Erro ao enviar link de complemento.', { id: tid });
+            }
+          }}
+          className="cursor-pointer hover:bg-slate-800 rounded-lg"
+        >
+          <Send className="mr-2 h-4 w-4 text-amber-400" />
+          Pedir complemento de dados
+        </DropdownMenuItem>
+        <DropdownMenuItem
           onClick={() => {
             if (linkWhatsapp) window.open(linkWhatsapp, '_blank', 'noopener,noreferrer');
             else toast.info('Cliente sem telefone cadastrado.');
@@ -308,6 +341,33 @@ export function VendaRowCard({
               <DropdownMenuItem onClick={() => onReenviarRecibo(venda, 'whatsapp')} className="cursor-pointer">
                 <MessageCircle className="mr-2 h-4 w-4 text-emerald-400" />
                 WhatsApp
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={async () => {
+                  const tid = toast.loading('Reenviando venda no grupo do WhatsApp...');
+                  try {
+                    const res = await fetch('/api/vendas/notificar-grupo', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        vendaId: venda.id,
+                        lojaId: venda.lojaId,
+                        forcar: true,
+                      }),
+                    });
+                    const data = await res.json().catch(() => null);
+                    if (!res.ok || data?.enviado === false) {
+                      throw new Error(data?.motivo || data?.error || 'Não foi possível reenviar no grupo.');
+                    }
+                    toast.success('Venda reenviada no grupo do WhatsApp!', { id: tid });
+                  } catch (err: any) {
+                    toast.error(err?.message || 'Erro ao reenviar no grupo.', { id: tid });
+                  }
+                }}
+                className="cursor-pointer"
+              >
+                <MessageCircle className="mr-2 h-4 w-4 text-amber-400" />
+                Grupo (Forçado)
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuPortal>

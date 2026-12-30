@@ -542,6 +542,7 @@ export interface ParamsNotificarVendaGrupo {
   origem?: string | null;
   forcarTipo?: TipoGrupoVenda;
   entrega?: EntregaVendaGrupo | null;
+  forcar?: boolean;
 }
 
 export interface ResultadoNotificarVendaGrupo {
@@ -752,8 +753,8 @@ export async function notificarVendaNoGrupoWhatsApp(
 
   const chaveIdempotencia = `notificacao_venda_grupo:${lojaId || 'sem-loja'}:${venda.id}`;
 
-  // 1. Checa idempotência (evita envio duplicado)
-  if (supabase && typeof (supabase as any).from === 'function') {
+  // 1. Checa idempotência (evita envio duplicado, exceto quando forçado)
+  if (!params.forcar && supabase && typeof (supabase as any).from === 'function') {
     try {
       const { data: existente } = await supabase
         .from('whatsapp_antiflood_cache')

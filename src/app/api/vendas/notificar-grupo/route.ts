@@ -18,11 +18,13 @@ export async function POST(request: Request) {
       lojaId,
       origem,
       entrega,
+      forcar,
     }: {
       vendaId?: string | null;
       lojaId?: string | null;
       origem?: string | null;
       entrega?: EntregaVendaGrupo | null;
+      forcar?: boolean;
     } = body || {};
 
     const acesso = await exigirAcesso(request, { lojaId: lojaId || null });
@@ -58,6 +60,7 @@ export async function POST(request: Request) {
       venda: venda as VendaParaNotificacaoGrupo,
       origem: origem || null,
       entrega: entrega || null,
+      forcar: Boolean(forcar),
     });
 
     return NextResponse.json({
