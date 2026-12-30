@@ -7,7 +7,7 @@ import { useStoreConfig } from '@/hooks/useStoreConfig';
 import { supabase } from '@/lib/supabaseClient';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { AlertCircle, Bike, Smartphone, Eye, EyeOff, UserCheck, KeyRound, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { AlertCircle, Download, Bike, Smartphone, Eye, EyeOff, UserCheck, KeyRound, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import RodapeInstitucional from '@/components/RodapeInstitucional';
 
@@ -453,6 +453,13 @@ export default function LoginPage() {
                     <UserCheck className="w-4 h-4 text-indigo-400" />
                     Fui registrado por outro: Primeiro acesso (Criar Senha)
                   </button>
+                  <Link
+                    href="/download"
+                    className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground hover:bg-accent"
+                  >
+                    <Download aria-hidden className="size-4" />
+                    Baixar aplicativos
+                  </Link>
                   <Link
                     href="/motoboy/login"
                     className="w-full mt-2 py-2.5 px-4 rounded-full bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-200 text-xs font-bold transition-all flex items-center justify-center gap-2"

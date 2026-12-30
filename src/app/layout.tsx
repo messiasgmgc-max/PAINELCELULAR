@@ -27,8 +27,8 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: `${EMPRESA_INFO.nomeFantasia} - ${EMPRESA_INFO.razaoSocial}`,
-  description: `${EMPRESA_INFO.nomeFantasia} - ${EMPRESA_INFO.razaoSocial}. Sistema de gestão para lojas de celulares e assistências técnicas. CNPJ ${EMPRESA_INFO.cnpj}.`,
+  title: "Phone Center",
+  description: "Sistema de gestão para lojas de celulares e assistências técnicas.",
   manifest: "/manifest.json",
   icons: {
     icon: [
@@ -85,16 +85,7 @@ export default function RootLayout({
             executar JavaScript (verificação de empresa da Meta) encontra a razão social aqui. */}
         <noscript>
           <footer style={{ padding: "16px", textAlign: "center", fontSize: "13px", lineHeight: 1.6 }}>
-            <p>
-              <strong>{EMPRESA_INFO.nomeFantasia}</strong> - {EMPRESA_INFO.razaoSocial}
-            </p>
-            <p>CNPJ {EMPRESA_INFO.cnpj}</p>
-            <p>
-              {EMPRESA_INFO.enderecoLinha1}, {EMPRESA_INFO.enderecoLinha2}
-            </p>
-            <p>
-              Telefone {EMPRESA_INFO.telefone} · E-mail {EMPRESA_INFO.email}
-            </p>
+            <p>{EMPRESA_INFO.razaoSocial} · CNPJ {EMPRESA_INFO.cnpj}</p>
             <p>
               <a href="/empresa">Dados da empresa</a>
             </p>

@@ -7,8 +7,8 @@ import { EMPRESA_INFO } from '@/lib/empresaInfo';
 export const dynamic = 'force-static';
 
 export const metadata: Metadata = {
-  title: `Dados da empresa — ${EMPRESA_INFO.nomeFantasia} - ${EMPRESA_INFO.razaoSocial}`,
-  description: `${EMPRESA_INFO.nomeFantasia} - ${EMPRESA_INFO.razaoSocial}, CNPJ ${EMPRESA_INFO.cnpj}. Endereço, telefone e e-mail.`,
+  title: 'Dados da empresa | Phone Center',
+  description: 'Informações institucionais e contato do Phone Center.',
 };
 
 export default function EmpresaPage() {
@@ -19,7 +19,7 @@ export default function EmpresaPage() {
           <img src="/logocnome.png" alt={EMPRESA_INFO.nomeFantasia} className="h-10 w-auto object-contain mb-4" />
           <h1 className="text-2xl sm:text-3xl font-bold text-white">Dados da empresa</h1>
           <p className="mt-2 text-sm text-slate-400">
-            {EMPRESA_INFO.nomeFantasia} - {EMPRESA_INFO.razaoSocial}
+            Phone Center
           </p>
         </div>
 
